@@ -1,6 +1,6 @@
 // Records docs/demo.mp4 and the screenshots: node tools/record_demo.js
 // Everything is the real extension, the real server and the real library, with collecting turned off. The browser can't
-// reach YouTube either, so the plain tiles show instead of thumbnails. Needs Playwright, Python 3 and an ffmpeg with H.264.
+// reach YouTube either, so drawn sleeves show instead of thumbnails. Needs Playwright, Python 3 and an ffmpeg with H.264.
 // PORT=8791 uses another port, FFMPEG another ffmpeg, and OUT another folder than docs/.
 const { execFileSync, spawn } = require('node:child_process')
 const fs = require('node:fs')
@@ -111,7 +111,7 @@ function hand(page) {
   /** Scrolls only when the target is not fully on screen, and then puts it in the middle, or its top in view if it is tall. */
   async function see(target, time = 700) {
     await target.waitFor()
-    // The sidebar and the bar at the bottom stay where they are, so scrolling would not help.
+    // The bar at the bottom stays where it is, so scrolling would not help.
     if (await target.evaluate(node => { for (; node; node = node.parentElement) if (/fixed|sticky/.test(getComputedStyle(node).position)) return true })) return
     const box = await target.boundingBox(), top = await page.evaluate(() => scrollY)
     if (box.y >= 20 && box.y + box.height <= SIZE.height - 20) return

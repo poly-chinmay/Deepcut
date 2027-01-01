@@ -56,8 +56,8 @@ function drawQuestions() {
     const pair = [['Would watch', true], ['Wouldn’t', false]].map(([label, value]) => button(label, () => { answers[video.id] = value; markPair(); mark() }, { 'aria-label': `${label}: ${video.title}` }))
     const markPair = () => pair.forEach((node, j) => node.setAttribute('aria-pressed', answers[video.id] === (j === 0)))
     markPair()
-    const img = h('img', { src: `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg`, alt: '', loading: 'lazy', onerror: () => img.remove(), onload: () => { if (img.naturalWidth <= 120) img.remove() } })
-    return h('li', {}, h('article', {}, h('div', { class: `tile tone-${i % 3}`, 'aria-hidden': 'true' }, h('span', { class: 'mins' }, i + 1), img),
+    const src = `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg`
+    return h('li', {}, h('article', {}, h('div', { class: 'tile blind', 'aria-hidden': 'true' }, h('span', { class: 'sleeve' }, h('span', { class: 'number' }, i + 1), picture(src))),
       h('h2', { dir: 'auto' }, video.title), h('p', { class: 'meta' }, h('bdi', {}, video.channel ?? '')), h('div', { class: 'acts' }, pair)))
   }
   $('view').replaceChildren(h('p', { class: 'intro' }, `${topicOf(test.topic)?.name ?? 'Your topic'}. Go by what you see here, as you would on YouTube.`),

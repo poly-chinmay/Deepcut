@@ -34,7 +34,7 @@ const loading = text => h('p', { class: 'loading', role: 'status' }, text)
 function problem(error, again) {
   if (!error.offline) return emptyState('That did not work.', error.message, 'Try again', again)
   failed(error)
-  const node = emptyState('This needs the Deepcut server.', 'Start it as shown in the grey panel. This screen fills by itself then.', 'Try again', again)
+  const node = emptyState('This needs the Deepcut server.', 'Start it as shown at the top. This screen fills by itself then.', 'Try again', again)
   node.dataset.off = ''
   return node
 }
@@ -78,6 +78,8 @@ function draw() {
   if (!state.settings.onboarded) state.view = 'topics'
   if (!screens[state.view]) state.view = 'feed'
   drawn = drawing()
+  document.body.dataset.view = state.view
+  document.body.className = ''          // the feed gives the page the colour of its first video
   drawSide()
   screens[state.view].draw()
   document.title = state.view === 'feed' ? 'Deepcut' : `${$('title').textContent}, Deepcut`

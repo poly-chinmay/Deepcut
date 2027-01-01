@@ -6,7 +6,7 @@ Good lectures and talks often have only a few thousand views, so they are easy t
 
 ![The feed: one large video and a grid, each with a reason and buttons to rate and save](docs/screenshot-feed.png)
 
-Thumbnails were blocked on the machine that took this picture, so it shows the plain tiles the app falls back to. [Watch the 46 second video](docs/demo.mp4), or open `dist/deepcut-demo.html` in a browser. That page is the real app with about 3,200 saved videos and the real ranking engine, and it needs no server.
+Thumbnails were blocked on the machine that took this picture, so it shows the sleeves that the app draws when a picture is missing. [Watch the 47 second video](docs/demo.mp4), or open `dist/deepcut-demo.html` in a browser. That page is the real app with about 3,200 saved videos and the real ranking engine, and it needs no server.
 
 ## What it does
 
