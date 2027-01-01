@@ -29,7 +29,7 @@ screens.taste = {
     if (state.view !== 'taste') return
     const link = h('a', { download: 'deepcut-export.json' }, 'Download everything Deepcut knows about you')
     api.exportLink().then(href => { link.href = href })
-    $('view').replaceChildren(learnedPart(data.taste ?? {}), tuningPart(data.defaults ?? {}), ratingsPart(list(data.ratings, isVideoLike)), channelsPart(), h('p', { class: 'export' }, link))
+    $('view').replaceChildren(learnedPart(data.taste ?? {}), tuningPart(data.defaults ?? {}), ratingsPart(list(data.ratings, isVideoLike)), channelsPart(), h('p', { class: 'export' }, link), h('p', { class: 'to-test' }, button('Take the taste test', () => show('test'), { class: 'solid' })))
     drawPreview(true)
   },
   update() { if ($('preview')) drawPreview() },

@@ -155,6 +155,9 @@ A deep cut is a track that few people have heard, so each video is a record in i
 
 - **The record sticks out further the longer the video is**, up to 90 minutes. The taste test shows no record, because that would tell the length.
 - **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
+- **The dark theme is black**, so thumbnails and topic colours stand out.
 - **Round is for pressing, square is for looking at.** Buttons and handles are round like records, pictures are square like sleeves.
+- **The first video has a Play button.** Good, Not for me and Save are icons on the other cards, with their names for screen readers (`app/icons.js`, drawn from Lucide).
+- **Below 900 pixels, five places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). On wider screens all of them are in the header.
 - A video without a thumbnail gets a sleeve drawn from its id, so it always looks the same.
 - Besley is for names and titles, Archivo for everything else. Both are in `app/fonts/` (SIL Open Font License), because the extension and the demo load nothing from font sites.

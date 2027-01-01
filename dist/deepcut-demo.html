@@ -13,12 +13,15 @@
 
 :root {
   color-scheme: light dark;
-  --page: light-dark(#fff, #151217);
+  --page: light-dark(#fff, #000);
   --text: light-dark(#18131b, #f3eff5);
-  --dim: light-dark(#5f5765, #b5acbb);
-  --tint: light-dark(#f1eef3, #262129);
-  --tint-more: light-dark(#e2dce6, #383040);
-  --line: light-dark(#d5ced9, #40384a);
+  --dim: light-dark(#5f5765, #b3acb8);
+  --tint: light-dark(#f1eef3, #1b191d);
+  --tint-more: light-dark(#e2dce6, #2f2b33);
+  --line: light-dark(#d5ced9, #2f2b33);
+  --bar: light-dark(#fff, #0d0c0e);
+  --bar-text: light-dark(#18131b, #f3eff5);
+  --bar-dim: light-dark(#5f5765, #b3acb8);
   --vinyl: light-dark(#18131b, #4a4152);
   --sans: Archivo, system-ui, sans-serif;
   --display: Besley, Rockwell, Georgia, serif;
@@ -44,9 +47,12 @@ ul { list-style: none; }
 .skip:focus { transform: none; }
 
 /* Everything pressed is round, like a record; everything looked at is square, like a sleeve. */
-button, input { font: 600 15px/1.2 var(--sans); color: inherit; }
-button { min-height: 44px; padding: 8px 18px; background: var(--tint); border: 0; border-radius: 99px; cursor: pointer; }
+.icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+button, input, .watch { font: 600 15px/1.2 var(--sans); color: inherit; }
+button, .watch { display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: scale .18s ease-out; touch-action: manipulation; min-height: 44px; padding: 8px 18px; background: var(--tint); border: 0; border-radius: 99px; cursor: pointer; }
 button:hover { background: var(--tint-more); }
+button:active, .watch:active { scale: .97; }
 button.solid, button[aria-pressed=true], button[aria-pressed=true]:hover { background: var(--text); color: var(--page); }
 button.solid:hover { background: color-mix(in srgb, var(--text) 84%, var(--page)); }
 button.plain { background: none; text-decoration: underline; text-underline-offset: 3px; }
@@ -56,16 +62,22 @@ button:disabled, button[aria-disabled=true] { opacity: .5; cursor: default; }
 
 /* On the feed, the top of the page is printed in the colour of the first video's topic. */
 body.band { --band: var(--tone); --band-on: var(--on); }
-.band :is(#side, #head, .lead, .about-section) { background: var(--band); color: var(--band-on); }
-.band :is(#side, #head, .lead, .about-section) { --dim: var(--band-on); --tint: color-mix(in srgb, var(--band-on) 10%, var(--band)); --tint-more: color-mix(in srgb, var(--band-on) 24%, var(--band)); --text: var(--band-on); --page: var(--band); }
+.band :is(#side, #lanes, #head, .lead, .about-section) { background: var(--band); color: var(--band-on); }
+.band :is(#side, #lanes, #head, .lead, .about-section) { --dim: var(--band-on); --tint: color-mix(in srgb, var(--band-on) 10%, var(--band)); --tint-more: color-mix(in srgb, var(--band-on) 24%, var(--band)); --text: var(--band-on); --page: var(--band); }
 
 /* Header */
 #side { padding: 18px var(--side); display: grid; gap: 14px 32px; align-items: center; }
 .brand { font: 800 30px/1 var(--display); letter-spacing: -.035em; }
-#nav { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; justify-items: start; gap: 2px; margin-left: -12px; }
+#nav { display: flex; gap: 2px; margin-left: -12px; }
+#nav .icon { display: none; }
 #nav button { background: none; padding: 8px 12px; font-size: 16px; text-align: left; white-space: nowrap; }
 #nav button:hover { background: var(--tint); }
 #nav button[aria-current] { background: var(--text); color: var(--page); }
+/* The same sections for small screens, where the bar at the bottom has no room for them */
+#lanes { display: none; gap: 8px; overflow-x: auto; padding: 2px var(--side) 10px; scrollbar-width: none; }
+#lanes button { flex: none; }
+#lanes button[aria-current] { background: var(--text); color: var(--page); }
+.to-test { display: none; margin-top: 24px; }
 #library { display: grid; grid-template-columns: 1fr auto; gap: 0 14px; align-items: center; }
 #library:has(#collect[hidden]) { grid-template-columns: 1fr; }
 #side h2 { font-size: 14px; line-height: 1.3; letter-spacing: 0; }
@@ -118,6 +130,11 @@ h1 { font: 700 clamp(30px, 4.6cqw, 52px)/1.06 var(--display); letter-spacing: -.
 .watched .tile { opacity: .45; }
 .seen { position: absolute; left: 0; top: 0; background: #fff; color: #18131b; font-size: 13px; font-weight: 600; padding: 3px 8px; }
 
+/* The play mark is the label of a record */
+.play { position: absolute; inset: 0; margin: auto; width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: #18131b; color: #fff; opacity: 0; scale: .85; transition: opacity .18s ease-out, scale .18s ease-out; }
+:is(.play, .watch) .icon { fill: currentColor; }
+@media (hover: hover) { article:has(.tile:hover, h2 a:hover) .play { opacity: 1; scale: 1; } }
+
 /* Cards */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(276px, 100%), 1fr)); gap: 44px 28px; }
 .grid > li { display: grid; }
@@ -143,14 +160,21 @@ article h2 { margin: 14px 0 8px; }
 .why dd { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; flex: none; }
 .meter { width: 72px; height: 6px; border-radius: 9px; overflow: hidden; background: var(--tint-more); }
 .meter i { display: block; height: 100%; background: var(--text); }
-.acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
-.acts > button { min-height: 38px; padding: 6px 13px; font-size: 14px; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.acts > button { padding-inline: 15px; font-size: 14px; }
+.grid:not(.lead) .acts > button:has(.icon), .more { width: 44px; padding: 0; }
+.grid:not(.lead) .word { display: none; }
+.acts [aria-pressed=true] .icon { fill: color-mix(in srgb, currentColor 30%, transparent); }
+.watch { background: var(--text); color: var(--page); padding-inline: 22px; border-radius: 99px; text-decoration: none; cursor: pointer; }
+.lead .acts { gap: 6px; }
+.lead .acts > button:not(.more) { padding-inline: 11px; }
+.lead .watch { padding-inline: 18px; }
+.watch:hover { background: color-mix(in srgb, var(--text) 84%, var(--page)); }
 .menu-wrap { position: relative; flex: none; display: flex; }
-.more { width: 38px; min-height: 38px; padding: 0; }
-.more::before { content: '•••'; font-size: 10px; letter-spacing: 1px; }
 .more[aria-expanded=true] { background: var(--text); color: var(--page); }
-.menu { position: absolute; z-index: 1; right: 0; bottom: calc(100% + 6px); width: 240px; padding: 6px; border-radius: 12px; background: light-dark(#fff, #2e2833); color: light-dark(#18131b, #f3eff5); box-shadow: 0 8px 30px rgb(0 0 0 / .28); display: grid; }
-.menu button { background: none; border-radius: 8px; padding-inline: 12px; text-align: left; overflow-wrap: anywhere; }
+.menu { position: absolute; z-index: 1; right: 0; bottom: calc(100% + 6px); width: 240px; padding: 6px; border-radius: 12px; background: light-dark(#fff, #29252d); color: light-dark(#18131b, #f3eff5); box-shadow: 0 8px 30px rgb(0 0 0 / .28); display: grid; }
+.grid:not(.lead) .menu { right: auto; left: -130px; }
+.menu button { justify-content: flex-start; background: none; border-radius: 8px; padding-inline: 12px; text-align: left; overflow-wrap: anywhere; }
 .menu button:hover { background: light-dark(#f1eef3, #443b4b); }
 .menu button:focus-visible { outline-offset: -3px; }
 .slot { background: var(--tint); padding: 20px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px; color: var(--dim); overflow-wrap: anywhere; }
@@ -295,27 +319,57 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .tuning { grid-template-columns: minmax(260px, 2fr) 3fr; }
   #preview { position: sticky; top: 24px; }
 }
+/* The buttons of the first video stay on one row */
+@media (max-width: 1279px) {
+  .lead .acts .word { display: none; }
+  .lead .acts > button:not(.more) { width: 44px; padding: 0; }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .lead .acts { gap: 4px; }
+  .lead .watch { padding-inline: 13px; }
+}
 @media (max-width: 1339px) {
-  /* The state of the collector takes one row here, and only on the feed */
+  /* The state of the collector takes one row here, and only above videos */
   body[data-screen=page] #library { display: none; }
 }
-@media (max-width: 599px) {
-  /* One row that slides sideways; the cut off choice shows that there is more */
-  #length { overflow-x: auto; width: calc(100% + 28px); margin-right: -14px; padding: 4px 0; scrollbar-width: none; }
-  #length label { flex: none; }
-  #note-acts { order: 1; }
-  #bar:has(#note-acts button) #note-acts { flex-basis: 100%; }
-}
-@media (min-width: 700px) {
-  #nav { display: flex; }
-}
-@media (min-width: 820px) {
+@media (min-width: 900px) {
   #side { grid-template-columns: auto 1fr; }
   #library { grid-column: 1 / -1; }
 }
 @media (min-width: 1340px) {
   #side { grid-template-columns: auto 1fr minmax(0, 300px); min-height: 84px; }
   #library { grid-column: auto; }
+}
+/* Small screens: five places at the bottom, and the sections above the videos */
+@media (max-width: 899px) {
+  html { scroll-padding-bottom: 216px; }
+  #foot { padding-bottom: 150px; }
+  #side { padding-block: 16px 10px; }
+  #lanes { display: flex; }
+  .to-test { display: block; }
+  #nav { position: fixed; z-index: 3; inset: auto 0 0; margin: 0; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: var(--bar); color: var(--bar-dim); border-top: 1px solid light-dark(#d5ced9, #2f2b33); }
+  #nav .icon { display: block; }
+  #nav button, #nav button:hover { position: relative; flex-direction: column; gap: 3px; padding: 6px 0 4px; border-radius: 0; font-size: 12px; background: none; }
+  #nav :is([data-section], [data-view=test]) { display: none; }
+  #nav button[aria-current], #nav:has([data-section][aria-current]) [data-view=feed], #nav:has([data-view=test][aria-current]) [data-view=taste] { background: none; color: var(--bar-text); }
+  #nav button[aria-current] .icon, #nav:has([data-section][aria-current]) [data-view=feed] .icon, #nav:has([data-view=test][aria-current]) [data-view=taste] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 2.4; }
+  #nav :focus-visible { outline-offset: -3px; }
+  #saved-count { position: absolute; top: 4px; left: calc(50% + 8px); background: var(--bar-text); color: var(--bar); border-radius: 9px; padding: 0 5px; line-height: 1.35; }
+  #saved-count:empty { display: none; }
+  body:has(#nav:not([hidden])) #dock { bottom: calc(62px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 599px) {
+  /* One row that slides sideways; the cut off choice shows that there is more */
+  #length { overflow-x: auto; width: calc(100% + 14px); margin: 0 -14px 0 0; padding: 4px 0; scrollbar-width: none; }
+  #length label { flex: none; }
+  /* The chip above already names the screen */
+  .band h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .band #head { padding-block: 0 12px; }
+  .band #view > .about-section { display: none; }
+  .lead .acts > :is(button, button:not(.more)) { width: 48px; min-height: 48px; }
+  .lead .watch { flex: 1; min-height: 48px; }
+  #note-acts { order: 1; }
+  #bar:has(#note-acts button) #note-acts { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before { transition: none !important; animation: none !important; } }
 @media (forced-colors: active) {
@@ -331,8 +385,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 
   <nav id="nav" aria-label="Screens" hidden>
     <button type="button" data-view="feed">Feed</button>
-    <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
     <button type="button" data-view="find">Find</button>
+    <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
     <button type="button" data-view="topics">Topics</button>
     <button type="button" data-view="taste">Your taste</button>
     <button type="button" data-view="test">Taste test</button>
@@ -357,6 +411,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 </header>
 
 <main id="main" tabindex="-1">
+  <div id="lanes" role="group" aria-label="Kinds of videos" hidden></div>
   <div id="head">
     <h1 id="title" tabindex="-1"></h1>
     <fieldset id="length" hidden>
@@ -499,6 +554,38 @@ if (window.parent !== window && window.origin === 'null') {
   const make = h
   h = (tag, attrs, ...children) => make(tag, tag === 'img' ? { ...attrs, src: 'data:,' } : attrs, ...children)
 }
+</script>
+<script>
+// Icons from Lucide (lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
+
+const ICONS = {
+  'feed': [['path', { d: 'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8' }], ['path', { d: 'M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }]],
+  'comedy': [['path', { d: 'M15 10V9' }], ['path', { d: 'M7.084 14.302a5.12 5.12 0 0 0 9.833 0 .24.24 0 0 0-.235-.302H7.32a.24.24 0 0 0-.235.302' }], ['path', { d: 'M9 10V9' }], ['circle', { cx: '12', cy: '12', r: '10' }]],
+  'while-you-eat': [['path', { d: 'M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2' }], ['path', { d: 'M7 2v20' }], ['path', { d: 'M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7' }]],
+  'history': [['path', { d: 'M10 18v-7' }], ['path', { d: 'M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z' }], ['path', { d: 'M14 18v-7' }], ['path', { d: 'M18 18v-7' }], ['path', { d: 'M3 22h18' }], ['path', { d: 'M6 18v-7' }]],
+  'saved': [['path', { d: 'M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z' }]],
+  'find': [['path', { d: 'm21 21-4.34-4.34' }], ['circle', { cx: '11', cy: '11', r: '8' }]],
+  'topics': [['path', { d: 'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z' }], ['path', { d: 'M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12' }], ['path', { d: 'M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17' }]],
+  'taste': [['path', { d: 'M10 5H3' }], ['path', { d: 'M12 19H3' }], ['path', { d: 'M14 3v4' }], ['path', { d: 'M16 17v4' }], ['path', { d: 'M21 12h-9' }], ['path', { d: 'M21 19h-5' }], ['path', { d: 'M21 5h-7' }], ['path', { d: 'M8 10v4' }], ['path', { d: 'M8 12H3' }]],
+  'test': [['path', { d: 'M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2' }], ['path', { d: 'M6.453 15h11.094' }], ['path', { d: 'M8.5 2h7' }]],
+  'section': [['path', { d: 'm12.296 3.464 3.02 3.956' }], ['path', { d: 'M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z' }], ['path', { d: 'M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }], ['path', { d: 'm6.18 5.276 3.1 3.899' }]],
+  'play': [['path', { d: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z' }]],
+  'good': [['path', { d: 'M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88' }], ['path', { d: 'M7 10v12' }]],
+  'bad': [['path', { d: 'M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88' }], ['path', { d: 'M17 14V2' }]],
+  'save': [['path', { d: 'M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z' }]],
+  'more': [['circle', { cx: '12', cy: '12', r: '1' }], ['circle', { cx: '19', cy: '12', r: '1' }], ['circle', { cx: '5', cy: '12', r: '1' }]],
+}
+
+/** Makes an SVG element. */
+function svg(tag, attrs, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value)
+  node.append(...children)
+  return node
+}
+
+/** A drawing beside a word, or in a button that has a name of its own, so screen readers skip it. */
+const icon = name => svg('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...(ICONS[name] ?? ICONS.section).map(([tag, attrs]) => svg(tag, attrs)))
 </script>
 <script>
 // Pure functions: which videos to show, and how to word them.
@@ -1013,21 +1100,24 @@ const LONGEST = 5400       // seconds; from here on the record is as far out as 
 
 /** The video as a record in its sleeve: the longer it is, the further the record sticks out. */
 function tile(video, { large, link = true } = {}) {
-  // hqdefault exists for every video; its black bars fall outside the 16:9 crop.
-  const src = `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/${large ? 'hqdefault' : 'mqdefault'}.jpg`
+  const from = size => `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/${size}.jpg`
+  // hq720 is sharp at this size, but not every video has it. hqdefault exists for all.
+  const sources = large ? [from('hq720'), from('hqdefault')] : [from('mqdefault')]
   const disc = h('span', { class: 'disc' }, large && h('span', { class: 'mins' }, String(Math.max(1, Math.round(video.secs / 60))), h('small', {}, 'min')))
   // The title is the link for keyboards and screen readers; this one is for the pointer.
   const node = h(link ? 'a' : 'div', { class: `tile ink-${inkOf(video.topic)}`, 'aria-hidden': 'true', ...(link && { tabindex: -1, ...linkTo(video) }) },
-    disc, h('span', { class: 'sleeve' }, art(video.id), picture(src, large), h('span', { class: 'clock' }, clock(video.secs))))
+    disc, h('span', { class: 'sleeve' }, art(video.id), picture(sources, large), h('span', { class: 'play' }, icon('play')), h('span', { class: 'clock' }, clock(video.secs))))
   node.style.setProperty('--depth', Math.min(1, video.secs / LONGEST).toFixed(3))
   return node
 }
 
-/** A thumbnail that takes itself away when it does not load, so that the drawn sleeve shows. */
-function picture(src, eager) {
-  const img = h('img', { src, alt: '', loading: eager ? 'eager' : 'lazy', onerror: () => img.remove(),
+/** A thumbnail that tries the next source when one does not load, and then takes itself away. */
+function picture(sources, eager) {
+  const [src, ...others] = [sources].flat()
+  const next = () => { const source = others.shift(); source ? img.src = source : img.remove() }
+  const img = h('img', { src, alt: '', loading: eager ? 'eager' : 'lazy', onerror: next,
     // For a missing video YouTube sends a tiny grey picture instead of an error.
-    onload: () => { if (img.naturalWidth <= 120) img.remove() } })
+    onload: () => { if (img.naturalWidth <= 120) next() } })
   return img
 }
 
@@ -1036,12 +1126,6 @@ function art(id) {
   let seed = 2166136261
   for (const letter of id) seed = Math.imul(seed ^ letter.charCodeAt(0), 16777619)
   const next = n => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % n }
-  const svg = (tag, attrs, ...children) => {
-    const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
-    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value)
-    node.append(...children)
-    return node
-  }
   const main = 'currentColor', second = 'var(--second)', either = () => next(3) ? main : second
   const shape = (d, fill) => svg('path', { d, fill })
   const circle = (cx, cy, r, fill) => svg('circle', { cx, cy, r, fill })
@@ -1109,9 +1193,13 @@ function reason(video) {
   return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, rows))
 }
 
+const icons = { Good: 'good', Save: 'save', 'Not for me': 'bad' }
+/** An icon and its word. In the grid the word is left out, and shows as a tooltip. */
+const named = (label, name) => [icon(name), h('span', { class: 'word' }, label)]
+
 /** A button that stays filled while it is on. */
 function toggle(label, title, isOn, set) {
-  const node = button(label, () => { set(!isOn()); node.mark() }, { 'aria-label': `${label}: ${title}` })
+  const node = button(named(label, icons[label]), () => { set(!isOn()); node.mark() }, { 'aria-label': `${label}: ${title}`, title: label })
   node.mark = () => node.setAttribute('aria-pressed', isOn())
   node.mark()
   return node
@@ -1120,7 +1208,7 @@ function toggle(label, title, isOn, set) {
 /** A small menu: a button that shows a few more buttons. Escape or a click elsewhere closes it. */
 function menu(title, items) {
   const box = h('div', { class: 'menu', hidden: true })
-  const open = button('', () => {
+  const open = button(icon('more'), () => {
     if (!box.hidden) return close()
     box.replaceChildren(...items().map(([label, run]) => button(label, () => { close(); run() })))
     box.hidden = false
@@ -1152,11 +1240,11 @@ function card(video, { large = false, inSaved = false } = {}) {
     drawSide()
     if (!on && inSaved) item.empty('Removed from saved.', () => { change('save', [id, true], { video }); drawSide() })
   })
-  const hide = button('Not for me', () => {
+  const hide = button(named('Not for me', 'bad'), () => {
     const before = rating()
     change('rate', [id, false, topic])
     item.empty('Hidden.', () => change('rate', [id, before, topic]))
-  }, { 'aria-label': 'Not for me: ' + title })
+  }, { 'aria-label': 'Not for me: ' + title, title: 'Not for me' })
   const more = menu(title, () => {
     const rule = ruleOf(video), channel = video.channel || 'this channel'
     return [
@@ -1177,7 +1265,7 @@ function card(video, { large = false, inSaved = false } = {}) {
       // The name stands apart, so one in Arabic or Hebrew can't reorder the numbers after it.
       video.channel && h('bdi', {}, video.channel), facts && video.channel ? ', ' + facts : facts),
     reason(video),
-    h('div', { class: 'acts' }, good, !inSaved && hide, save, more), seen)
+    h('div', { class: 'acts' }, large && h('a', { class: 'watch', ...linkTo(video), 'aria-label': 'Play: ' + title }, icon('play'), 'Play'), good, !inSaved && hide, save, more), seen)
   item.append(article)
   item.mark = () => {
     good.mark(); save.mark()
@@ -1449,7 +1537,7 @@ screens.topics = {
     this.drawn = now
     $('add').hidden = !state.live
     $('groups').replaceChildren(...[...groups(state.topics.filter(t => !t.section))].map(([name, topics]) => h('section', { class: 'group' }, h('h2', {}, name), h('ul', {}, topics.map(topicItem)))))
-    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState('Deepcut is not running yet.', 'Start the server as shown at the top. Your topics appear here by themselves.') : loading('Getting the topics.'))
+    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState('Deepcut is not running yet.', 'Start the server as shown above. Your topics appear here by themselves.') : loading('Getting the topics.'))
     if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   },
 }
@@ -1555,7 +1643,7 @@ screens.taste = {
     if (state.view !== 'taste') return
     const link = h('a', { download: 'deepcut-export.json' }, 'Download everything Deepcut knows about you')
     api.exportLink().then(href => { link.href = href })
-    $('view').replaceChildren(learnedPart(data.taste ?? {}), tuningPart(data.defaults ?? {}), ratingsPart(list(data.ratings, isVideoLike)), channelsPart(), h('p', { class: 'export' }, link))
+    $('view').replaceChildren(learnedPart(data.taste ?? {}), tuningPart(data.defaults ?? {}), ratingsPart(list(data.ratings, isVideoLike)), channelsPart(), h('p', { class: 'export' }, link), h('p', { class: 'to-test' }, button('Take the taste test', () => show('test'), { class: 'solid' })))
     drawPreview(true)
   },
   update() { if ($('preview')) drawPreview() },
@@ -1810,7 +1898,7 @@ const loading = text => h('p', { class: 'loading', role: 'status' }, text)
 function problem(error, again) {
   if (!error.offline) return emptyState('That did not work.', error.message, 'Try again', again)
   failed(error)
-  const node = emptyState('This needs the Deepcut server.', 'Start it as shown at the top. This screen fills by itself then.', 'Try again', again)
+  const node = emptyState('This needs the Deepcut server.', 'Start it as shown above. This screen fills by itself then.', 'Try again', again)
   node.dataset.off = ''
   return node
 }
@@ -1833,17 +1921,20 @@ function drawSections() {
   const nav = $('nav'), shown = [...nav.querySelectorAll('[data-section]')]
   if (shown.map(node => node.dataset.view).join() === sections().map(t => t.id).join()) return
   for (const node of shown) node.remove()
-  nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, t.name)))
+  nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, icon(t.id), t.name)))
+  // On a small screen the bar at the bottom has no room for them, so there they sit above the videos.
+  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
 }
 
 function drawSide() {
   const { onboarded, picks, length } = state.settings, { collector, live, counts } = state
   drawSections()
-  for (const node of $('nav').children) {
+  for (const node of [...$('nav').children, ...$('lanes').children]) {
     if (node.dataset.view === state.view) node.setAttribute('aria-current', 'page')
     else node.removeAttribute('aria-current')
   }
   $('nav').hidden = !onboarded
+  $('lanes').hidden = !onboarded || !isFeed() || !sections().length
   $('go').hidden = state.view !== 'topics' || !state.topics.length
   $('saved-count').textContent = state.actions.saved.length || ''
   $('length').hidden = !onboarded || !isFeed()
@@ -1906,7 +1997,8 @@ function feedsArrived(isQuiet) {
 
 // Start
 
-$('nav').addEventListener('click', event => {
+for (const node of $('nav').children) node.prepend(icon(node.dataset.view))
+for (const id of ['nav', 'lanes']) $(id).addEventListener('click', event => {
   const view = event.target.closest('button')?.dataset.view
   if (view) show(view)
 })

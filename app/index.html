@@ -15,8 +15,8 @@
 
   <nav id="nav" aria-label="Screens" hidden>
     <button type="button" data-view="feed">Feed</button>
-    <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
     <button type="button" data-view="find">Find</button>
+    <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
     <button type="button" data-view="topics">Topics</button>
     <button type="button" data-view="taste">Your taste</button>
     <button type="button" data-view="test">Taste test</button>
@@ -41,6 +41,7 @@
 </header>
 
 <main id="main" tabindex="-1">
+  <div id="lanes" role="group" aria-label="Kinds of videos" hidden></div>
   <div id="head">
     <h1 id="title" tabindex="-1"></h1>
     <fieldset id="length" hidden>
@@ -70,6 +71,7 @@
 </div>
 
 <script src="store.js"></script>
+<script src="icons.js"></script>
 <script src="deck.js"></script>
 <script src="api.js"></script>
 <script src="api-demo.js"></script>

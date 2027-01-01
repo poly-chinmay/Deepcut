@@ -33,7 +33,7 @@ screens.topics = {
     this.drawn = now
     $('add').hidden = !state.live
     $('groups').replaceChildren(...[...groups(state.topics.filter(t => !t.section))].map(([name, topics]) => h('section', { class: 'group' }, h('h2', {}, name), h('ul', {}, topics.map(topicItem)))))
-    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState('Deepcut is not running yet.', 'Start the server as shown at the top. Your topics appear here by themselves.') : loading('Getting the topics.'))
+    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState('Deepcut is not running yet.', 'Start the server as shown above. Your topics appear here by themselves.') : loading('Getting the topics.'))
     if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   },
 }

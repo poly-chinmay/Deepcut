@@ -25,21 +25,24 @@ const LONGEST = 5400       // seconds; from here on the record is as far out as 
 
 /** The video as a record in its sleeve: the longer it is, the further the record sticks out. */
 function tile(video, { large, link = true } = {}) {
-  // hqdefault exists for every video; its black bars fall outside the 16:9 crop.
-  const src = `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/${large ? 'hqdefault' : 'mqdefault'}.jpg`
+  const from = size => `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/${size}.jpg`
+  // hq720 is sharp at this size, but not every video has it. hqdefault exists for all.
+  const sources = large ? [from('hq720'), from('hqdefault')] : [from('mqdefault')]
   const disc = h('span', { class: 'disc' }, large && h('span', { class: 'mins' }, String(Math.max(1, Math.round(video.secs / 60))), h('small', {}, 'min')))
   // The title is the link for keyboards and screen readers; this one is for the pointer.
   const node = h(link ? 'a' : 'div', { class: `tile ink-${inkOf(video.topic)}`, 'aria-hidden': 'true', ...(link && { tabindex: -1, ...linkTo(video) }) },
-    disc, h('span', { class: 'sleeve' }, art(video.id), picture(src, large), h('span', { class: 'clock' }, clock(video.secs))))
+    disc, h('span', { class: 'sleeve' }, art(video.id), picture(sources, large), h('span', { class: 'play' }, icon('play')), h('span', { class: 'clock' }, clock(video.secs))))
   node.style.setProperty('--depth', Math.min(1, video.secs / LONGEST).toFixed(3))
   return node
 }
 
-/** A thumbnail that takes itself away when it does not load, so that the drawn sleeve shows. */
-function picture(src, eager) {
-  const img = h('img', { src, alt: '', loading: eager ? 'eager' : 'lazy', onerror: () => img.remove(),
+/** A thumbnail that tries the next source when one does not load, and then takes itself away. */
+function picture(sources, eager) {
+  const [src, ...others] = [sources].flat()
+  const next = () => { const source = others.shift(); source ? img.src = source : img.remove() }
+  const img = h('img', { src, alt: '', loading: eager ? 'eager' : 'lazy', onerror: next,
     // For a missing video YouTube sends a tiny grey picture instead of an error.
-    onload: () => { if (img.naturalWidth <= 120) img.remove() } })
+    onload: () => { if (img.naturalWidth <= 120) next() } })
   return img
 }
 
@@ -48,12 +51,6 @@ function art(id) {
   let seed = 2166136261
   for (const letter of id) seed = Math.imul(seed ^ letter.charCodeAt(0), 16777619)
   const next = n => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % n }
-  const svg = (tag, attrs, ...children) => {
-    const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
-    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value)
-    node.append(...children)
-    return node
-  }
   const main = 'currentColor', second = 'var(--second)', either = () => next(3) ? main : second
   const shape = (d, fill) => svg('path', { d, fill })
   const circle = (cx, cy, r, fill) => svg('circle', { cx, cy, r, fill })
@@ -121,9 +118,13 @@ function reason(video) {
   return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, rows))
 }
 
+const icons = { Good: 'good', Save: 'save', 'Not for me': 'bad' }
+/** An icon and its word. In the grid the word is left out, and shows as a tooltip. */
+const named = (label, name) => [icon(name), h('span', { class: 'word' }, label)]
+
 /** A button that stays filled while it is on. */
 function toggle(label, title, isOn, set) {
-  const node = button(label, () => { set(!isOn()); node.mark() }, { 'aria-label': `${label}: ${title}` })
+  const node = button(named(label, icons[label]), () => { set(!isOn()); node.mark() }, { 'aria-label': `${label}: ${title}`, title: label })
   node.mark = () => node.setAttribute('aria-pressed', isOn())
   node.mark()
   return node
@@ -132,7 +133,7 @@ function toggle(label, title, isOn, set) {
 /** A small menu: a button that shows a few more buttons. Escape or a click elsewhere closes it. */
 function menu(title, items) {
   const box = h('div', { class: 'menu', hidden: true })
-  const open = button('', () => {
+  const open = button(icon('more'), () => {
     if (!box.hidden) return close()
     box.replaceChildren(...items().map(([label, run]) => button(label, () => { close(); run() })))
     box.hidden = false
@@ -164,11 +165,11 @@ function card(video, { large = false, inSaved = false } = {}) {
     drawSide()
     if (!on && inSaved) item.empty('Removed from saved.', () => { change('save', [id, true], { video }); drawSide() })
   })
-  const hide = button('Not for me', () => {
+  const hide = button(named('Not for me', 'bad'), () => {
     const before = rating()
     change('rate', [id, false, topic])
     item.empty('Hidden.', () => change('rate', [id, before, topic]))
-  }, { 'aria-label': 'Not for me: ' + title })
+  }, { 'aria-label': 'Not for me: ' + title, title: 'Not for me' })
   const more = menu(title, () => {
     const rule = ruleOf(video), channel = video.channel || 'this channel'
     return [
@@ -189,7 +190,7 @@ function card(video, { large = false, inSaved = false } = {}) {
       // The name stands apart, so one in Arabic or Hebrew can't reorder the numbers after it.
       video.channel && h('bdi', {}, video.channel), facts && video.channel ? ', ' + facts : facts),
     reason(video),
-    h('div', { class: 'acts' }, good, !inSaved && hide, save, more), seen)
+    h('div', { class: 'acts' }, large && h('a', { class: 'watch', ...linkTo(video), 'aria-label': 'Play: ' + title }, icon('play'), 'Play'), good, !inSaved && hide, save, more), seen)
   item.append(article)
   item.mark = () => {
     good.mark(); save.mark()
