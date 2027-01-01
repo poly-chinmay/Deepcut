@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Niche Feed",
+  "version": "0.1.0",
+  "description": "A new tab full of small, lasting YouTube videos on the topics you pick.",
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "host_permissions": ["http://127.0.0.1:8787/*"]
+}

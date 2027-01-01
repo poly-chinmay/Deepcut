@@ -1,0 +1,5 @@
+__pycache__/
+server/state/
+server/blood-scraper/blood-scrape
+.blood/
+*.tmp

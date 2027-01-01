@@ -1,0 +1,352 @@
+{
+ "ybBVOa572Tw": {
+  "good": true,
+  "topic": "ai-agents",
+  "title": "Building a coding agent from scratch - Bill Kennedy",
+  "channel": "GopherCon UK",
+  "secs": 2964
+ },
+ "lxgfhPQ1GSI": {
+  "good": true,
+  "topic": "ai-agents",
+  "title": "Building a coding agent from scratch with Zain Hasan - Together AI",
+  "channel": "Together AI",
+  "secs": 3543
+ },
+ "ItQzJ26NwrM": {
+  "good": true,
+  "topic": "ai-agents",
+  "title": "How Agentic AI Calls Tools | Why LLMs Don’t Act Alone",
+  "channel": "Don Woodlock",
+  "secs": 597
+ },
+ "7E-qdsVEoB8": {
+  "good": true,
+  "topic": "ai-agents",
+  "title": "Build Hour: Agentic Tool Calling",
+  "channel": "OpenAI",
+  "secs": 3314
+ },
+ "ti6yPE2VPZc": {
+  "good": true,
+  "topic": "ai-agents",
+  "title": "Adv. LLM Agents MOOC | UC Berkeley CS294-280 Sp25 | Towards Safe & Secure Agentic AI by Dawn Song",
+  "channel": "Berkeley RDI",
+  "secs": 6644
+ },
+ "Mvcxa35_PMA": {
+  "good": true,
+  "topic": "ai-agents",
+  "title": "AI Agents In-Depth – Function Calling, MCP and Tool Use Under the Hood - Alan Smith - NDC AI 2026",
+  "channel": "NDC Conferences",
+  "secs": 3686
+ },
+ "XiySC-d346E": {
+  "good": true,
+  "topic": "ai-agents",
+  "title": "Building and Testing Reliable Agents",
+  "channel": "LangChain",
+  "secs": 1337
+ },
+ "wou7i3sLIRA": {
+  "good": false,
+  "topic": "ai-agents",
+  "title": "How to build your own AI Code Review Agent from scratch!",
+  "channel": "CodeRabbit",
+  "secs": 566
+ },
+ "TGNScswE0kU": {
+  "good": false,
+  "topic": "ai-agents",
+  "title": "Multi-agent systems, concepts & patterns | The Agent Factory Podcast",
+  "channel": "Google Cloud Tech",
+  "secs": 1386
+ },
+ "jI4AYvvA7ck": {
+  "good": false,
+  "topic": "ai-agents",
+  "title": "We Need to Talk About AI Agent Architectures",
+  "channel": "AWS Developers",
+  "secs": 2116
+ },
+ "IsZVCnViwhk": {
+  "good": true,
+  "topic": "llm-evals",
+  "title": "A Deep Dive on LLM Evaluation",
+  "channel": "Hamel Husain",
+  "secs": 2963
+ },
+ "NaCjm8rdxqk": {
+  "good": true,
+  "topic": "llm-evals",
+  "title": "Build Your First Eval: Creating a Custom LLM Evaluator with a Golden Dataset",
+  "channel": "Arize AI",
+  "secs": 1849
+ },
+ "3FcYdRQPMCo": {
+  "good": true,
+  "topic": "llm-evals",
+  "title": "LLM as a Judge Explained | Hands-On GenAI Evaluation with Real Code",
+  "channel": "Siddhardhan",
+  "secs": 2330
+ },
+ "e2i6JbU2R-s": {
+  "good": true,
+  "topic": "llm-evals",
+  "title": "Error Analysis: The Highest ROI Technique In AI Engineering",
+  "channel": "Hamel Husain",
+  "secs": 728
+ },
+ "pnlT_xatpVQ": {
+  "good": true,
+  "topic": "llm-evals",
+  "title": "LLM-as-a-Judge 101",
+  "channel": "Arize AI",
+  "secs": 2629
+ },
+ "spvXj9tnWAQ": {
+  "good": false,
+  "topic": "llm-evals",
+  "title": "Engineering Better Evals: Scalable LLM Evaluation Pipelines That Work — Dat Ngo, Aman Khan, Arize",
+  "channel": "AI Engineer",
+  "secs": 1486
+ },
+ "89NuzmKokIk": {
+  "good": false,
+  "topic": "llm-evals",
+  "title": "Strategies for LLM Evals (GuideLLM, lm-eval-harness, OpenAI Evals Workshop) — Taylor Jordan Smith",
+  "channel": "AI Engineer",
+  "secs": 1948
+ },
+ "JOGMn5nqCSM": {
+  "good": false,
+  "topic": "llm-evals",
+  "title": "LLM-as-a-Judge Evaluation for Dataset Experiments in Langfuse",
+  "channel": "Langfuse",
+  "secs": 615
+ },
+ "WlCz8NFnyM4": {
+  "good": true,
+  "topic": "llm-evals",
+  "title": "AI Evals Explained: Traces, Error Analysis & LLM Judges",
+  "channel": "Prompt Engineering",
+  "secs": 1239
+ },
+ "vuBvf7ZRKTA": {
+  "good": false,
+  "topic": "llm-evals",
+  "title": "How to evaluate agents in practice",
+  "channel": "Google Cloud Tech",
+  "secs": 654
+ },
+ "xTzUn3G9YA0": {
+  "good": false,
+  "topic": "retrieval-and-rag",
+  "title": "Supercharge Your RAG with Contextualized Late Interactions",
+  "channel": "Prompt Engineering",
+  "secs": 1065
+ },
+ "cZyTZ-EMskI": {
+  "good": true,
+  "topic": "retrieval-and-rag",
+  "title": "Vector Database Search: HNSW Algorithm Explained",
+  "channel": "Redis",
+  "secs": 785
+ },
+ "6dDvfGrxFns": {
+  "good": false,
+  "topic": "retrieval-and-rag",
+  "title": "Understanding Reciprocal Rank Fusion in Hybrid Search [Advanced RAG]",
+  "channel": "TechViz - The Data Science Guy",
+  "secs": 496
+ },
+ "noMQjrACHxQ": {
+  "good": true,
+  "topic": "retrieval-and-rag",
+  "title": "Human-Computer Information Retrieval Lecture",
+  "channel": "University of North Carolina at Chapel Hill",
+  "secs": 3487
+ },
+ "EDVqG86AT0Q": {
+  "good": true,
+  "topic": "retrieval-and-rag",
+  "title": "Stanford XCS224U: NLU I Information Retrieval, Part 4: Neural IR I Spring 2023",
+  "channel": "Stanford Online",
+  "secs": 1375
+ },
+ "lD3_VF5bmWg": {
+  "good": false,
+  "topic": "retrieval-and-rag",
+  "title": "BM25 Algorithm and Hybrid Search: AI Explained",
+  "channel": "Tejas Kumar",
+  "secs": 585
+ },
+ "1hDK7gZbJqQ": {
+  "good": true,
+  "topic": "retrieval-and-rag",
+  "title": "Ep. 8 — ColBERT + ColBERTv2: late interaction at a reasonable inference cost",
+  "channel": "Zeta Alpha",
+  "secs": 3443
+ },
+ "kEgeegk9iqo": {
+  "good": true,
+  "topic": "retrieval-and-rag",
+  "title": "Advanced RAG with ColBERT in LangChain and LlamaIndex",
+  "channel": "Prompt Engineering",
+  "secs": 815
+ },
+ "YF6l0kXtmV8": {
+  "good": true,
+  "topic": "retrieval-and-rag",
+  "title": "Advanced RAG Techniques: How to Hit 90%+ Accuracy with Hybrid Search & Re-ranking",
+  "channel": "SH AI Academy",
+  "secs": 530
+ },
+ "77QH0Y2PYKg": {
+  "good": true,
+  "topic": "retrieval-and-rag",
+  "title": "Vector Database Search - Hierarchical Navigable Small Worlds (HNSW) Explained",
+  "channel": "DataMListic",
+  "secs": 483
+ },
+ "tIPDwUepXcA": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "Lecture 58: Disaggregated LLM Inference",
+  "channel": "GPU MODE",
+  "secs": 4519
+ },
+ "ZcpD1M0Wa8Q": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "Large Scale Distributed LLM Inference with LLM D and Kubernetes by Abdel Sghiouar",
+  "channel": "Devoxx",
+  "secs": 6251
+ },
+ "3C-6STonTLU": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "Introducing NVIDIA Dynamo: Low-Latency Distributed Inference for Scaling Reasoning LLMs",
+  "channel": "NVIDIA Developer",
+  "secs": 5358
+ },
+ "kNf7VdUAVS8": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "Coding a Transformer From Scratch (Line By Line)",
+  "channel": "Dev G",
+  "secs": 11474
+ },
+ "RUlQmkFY4F8": {
+  "good": false,
+  "topic": "llms-from-scratch",
+  "title": "KV Cache in 15 min",
+  "channel": "Zachary Huang",
+  "secs": 949
+ },
+ "0U9l3-r6jVE": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "Introduction to LLM Quantization",
+  "channel": "Vizuara",
+  "secs": 1225
+ },
+ "R-gfZqA6IWc": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "KV Cache in LLM Inference - Complete Technical Deep Dive",
+  "channel": "AI Depth School",
+  "secs": 1317
+ },
+ "SLYUBsZE72E": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "KV Cache Crash Course",
+  "channel": "AI Anytime",
+  "secs": 2040
+ },
+ "y2W4FNAuPEA": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "Deep dive on LLM Inference at Scale — Harshul Jain, Audible & Tanmay Sah, Independent AI Researcher",
+  "channel": "AI Engineer",
+  "secs": 5292
+ },
+ "z2M8gKGYws4": {
+  "good": true,
+  "topic": "llms-from-scratch",
+  "title": "Understanding the LLM Inference Workload - Mark Moyou, NVIDIA",
+  "channel": "PyTorch Foundation",
+  "secs": 2054
+ },
+ "xw49mZZeqD4": {
+  "good": false,
+  "topic": "forward-deployed-engineering",
+  "title": "I Chose Solutions Engineer Instead of Software Engineer",
+  "channel": "Culture of Code - The Podcast For Indie Hackers ",
+  "secs": 2038
+ },
+ "qZgErBZk0GY": {
+  "good": true,
+  "topic": "forward-deployed-engineering",
+  "title": "Forward Deployed Engineer | Role & Interview Overview",
+  "channel": "Aced (formerly Exponent)",
+  "secs": 1302
+ },
+ "9cDnHMIWsMQ": {
+  "good": true,
+  "topic": "forward-deployed-engineering",
+  "title": "Enterprise AI Infrastructure 101: From Proof of Concept to Production",
+  "channel": "David Lapsley",
+  "secs": 2844
+ },
+ "vW8wLsb3Nnc": {
+  "good": true,
+  "topic": "forward-deployed-engineering",
+  "title": "POC to PROD: Hard Lessons from 200+ Enterprise GenAI Deployments - Randall Hunt, Caylent",
+  "channel": "AI Engineer",
+  "secs": 1156
+ },
+ "RDSGpG1f3u4": {
+  "good": false,
+  "topic": "forward-deployed-engineering",
+  "title": "Forward Deployed Engineer Interview Questions (Interviewer Perspective)",
+  "channel": "ClankerEngineer",
+  "secs": 1419
+ },
+ "94ye3L4D244": {
+  "good": false,
+  "topic": "forward-deployed-engineering",
+  "title": "Dex Sessions: Forward Deployed Engineers",
+  "channel": "Dex",
+  "secs": 2640
+ },
+ "knEiqlfpV5k": {
+  "good": true,
+  "topic": "forward-deployed-engineering",
+  "title": "Forward Deployed Engineer Interviews at LangChain",
+  "channel": "Aced (formerly Exponent)",
+  "secs": 1401
+ },
+ "cBD7_R-Cizg": {
+  "good": true,
+  "topic": "forward-deployed-engineering",
+  "title": "Colin Jarvis | Head of Forward Deployed Engineering at OpenAI: Trust. Product. Impact.",
+  "channel": "Altimeter Capital",
+  "secs": 2405
+ },
+ "yUv0dzRN3DY": {
+  "good": false,
+  "topic": "forward-deployed-engineering",
+  "title": "Forward Deployed Engineer: The Role Up 800% (And How to Get It)",
+  "channel": "Beyond Coding",
+  "secs": 2734
+ },
+ "C0id-lwlzYc": {
+  "good": false,
+  "topic": "forward-deployed-engineering",
+  "title": "How to Pass the Forward Deployed Engineer Interview (2026 Guide)",
+  "channel": "AgileWoW",
+  "secs": 644
+ }
+}

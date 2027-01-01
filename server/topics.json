@@ -1,0 +1,124 @@
+[
+ {
+  "id": "ai-agents",
+  "name": "AI agents",
+  "group": "AI engineering",
+  "queries": [
+   "building reliable llm agents lecture",
+   "agent architecture production lessons talk",
+   "coding agent from scratch walkthrough",
+   "multi agent systems engineering deep dive",
+   "tool use function calling agent design"
+  ],
+  "terms": [
+   "agent",
+   "agents",
+   "agentic",
+   "tool use",
+   "tool calling",
+   "mcp"
+  ]
+ },
+ {
+  "id": "llm-evals",
+  "name": "LLM evals",
+  "group": "AI engineering",
+  "queries": [
+   "llm evals in production talk",
+   "how to evaluate ai agents lecture",
+   "llm as a judge evaluation deep dive",
+   "error analysis llm application evals",
+   "building eval datasets for llm apps"
+  ],
+  "terms": [
+   "eval",
+   "evals",
+   "evaluation",
+   "evaluate",
+   "evaluating",
+   "judge",
+   "benchmark",
+   "benchmarks",
+   "error analysis",
+   "observability"
+  ]
+ },
+ {
+  "id": "retrieval-and-rag",
+  "name": "Retrieval and RAG",
+  "group": "AI engineering",
+  "queries": [
+   "rag production lessons talk",
+   "information retrieval lecture dense retrieval",
+   "hybrid search reranking deep dive",
+   "vector database internals hnsw explained",
+   "late interaction colbert retrieval talk"
+  ],
+  "terms": [
+   "rag",
+   "retrieval",
+   "search",
+   "rerank",
+   "reranking",
+   "reranker",
+   "vector",
+   "hnsw",
+   "colbert",
+   "embedding",
+   "embeddings",
+   "bm25"
+  ]
+ },
+ {
+  "id": "llms-from-scratch",
+  "name": "LLMs from scratch",
+  "group": "AI engineering",
+  "queries": [
+   "transformer from scratch lecture",
+   "gpu inference llm serving deep dive",
+   "kv cache attention explained implementation",
+   "training small language model from scratch",
+   "quantization llm internals lecture"
+  ],
+  "terms": [
+   "transformer",
+   "transformers",
+   "attention",
+   "inference",
+   "kv cache",
+   "quantization",
+   "language model",
+   "language models",
+   "llm",
+   "llms",
+   "gpt",
+   "training",
+   "gpu",
+   "vllm"
+  ]
+ },
+ {
+  "id": "forward-deployed-engineering",
+  "name": "Forward deployed engineering",
+  "group": "AI engineering",
+  "queries": [
+   "forward deployed engineer talk",
+   "forward deployed engineering day in the life palantir",
+   "deploying ai at enterprise customers engineering lessons",
+   "solutions engineer ai startup customer deployment talk",
+   "forward deployed engineer interview system design"
+  ],
+  "terms": [
+   "forward deployed",
+   "fde",
+   "deployed engineer",
+   "palantir",
+   "solutions engineer",
+   "enterprise",
+   "customer",
+   "customers",
+   "deployment",
+   "deploying"
+  ]
+ }
+]

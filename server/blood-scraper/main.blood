@@ -1,0 +1,259 @@
+/// Scrapes YouTube search pages and writes the videos on them as JSON.
+///
+/// curl downloads the pages, one a second at most. If YouTube asks for a captcha, the run stops
+/// there and the last saved feed stays as it was. Blood finds the data YouTube embeds in each page,
+/// parses it on every core, and writes the same file as scrape.py.
+namespace scraper
+
+@derive(std.Json)
+pub struct Video {
+    id: str,
+    title: str,
+    channel: str,
+    views: Option<u64>,
+    secs: Option<u64>,
+    published: str,
+    age_days: Option<f64>,
+    snippet: str,
+}
+
+@derive(std.Json)
+pub struct Search { topic: str, query: str, videos: Vec<Video> }
+
+pub struct Job { topic: str, query: str, page: str }
+
+/// The text of a YouTube label: `simpleText`, or its `runs` joined.
+pub fn label(v: std.json.Value, key: str) -> str {
+    let out = ""
+    if v.get_view(key) is .Some(x) {
+        if x.get_view("simpleText") is .Some(s) {
+            return s.as_str() ?? ""
+        }
+        if x.get_view("runs") is .Some(runs) {
+            for i in 0..runs.len() {
+                if runs.at_view(i) is .Some(run) {
+                    if run.get_view("text") is .Some(t) { out.push(t.as_str() ?? "") }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+/// Every digit in `s` as one number, so "1,234 views" is 1234.
+pub fn digits(s: str) -> Option<u64> {
+    let n: u64 = 0
+    let any = false
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if is_digit(b) {
+            n = n * 10 + (b - '0').to_u64()
+            any = true
+        }
+    }
+    if any { .Some(n) } else { .None }
+}
+
+/// "1:02:03" in seconds.
+pub fn seconds(s: str) -> Option<u64> {
+    if s.is_empty() { return .None }
+    let total: u64 = 0
+    let part: u64 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == ':' {
+            total = (total + part) * 60
+            part = 0
+        } else if is_digit(b) {
+            part = part * 10 + (b - '0').to_u64()
+        } else {
+            return .None
+        }
+    }
+    .Some(total + part)
+}
+
+/// "7mo ago" or "2 years ago" in days.
+pub fn age_days(s: str) -> Option<f64> {
+    let i: u64 = 0
+    while i < s.len() && !is_digit(s.byte(i)) { i += 1 }
+    let n: u64 = 0
+    while i < s.len() && is_digit(s.byte(i)) {
+        n = n * 10 + (s.byte(i) - '0').to_u64()
+        i += 1
+    }
+    while i < s.len() && s.byte(i) == ' ' { i += 1 }
+    if i >= s.len() { return .None }
+    let rest = s[i..s.len()]
+    let count = n.to_f64()
+    if rest.starts_with("mo") { return .Some(count * 30.4) }
+    if rest.starts_with("y") { return .Some(count * 365.0) }
+    if rest.starts_with("w") { return .Some(count * 7.0) }
+    if rest.starts_with("d") { return .Some(count) }
+    if rest.starts_with("h") { return .Some(count / 24.0) }
+    .None
+}
+
+fn video(v: std.json.Value) -> Video {
+    let snippet = ""
+    if v.get_view("detailedMetadataSnippets") is .Some(list) {
+        for i in 0..list.len() {
+            if i > 0 { snippet.push(" ") }
+            if list.at_view(i) is .Some(s) { snippet.push(label(s, "snippetText")) }
+        }
+    }
+    let id = ""
+    if v.get_view("videoId") is .Some(x) { id = x.as_str() ?? "" }
+    let published = label(v, "publishedTimeText")
+    Video {
+        id: id,
+        title: label(v, "title"),
+        channel: label(v, "ownerText"),
+        views: digits(label(v, "viewCountText")),
+        secs: seconds(label(v, "lengthText")),
+        age_days: age_days(published),
+        published: published,
+        snippet: snippet,
+    }
+}
+
+/// Adds every `videoRenderer` under `v`, in page order.
+fn collect(v: std.json.Value, mut out: Vec<Video>) {
+    match v {
+        .Object { values, .. } => {
+            if v.get_view("videoRenderer") is .Some(r) { out.push(video(r)) }
+            for i in 0..values.len() { collect(values[i], mut out) }
+        },
+        .List { items } => {
+            for i in 0..items.len() { collect(items[i], mut out) }
+        },
+        _ => {},
+    }
+}
+
+/// The videos in one search page. Fails if YouTube's embedded data isn't there.
+pub fn parse_page(html: [u8]) -> Vec<Video> fails { std.json.Bad, NotFound } {
+    let name = std.bytes.of_str("ytInitialData")
+    let at: u64 = 0
+    loop {
+        at = std.bytes.find(html, at, html.len, name)
+        if at == html.len { fail NotFound {} }
+        at += name.len()
+        while at < html.len && html[at] == ' ' { at += 1 }
+        if at < html.len && html[at] == '=' { break }
+    }
+    at += 1
+    while at < html.len && html[at] == ' ' { at += 1 }
+    let end = at
+    std.json.skip_value(html, mut end)?
+    let root = std.json.Value.parse_bytes(html[at..end])?
+    let out: Vec<Video> = []
+    collect(root, mut out)
+    out
+}
+
+pub fn jobs(topics: str, dir: str) -> Vec<Job> fails { std.json.Bad } {
+    let root = std.json.Value.parse(topics)?
+    let out: Vec<Job> = []
+    match root {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if values[i].get_view("queries") is .Some(qs) {
+                    for j in 0..qs.len() {
+                        if qs.at_view(j) is .Some(q) {
+                            out.push(Job { topic: keys[i].clone(), query: q.as_str() ?? "", page: "$dir/$i-$j.html" })
+                        }
+                    }
+                }
+            }
+        },
+        _ => {},
+    }
+    out
+}
+
+/// A curl config that saves each search page to its own file.
+pub fn curl_config(list: Vec<Job>) -> str {
+    let out = ""
+    for i in 0..list.len() {
+        let q = ""
+        std.url.encode_form(mut q, list[i].query)
+        out.push("url = \"https://www.youtube.com/results?hl=en&gl=US&search_query=$q\"\n")
+        out.push("output = \"${list[i].page}\"\n")
+    }
+    out
+}
+
+/// YouTube answers a suspected bot with a redirect to a captcha page that returns an error, so
+/// `-L --fail --fail-early` makes curl stop at the first one.
+fn download(list: Vec<Job>, dir: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    std.sys.Fs.make_dir_all(dir)?
+    let cfg = "$dir/curl.cfg"
+    std.sys.write_text(cfg, curl_config(list))?
+    let cmd = std.sys.command("curl")
+    for a in ["-sS", "--fail", "--compressed", "-L", "--fail-early", "--rate", "60/m", "--max-time", "30", "-A", "Mozilla/5.0", "-H", "Accept-Language: en", "-K"] {
+        cmd.args.push(a.clone())
+    }
+    cmd.args.push(cfg)
+    let _ = std.sys.Process.run(cmd)?
+}
+
+fn page_or_none(html: [u8]) -> Option<Vec<Video>> { try parse_page(html) }
+
+struct Page { html: Vec<u8> }
+
+/// `scraper TOPICS.json OUT.json PAGES_DIR [parse]`. With `parse`, reuses pages already saved.
+pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad, std.Malformed } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("usage: scraper TOPICS.json OUT.json PAGES_DIR [parse]")
+            return 2
+        }
+        let list = jobs(std.sys.Fs.read_text(args[0])?, args[2])?
+        let t = std.time.Timer.start()
+        if args.len() < 4 { download(list, args[2])? }
+        let got_ms = t.elapsed_ms()
+        let pages: Vec<Page> = []
+        for i in 0..list.len() { pages.push(Page { html: std.sys.Fs.read(list[i].page)? }) }
+        let parsed = std.tasks.par_map(pages.view_of(), { p => page_or_none(p.html) })
+        let out: Vec<Search> = []
+        let found: u64 = 0
+        let broken: u64 = 0
+        for i in 0..list.len() {
+            let videos = parsed[i].clone() ?? []
+            if videos.is_empty() { broken += 1 }
+            found += videos.len()
+            out.push(Search { topic: list[i].topic.clone(), query: list[i].query.clone(), videos: videos })
+        }
+        std.sys.write_text(args[1], std.json.encode(out))?
+        let all_ms = t.elapsed_ms()
+        std.sys.Stdio.write_out("${list.len()} searches, $found videos, $broken empty. Download ${got_ms} ms, parse and save ${all_ms - got_ms} ms\n")?
+        if broken > 0 { 1 } else { 0 }
+    }
+}
+
+test "lengths, views and ages" {
+    assert seconds("1:02:03") == .Some(3723)
+    assert seconds("LIVE") == .None
+    assert digits("1,234 views") == .Some(1234)
+    assert digits("No views") == .None
+    assert age_days("7mo ago") == .Some(7.0 * 30.4)
+    assert age_days("Streamed 2 years ago") == .Some(730.0)
+    assert age_days("") == .None
+}
+
+test "finds a video inside a page" {
+    let page = r#"<script>var ytInitialData = {"a":[{"videoRenderer":{"videoId":"x1","title":{"runs":[{"text":"Hi "},{"text":"you"}]},"lengthText":{"simpleText":"10:00"}}}]};</script>"#
+    let v = parse_page(std.bytes.of_str(page))?
+    assert v.len() == 1
+    assert v[0].title == "Hi you"
+    assert v[0].secs == .Some(600)
+}
+
+test "a page without data fails" {
+    let v: Option<Vec<Video>> = try parse_page(std.bytes.of_str("<html>ytInitialData</html>"))
+    assert v.is_none()
+}
