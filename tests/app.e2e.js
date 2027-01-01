@@ -186,6 +186,7 @@ async function main() {
   })
 
   await step('the server hears which cards were on screen, and not the ones further down', async () => {
+    await page.evaluate(() => scrollTo(0, 0))          // a reload keeps the scroll position
     mock.shown = {}
     await page.reload()
     const all = await ids(page)
