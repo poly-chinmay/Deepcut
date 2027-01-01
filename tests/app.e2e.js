@@ -1,5 +1,5 @@
 // End to end test of the new tab: node tests/app.e2e.js
-// Runs the real extension in Chromium against a small mock of the feed server (see SPEC.md).
+// Runs the real extension in Chromium against a small mock of the feed server.
 // PORT=8790 uses another port, SHOTS=folder also saves screenshots.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')

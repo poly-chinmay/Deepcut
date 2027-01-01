@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 import rank, scrape, server, store
 
-SAMPLES = Path("/home/user/pages-sample")          # real saved pages, used only where they exist
+SAMPLES = Path(os.environ.get("SAMPLE_PAGES", "sample-pages"))          # real saved pages, used only where they exist
 
 def topic(i, name): return {"id": i, "name": name, "group": "Tests", "queries": [f"{i} q{n}" for n in range(4)], "terms": [i]}
 TOPICS = [topic("alpha", "Alpha"), topic("beta", "Beta"), topic("gamma", "Gamma")]
