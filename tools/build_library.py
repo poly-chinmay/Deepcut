@@ -7,8 +7,10 @@ and with --searches one page for each search in server/topics.json that it doesn
 and run again. An entry in channels.json may be only {"handle": "@name"}: its id and name are filled in from the page.
 --pages keeps every page, and counts all requests in requests.log there. --max (60) is for the whole folder, or for
 this run without one. After a captcha or consent page, the folder is never used for requests again.
+
+--add server/state/library.db takes over the channels that a collector found, with their videos. Stop the server first.
 """
-import argparse, json, os, random, re, sys, time
+import argparse, json, os, random, re, sqlite3, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -90,7 +92,8 @@ class Library:
     def save(self, curated):
         names = {}
         for c in self.channels.values():
-            c["topics"] = [{"id": t, "source": "curated"} for t in curated if any(e.get("id") == c["id"] for e in curated[t])]
+            mine = [t for t in curated if any(e.get("id") == c["id"] for e in curated[t])]
+            c["topics"] = [{"id": t, "source": "curated"} for t in mine] + [t for t in c.get("topics", []) if t["source"] == "found" and t["id"] not in mine]
             names.setdefault(c["name"], c["id"])
         for v in self.videos.values():      # the saved searches have no channel ids, so those go by the exact name
             v["channel_id"] = v["channel_id"] or names.get(v["channel"])
@@ -146,6 +149,19 @@ def read_channels(library, pages, curated):
         print(f"{pages.count} {name}: {info['name']}, {len(videos)} videos", flush=True)
 
 
+def add_found(library, path):
+    """What a collector found itself. The file has nothing personal taken from it: only channels, links and videos."""
+    db = sqlite3.connect(path)
+    rows = db.execute("SELECT id, name, handle, at, topic FROM links JOIN channels ON id = channel WHERE source = 'found' AND at IS NOT NULL").fetchall()
+    for id, name, handle, at, topic in rows:
+        c = library.channels.setdefault(id, {"id": id, "name": name, "handle": handle, "at": at, "topics": []})
+        if topic in {t["id"] for t in TOPICS} and topic not in {t["id"] for t in c["topics"]}: c["topics"].append({"id": topic, "source": "found"})
+    for row in db.execute(f"SELECT {', '.join(VIDEO)} FROM videos WHERE channel_id IN (SELECT id FROM channels WHERE at IS NOT NULL)"):
+        v = dict(zip(VIDEO, row))
+        library.add([{**v, "age_unit": None}])
+    db.close()
+
+
 def read_searches(library, pages):
     for t in TOPICS:
         for query in t["queries"]:
@@ -161,6 +177,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--max", type=int, default=60)
     p.add_argument("--pages", type=Path)
+    p.add_argument("--add", type=Path)
     p.add_argument("--searches", action="store_true")
     args = p.parse_args()
     library, pages = Library(), Pages(args.pages, args.max)
@@ -168,6 +185,7 @@ def main():
     for topic, query, videos, at in old_rows():
         if (topic, query) not in library.searches: library.add_search(topic, query, videos, at)
     problem = None
+    if args.add: add_found(library, args.add)
     try:
         read_channels(library, pages, curated)
         if args.searches: read_searches(library, pages)

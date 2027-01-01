@@ -20,6 +20,9 @@ COLUMNS = ", ".join(CHANNEL if f == "channel_id" else f"videos.{f}" for f in FIE
 REMEMBER = 30                        # days a video counts as shown; after that it may come back to the top
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
 
+# What ranking needs to know about a topic. A section (see topics.json) has all of them, other topics only the first two.
+FOR_ENGINE = ("id", "terms", "by_channel", "avoid", "max_secs", "tuning")
+
 SETTINGS = {"picks": [], "length": "any", "tuning": {}, "onboarded": False}
 LENGTHS = ("any", "short", "middle", "long")
 
@@ -157,7 +160,7 @@ class Library:
             for topic, listed in (channels or {}).items():
                 for c in listed: self.link(topic, c.get("id") or c.get("handle"), c.get("name"), c.get("handle"), "curated")
             empty = not db.execute("SELECT 1 FROM videos LIMIT 1").fetchone()
-        if seed and empty: self.import_seed(seed)
+        if seed: self.import_seed(seed, empty)
 
     def close(self):
         with self.lock: self.db.close()
@@ -212,16 +215,25 @@ class Library:
     def rows(self, sql, *values):
         with self.lock: return self.db.execute(sql, values).fetchall()
 
-    def import_seed(self, path):
-        """The library that comes with Deepcut, so the first screen is never empty. Trouble with it is not fatal."""
+    def import_seed(self, path, empty=True):
+        """The library that comes with Deepcut, so the first screen is never empty. A library that is in use takes what is new
+        in a newer one, such as the channels of a new section, and keeps its own numbers. Trouble with it is not fatal."""
         try:
+            stamp = os.stat(path)
+            stamp = f"{stamp.st_size} {stamp.st_mtime_ns}"
+            if not empty and self.get_kv("seed") == stamp: return        # not read at every start, because it is large
             seed = json.loads(Path(path).read_text("utf8"))
             at, videos = int(seed["at"]), {v["id"]: v for v in seed["videos"]}
+            known = {r[0] for r in self.rows("SELECT id FROM videos")}
+            read = {r[0] for r in self.rows("SELECT id FROM channels WHERE at IS NOT NULL")}
+            searched = {tuple(r) for r in self.rows("SELECT topic, query FROM searches")}
             with self.change():
-                self.put_videos(videos.values(), at)
-                for s in seed["searches"]: self.put_search(s["topic"], s["query"], s["ids"], s.get("at") or at)
+                self.put("seed", stamp)
+                self.put_videos([v for v in videos.values() if v["id"] not in known], at)
+                for s in seed["searches"]:
+                    if (s["topic"], s["query"]) not in searched: self.put_search(s["topic"], s["query"], s["ids"], s.get("at") or at)
                 for c in seed["channels"]:
-                    self.put_channel(c["id"], c.get("name"), c.get("handle"), c.get("at"))
+                    self.put_channel(c["id"], c.get("name"), c.get("handle"), None if c["id"] in read else c.get("at"))
                     for t in c["topics"]: self.link(t["id"], c["id"], c.get("name"), c.get("handle"), t["source"])
                 self.drop_loose_videos()
         except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.DatabaseError) as e:
@@ -321,6 +333,8 @@ class Library:
         counted = self.rows("""SELECT topic, count(*) FROM (SELECT topic, video FROM hits JOIN searches ON n = search
             UNION SELECT topic, id FROM links JOIN videos ON channel_id = links.channel) GROUP BY topic""")
         read = self.rows("SELECT topic, max(at) FROM (SELECT topic, at FROM searches UNION ALL SELECT topic, at FROM links JOIN channels ON id = channel) GROUP BY topic")
+        linked = dict(self.rows("SELECT topic, count(*) FROM links JOIN videos ON channel_id = links.channel GROUP BY topic"))
+        counted = [(t, linked.get(t, 0) if self.all_topics().get(t, {}).get("by_channel") else n) for t, n in counted]      # a section shows no others
         for key, listed in (("count", counted), ("at", read)):
             for topic, value in listed:
                 if topic in found: found[topic][key] = value
@@ -376,6 +390,19 @@ class Library:
         """source is "curated" or "found". Finding a curated channel leaves it curated. False if the topic is gone."""
         with self.change(): return self.link(topic_id, channel_id, name, handle, source)
 
+    def unlink_channel(self, topic_id, channel_id):
+        """For a found channel that turned out not to be about the topic."""
+        with self.change() as db: db.execute("DELETE FROM links WHERE topic = ? AND channel = ? AND source = 'found'", (topic_id, channel_id))
+
+    def linked(self, channel_id): return bool(self.rows("SELECT 1 FROM links WHERE channel = ? LIMIT 1", channel_id))
+
+    def save_videos(self, videos, at):
+        """Videos from a page that is no saved search. Returns how many of them are new."""
+        with self.change() as db:
+            before = db.execute("SELECT count(*) FROM videos").fetchone()[0]
+            self.put_videos(videos, at)
+            return db.execute("SELECT count(*) FROM videos").fetchone()[0] - before
+
     def channels_for(self, topic_id):
         """[{id, name, handle, source, fetched_at, next_at}], most overdue first. A channel that was never read has
         fetched_at None and next_at 0. Its id is its @handle if that is all channels.json gives."""
@@ -411,7 +438,7 @@ class Library:
             if not searches_only:
                 for topic, video in self.rows(f"SELECT topic, id FROM links JOIN videos ON channel_id = links.channel WHERE topic IN ({marks(ids)})", *ids):
                     hit(video, topic)["channel"] = True
-            return {"topics": [{"id": t, "terms": topics[t]["terms"]} for t in ids],
+            return {"topics": [{k: topics[t][k] for k in FOR_ENGINE if k in topics[t]} for t in ids],
                     "videos": [{**v, "hits": videos[v["id"]]} for v in self.videos(sorted(videos))]}
 
     def search_order(self, topic_id):

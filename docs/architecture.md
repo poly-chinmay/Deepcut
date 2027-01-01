@@ -38,10 +38,10 @@ YouTube stopped answering after about 40 searches in a row, so searching is the 
 
 - **Channel page** `https://www.youtube.com/channel/<UC id>/videos?hl=en&gl=US`, or `/@handle/videos` the first time. Its data is in `ytInitialData` as `lockupViewModel` (older pages: `videoRenderer`).
 - **Search page**, as in the prototype. The parser now also reads the channel id. A video without one is given out with `channel_id: "name:<channel>"`, and rules on it move to the real id when a page gives it.
-- **Budget per rolling 24 hours:** 12 searches and 60 channel pages. One request at a time, 6 to 10 seconds apart. Kept in the library, so a restart doesn't reset it.
+- **Budget per rolling 24 hours:** 12 searches and 90 channel pages. One request at a time, 6 to 10 seconds apart. Kept in the library, so a restart doesn't reset it.
 - **A block** (captcha, consent page, 403, 429) stops everything for 6 hours, then 12, 24, at most 48. A successful page resets the next rest to 6. Nothing is retried during a rest, not even by a click.
-- **Order of work:** 1. picked topics with no videos; 2. topics the user asked to refresh; 3. channels that are due; 4. searches older than 14 days. A channel is due after 1 to 14 days, depending on how often it posts.
-- **New channels:** a channel with 2 or more on-topic videos in one topic's search results is added to that topic as `found`. Curated ones come from `server/channels.json`: `{topicId: [{id, handle, name}]}`.
+- **Order of work:** 1. picked topics with no videos; 2. topics the user asked to refresh; 3. channels that are due; 4. searches older than 14 days; 5. searches that explore. Sections count as picked. While new channels wait, every 4th page goes to a channel that is due. A channel is due after 1 to 14 days, depending on how often it posts.
+- **New channels:** a channel with an on-topic video in one topic's search results is added to that topic as `found`. When its page is read, it is dropped again if fewer than 10% of its titles are on topic or more than 10% have a word to avoid. Exploring searches come from `explore_queries()`, one topic after the other, until 120 new channels wait. Curated ones come from `server/channels.json`: `{topicId: [{id, handle, name}]}`.
 - **New custom topic:** 3 searches, then its found channels.
 
     class Collector:
@@ -50,13 +50,13 @@ YouTube stopped answering after about 40 searches in a row, so searching is the 
         def ask(self, topic_ids) -> dict     # queue a refresh, returns status()
         def status(self) -> dict             # the `collector` object below
 
-`collector` in the API: `{state: "idle"|"working"|"resting"|"offline", message, resting_until, searches_left, pages_left, queued, done, last_at}`. `message` is one sentence for the user.
+`collector` in the API: `{state: "idle"|"working"|"resting"|"offline", message, resting_until, searches_left, pages_left, added_today, queued, done, last_at}`. `message` is one sentence for the user.
 
 ## Library (`server/library.py`, SQLite in `server/state/library.db`, WAL)
 
 Thread-safe. Every public method is one transaction. `:memory:` works for tests.
 
-    Library(path, topics, channels, seed=None)            # seed: path of data/library.json, imported into an empty library
+    Library(path, topics, channels, seed=None)            # seed: path of data/library.json. What is new in it is taken over at the start
     topics() -> [topic]                                   # {id, name, group, queries, terms, custom}
     add_topic(name) -> topic;  delete_topic(id)           # raise Refused(status, message), as in the prototype
     save_search(topic_id, query, videos, at)              # videos in YouTube's order; replaces that query's old ranks
@@ -89,7 +89,7 @@ One JSON request in, one JSON response out. The native program is `engine/deepcu
 Request:
 
     {now, n, per_channel,
-     topics:  [{id, terms}],
+     topics:  [{id, terms, by_channel, avoid, max_secs}],              # the last three are for sections
      videos:  [{id, title, channel, channel_id, views, secs, published_at, snippet,
                 hits: {topicId: {ranks: [0, 3], channel: true}}}],     # ranks: places in searches; channel: its channel is linked to the topic
      ratings: {videoId: {good, title, channel, secs}},
@@ -108,6 +108,7 @@ The score is the prototype's, with these changes:
 - `match` is 1 for a title match, 0.35 for a snippet match, and 0.35 for an unmatched title on a linked channel with focus 0.5 or more. Otherwise the video is dropped.
 - `tuning` replaces single weights or limits. `niche_views` moves the peak from 8,000 views. Values are clamped to sane ranges.
 - Blocked channels and watched videos are left out. A followed channel adds 0.10 and the reason "from a channel you follow".
+- **Sections** (`section: true` in `server/topics.json`) have a screen of their own. With `by_channel`, a video belongs when its channel is linked, whatever its title says, and `avoid` lists words that keep a title or channel out. A section's own `tuning` wins over the user's; topics with different tuning go to the engine in separate requests.
 - `seen` takes 0.08 off for each earlier day the feed had the video on screen, at most 0.80. Today never counts, so the order holds for the day. The server also sends started videos as `watched`.
 - `taste` in the response lists the strongest learned effects, at most 12 of each, for the Your taste screen.
 
@@ -153,7 +154,7 @@ Screens: Feed, Saved, Find, Topics, Your taste, Taste test. The app talks only t
 A deep cut is a track that few people have heard, so each video is a record in its sleeve.
 
 - **The record sticks out further the longer the video is**, up to 90 minutes. The taste test shows no record, because that would tell the length.
-- **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed, which takes the colour of the first video. Nothing else is coloured.
+- **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
 - **Round is for pressing, square is for looking at.** Buttons and handles are round like records, pictures are square like sleeves.
 - A video without a thumbnail gets a sleeve drawn from its id, so it always looks the same.
 - Besley is for names and titles, Archivo for everything else. Both are in `app/fonts/` (SIL Open Font License), because the extension and the demo load nothing from font sites.

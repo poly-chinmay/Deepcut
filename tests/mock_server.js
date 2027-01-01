@@ -34,6 +34,8 @@ function makeMock() {
       mock.topics.find(t => t.id === topic).at = now() + mock.videos[topic].length
     },
   }
+  mock.topics.unshift({ id: 'comedy', name: 'Comedy', group: 'Sections', section: true, about: 'Stand-up and sketches.', custom: false, at: now() - 7200 })
+  mock.videos.comedy = [...Array(40).keys()].map(n => makeVideo('comedy', 'Comedy', n))
   mock.topics.push({ id: 'jazz', name: 'Jazz', group: 'Music', custom: false, at: null })
   mock.videos.jazz = []
   const all = () => mock.topics.flatMap(t => mock.videos[t.id].map(v => ({ ...v, topic: t.id })))

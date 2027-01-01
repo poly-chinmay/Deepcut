@@ -17,7 +17,7 @@ screens.test = {
 
 function drawIntro(overall, sessions) {
   const { picks } = state.settings
-  const topics = state.topics.filter(t => t.count).sort((a, b) => picks.includes(b.id) - picks.includes(a.id))
+  const topics = state.topics.filter(t => t.count && !t.section).sort((a, b) => picks.includes(b.id) - picks.includes(a.id))
   const items = topics.map(t => h('li', {}, button(t.name, event => startTest(t, event.currentTarget), { class: 'pick' })))
   const shown = Math.max(6, topics.filter(t => picks.includes(t.id)).length)
   const row = h('ul', { class: 'choices' }, items.slice(0, shown))

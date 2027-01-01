@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_state(self, query):
         library, counts = self.server.library, self.server.library.topic_counts()
-        about = lambda t: {**{k: t[k] for k in ("id", "name", "group", "custom")}, **counts.get(t["id"], {"count": 0, "at": None})}
+        about = lambda t: {**{k: t[k] for k in ("id", "name", "group", "custom", "section", "about") if k in t}, **counts.get(t["id"], {"count": 0, "at": None})}
         self.reply(200, {"version": 2, "engine": self.server.engine.name, "topics": [about(t) for t in library.topics()], "settings": library.settings(),
                          "collector": self.server.collector.status(), "actions": library.actions(), "counts": library.counts()})
 
@@ -134,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
         library = self.server.library
         ids = [t for t in query.get("topics", "").split(",") if t][:MAX_TOPICS]
         found = library.rank_input(ids)
-        feeds = self.server.engine.rank(make_request(found, **library.personal_input()))["feeds"]
+        feeds = self.server.engine.feeds(found, library.personal_input())
         videos = {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
         self.reply(200, {"feeds": {t: [{**videos[v["id"]], **v} for v in feed] for t, feed in feeds.items()}, "at": int(time.time())})
 

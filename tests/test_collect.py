@@ -37,7 +37,8 @@ class CollectorCase(unittest.TestCase):
         self.collector = self.new_collector()
 
     def new_library(self, channels=CHANNELS): return Library(":memory:", TOPICS, channels)
-    def new_collector(self): return collect.Collector(self.library, self.download, lambda: self.clock)
+    grow = False                                                     # most tests are about the pages that are always read
+    def new_collector(self): return collect.Collector(self.library, self.download, lambda: self.clock, grow=self.grow)
     def pick(self, *ids): self.library.save_settings({"picks": list(ids)})
 
     def download(self, url):
@@ -64,12 +65,57 @@ class CollectorCase(unittest.TestCase):
     def status(self, key): return self.collector.status()[key]
 
 
+class Growth(CollectorCase):
+    grow = True
+    def download(self, url):
+        """Every search finds ten new channels of 30 videos. One in five is about something else."""
+        parts = urllib.parse.urlsplit(url)
+        self.asked.append((self.clock, url))
+        if parts.path == "/results":
+            n = len(self.asked)
+            return html({"contents": [{"videoRenderer": {"videoId": f"s{n}_{i}", "title": {"simpleText": "Alpha beta talk"}, "ownerText": {"runs": [{"text": f"C{n}-{i}",
+                "navigationEndpoint": {"browseEndpoint": {"browseId": uc(f"{'bad' if i % 5 == 0 else 'new'}{n}n{i}")}}}]}}} for i in range(10)]})
+        i = parts.path.split("/")[2]
+        return channel_page(i, count=30).replace("Talk ", "Cake " if i.startswith("UCbad") else "Alpha beta ").replace(i[2:10] + "_", i[2:12].rstrip("x") + "_")
+
+    def test_a_day_brings_over_a_thousand_new_videos(self):
+        self.pick("alpha", "beta")
+        self.run_for(DAY - HOUR)
+        self.assertGreater(self.status("added_today"), 1500)
+        self.assertLessEqual(sum("/results" in u for _, u in self.asked), 12)
+        self.assertLessEqual(sum("/channel/" in u for _, u in self.asked), 90)
+        before = self.library.counts()["videos"]
+        self.run_for(DAY)
+        self.assertGreater(self.library.counts()["videos"] - before, 1000)       # and so does the next
+
+    def test_channels_about_something_else_are_dropped_and_not_read_again(self):
+        self.pick("alpha")
+        self.run_for(3 * DAY)
+        self.assertTrue(self.collector.kept["misfits"]["alpha"])
+        self.assertFalse([c for c in self.library.channels_for("alpha") if c["id"].startswith("UCbad") and c["fetched_at"]])
+        self.assertEqual(self.library.find("cake"), [])
+        bad = [u for _, u in self.asked if "UCbad" in u]
+        self.assertEqual(len(bad), len(set(bad)))
+
+    def test_queries(self):
+        t = {"name": "Ancient history", "terms": ["bronze age", "rome", "vector|vectors + search"]}
+        self.assertEqual(collect.explore_queries(t)[:3], ["bronze age lecture", "Ancient history rome lecture", "vector search lecture"])
+        self.assertEqual(collect.explore_queries({**t, "explore": ["x"]}), ["x"])
+
+    def test_sections_are_collected_once_set_up(self):
+        self.library.built_in[2:] = [{**TOPICS[2], "section": True}]
+        self.addCleanup(self.library.built_in.__setitem__, 2, TOPICS[2])
+        self.assertEqual(self.collector.jobs(), [])
+        self.library.save_settings({"onboarded": True})
+        self.assertEqual({j[2]["id"] for j in self.collector.jobs()}, {"gamma"})
+
+
 class Work(CollectorCase):
     def test_nothing_picked_is_idle(self):
         self.run_for(HOUR)
         self.assertEqual(self.asked, [])
         self.assertEqual(self.collector.status(), {"state": "idle", "message": "Everything is up to date.", "resting_until": None,
-            "searches_left": 12, "pages_left": 60, "queued": 0, "done": 0, "last_at": None})
+            "searches_left": 12, "pages_left": 90, "added_today": 0, "queued": 0, "done": 0, "last_at": None})
 
     def test_reads_channels_then_searches_one_at_a_time(self):
         self.pick("alpha")
@@ -151,12 +197,12 @@ class Work(CollectorCase):
 
 class Budget(CollectorCase):
     def test_limits_in_any_24_hours(self):
-        many = [{"id": uc(f"many{n}"), "handle": f"@many{n}", "name": f"m{n}"} for n in range(150)]
+        many = [{"id": uc(f"many{n}"), "handle": f"@many{n}", "name": f"m{n}"} for n in range(250)]
         self.library = Library(":memory:", [topic("alpha", 30)], {"alpha": many})
         self.collector = self.new_collector()
         self.pick("alpha")
         self.run_for(5 * DAY)
-        for kind, most in (("q", 12), ("UC", 60)):
+        for kind, most in (("q", 12), ("UC", 90)):
             times = [at for at, what in self.asked if (kind == "UC") == what.startswith("UC")]
             self.assertGreater(len(times), 2 * most)
             for t in times: self.assertLessEqual(sum(t - DAY < x <= t for x in times), most)
@@ -167,10 +213,10 @@ class Budget(CollectorCase):
         self.assertEqual(self.status("searches_left"), 0)
         self.collector = self.new_collector()
         self.assertEqual(self.status("searches_left"), 0)
-        self.assertLess(self.status("pages_left"), 60)
+        self.assertLess(self.status("pages_left"), 90)
 
     def test_says_when_it_continues(self):
-        self.collector.kept["log"] = {"search": [self.clock - DAY + 3 * HOUR] * 12, "channel": [self.clock - DAY + 5 * HOUR] * 60}
+        self.collector.kept["log"] = {"search": [self.clock - DAY + 3 * HOUR] * 12, "channel": [self.clock - DAY + 5 * HOUR] * 90}
         self.pick("alpha")
         self.assertEqual(self.status("state"), "idle")
         self.assertEqual(self.status("message"), "Deepcut has read enough for today and continues in about 3 hours.")
@@ -178,7 +224,7 @@ class Budget(CollectorCase):
     def test_a_clock_that_was_wrong_does_not_block_for_good(self):
         self.pick("alpha")
         k = self.collector.kept
-        k["log"] = {"search": [self.clock + 900 * DAY] * 12, "channel": [self.clock + 900 * DAY] * 60}
+        k["log"] = {"search": [self.clock + 900 * DAY] * 12, "channel": [self.clock + 900 * DAY] * 90}
         k["rest_until"], k["skip"] = self.clock + 900 * DAY, {"channel " + CHANNELS["alpha"][0]["id"]: self.clock + 900 * DAY}
         self.collector.offline_until = self.clock + 900 * DAY
         self.run_for(HOUR)
@@ -256,7 +302,7 @@ class Trouble(CollectorCase):
         self.run_for(DAY)
         self.assertLess(len(self.asked), 30)
         self.assertGreater(len(self.asked), 20)
-        self.assertEqual((self.status("state"), self.status("message"), self.status("pages_left")), ("offline", parse.OFFLINE, 60))
+        self.assertEqual((self.status("state"), self.status("message"), self.status("pages_left")), ("offline", parse.OFFLINE, 90))
         self.answer = None
         self.assertEqual(self.collector.ask(["alpha"])["state"], "working")
         self.run_for(60)
@@ -266,7 +312,7 @@ class Trouble(CollectorCase):
     def test_slow_answers_cost_budget(self):
         self.answer = parse.Offline(parse.SLOW)
         self.collector.step()
-        self.assertEqual(self.status("pages_left"), 59)
+        self.assertEqual(self.status("pages_left"), 89)
 
     def test_trouble_in_the_library_does_not_spin(self):
         def broken(*a, **k): raise OSError("disk full")
@@ -286,7 +332,7 @@ class Trouble(CollectorCase):
         for _ in range(70):
             with self.assertRaises(ZeroDivisionError): self.collector.step()
             self.clock += 60
-        self.assertEqual((self.asked, self.status("pages_left")), ([], 60))
+        self.assertEqual((self.asked, self.status("pages_left")), ([], 90))
         saves = []
         def second_fails(*a):
             saves.append(a)

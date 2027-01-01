@@ -61,8 +61,8 @@ def pick_videos(topic, hits, videos):
     smaller set closest to the real ones.
     """
     found = [{**videos[id], "hits": {topic["id"]: h}} for id, h in hits.items() if id in videos]
-    about = {"id": topic["id"], "terms": topic["terms"]}
-    best = ranker.rank({"now": int(time.time()), "n": 60, "per_channel": 3, "topics": [about], "videos": found})["feeds"][topic["id"]]
+    about = {k: topic[k] for k in ("id", "terms", "by_channel", "avoid", "max_secs") if k in topic}
+    best = ranker.rank({"now": int(time.time()), "n": 60, "per_channel": 3, "tuning": topic.get("tuning"), "topics": [about], "videos": found})["feeds"][topic["id"]]
     keep = {id for id, h in hits.items() if h["ranks"] and id in videos}
     for v in best:
         if len(keep) < PER_TOPIC: keep.add(v["id"])
@@ -111,7 +111,7 @@ def small_library():
           f"and cut {sum(len(v['snippet']) < len(videos[v['id']].get('snippet') or '') for v in small)} descriptions to {SNIPPET} characters.")
     return {
         "version": library["version"], "at": library["at"], "videos": small,
-        "topics": [{k: t[k] for k in ("id", "name", "group", "terms")} for t in topics],
+        "topics": [{k: t[k] for k in ("id", "name", "group", "terms", "section", "about", "by_channel", "avoid", "max_secs", "tuning") if k in t} for t in topics],
         "searches": [{"topic": s["topic"], "ids": s["ids"]} for s in library["searches"] if s["topic"] in keep],
         "channels": [{"id": c["id"], "name": c["name"], "topics": [{"id": t["id"]} for t in c["topics"]]} for c in library["channels"] if c["id"] in used],
     }

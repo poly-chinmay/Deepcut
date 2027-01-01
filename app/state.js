@@ -24,7 +24,7 @@ function take(data) {
   const { settings = {}, actions = {} } = data
   state.topics = list(data.topics, isTopic)
   state.settings = {
-    picks: list(settings.picks, id => state.topics.some(t => t.id === id)),
+    picks: list(settings.picks, id => state.topics.some(t => t.id === id && !t.section)),
     length: Object.hasOwn(LENGTHS, settings.length) ? settings.length : 'any',
     tuning: isObject(settings.tuning) ? settings.tuning : {},
     onboarded: settings.onboarded === true,
@@ -109,13 +109,18 @@ function send() {
 // Loading
 
 /** Changes when the feed on the server must have changed: new videos, other picks, tuning or channels, a new day here. */
-const feedKey = () => JSON.stringify([state.settings.picks.map(id => { const t = topicOf(id); return [id, t?.at, t?.count] }),
+const feedKey = () => JSON.stringify([[...state.settings.picks, ...sections().map(t => t.id)].map(id => { const t = topicOf(id); return [id, t?.at, t?.count] }),
   state.settings.tuning, state.actions.channels, new Date().toDateString()])
+/** Sections, like Comedy, have a screen of their own and are not part of the picked topics. */
+const sections = () => state.topics.filter(t => t.section)
+const sectionOf = view => sections().find(t => t.id === view)
+/** The topics whose videos this screen shows. */
+const lane = () => sectionOf(state.view) ? [state.view] : state.settings.picks
 const topicOf = id => state.topics.find(t => t.id === id)
 const names = ids => ids.map(id => topicOf(id)?.name).filter(Boolean)
 
 async function loadFeeds(isQuiet) {
-  const key = feedKey(), { picks } = state.settings
+  const key = feedKey(), picks = [...state.settings.picks, ...sections().map(t => t.id)]
   if (key === state.feedKey) return
   const before = changes
   const feeds = picks.length ? takeFeeds((await api.feed(picks)).feeds) : {}

@@ -54,7 +54,17 @@ const demoApi = (() => {
     for (const topic of topics) for (const [id, h] of hitsFor(topic)) if (isCandidate(id, h)) found.set(id, { ...found.get(id), [topic.id]: h })
     const list = [...found].filter(([id]) => videos.has(id)).map(([id, hits]) => ({ ...videos.get(id), hits }))
     const now = Math.floor(Date.now() / 3600000) * 3600
-    return (await getEngine()).rank({ now, n, per_channel: 3, topics: topics.map(({ id, terms }) => ({ id, terms })), videos: list, ...mine })
+    // Topics with the same tuning of their own go in one request, as in server/engine.py.
+    const groups = new Map(), key = t => JSON.stringify(t.tuning ?? {}), feeds = {}
+    for (const t of topics) groups.set(key(t), [...groups.get(key(t)) ?? [], t])
+    let answer
+    for (const [own, group] of groups.size ? groups : [['{}', []]]) {
+      const ids = group.map(t => t.id)
+      answer = (await getEngine()).rank({ now, n, per_channel: 3, ...mine, tuning: { ...mine.tuning, ...JSON.parse(own) },
+        topics: group.map(({ id, terms, by_channel, avoid, max_secs }) => ({ id, terms, by_channel, avoid, max_secs })), videos: list.filter(v => ids.some(id => v.hits[id])) })
+      Object.assign(feeds, answer.feeds)
+    }
+    return { ...answer, feeds }
   }
 
   // Helpers for topics and search
@@ -97,7 +107,7 @@ const demoApi = (() => {
   return {
     demo: true,
     async state() {
-      const topics = allTopics().map(t => ({ id: t.id, name: t.name, group: t.group, custom: Boolean(t.custom), count: t.count ?? hits.get(t.id).size, at: library.at ?? null }))
+      const topics = allTopics().map(t => ({ id: t.id, name: t.name, group: t.group, custom: Boolean(t.custom), section: t.section, about: t.about, count: t.count ?? hits.get(t.id).size, at: library.at ?? null }))
       return { version: 2, engine: 'Blood', topics, settings: me.settings, collector: null, counts: { videos: videos.size, channels: library.channels.length },
         actions: { ratings: Object.fromEntries(rated().map(([id, r]) => [id, r.good])), saved: me.saved.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), started: me.started.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), watched: me.watched, channels: me.channels } }
     },
