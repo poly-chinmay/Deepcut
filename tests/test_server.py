@@ -86,6 +86,8 @@ class Endpoints(ServerCase):
         self.post("channel", {"id": blocked["channel_id"], "rule": "block"})
         self.post("channel", {"id": follow["channel_id"], "rule": "follow"})
         self.post("save", {"id": seen["id"], "on": True})
+        self.server.shutdown()
+        self.server.finish()
         self.start()
         feed = {v["id"]: v for v in self.feed()}
         self.assertFalse({bad["id"], seen["id"], blocked["id"]} & set(feed))

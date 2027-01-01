@@ -222,7 +222,7 @@ class Personal(LibraryCase):
 
     def test_refusals(self):
         lib = self.lib
-        for bad in ("nope", 5, None, [], "\ud800"): self.refused(404, lib.rate, bad, "alpha", True)
+        for bad in ("nope", 5, None, [], "\ud800", " a", "a\n"): self.refused(404, lib.rate, bad, "alpha", True)
         for good in ("yes", 1, {}): self.refused(400, lib.rate, "a", "alpha", good)
         for topic in ("nope", 5, []): self.refused(400, lib.rate, "a", topic, True)
         self.refused(400, lib.save, "a", "on")
@@ -256,6 +256,13 @@ class File(LibraryCase):
         db.execute("PRAGMA user_version = 99")
         db.close()
         with self.assertRaises(SystemExit): self.open()
+        self.assertFalse(list(self.dir.glob("*.broken-*")))
+
+    def test_only_one_program_at_a_time(self):
+        """Two servers on one library would each use the whole daily budget."""
+        self.open()
+        with mock.patch.object(library.sqlite3, "connect", lambda *a, **k: sqlite3.Connection(*a, **{**k, "timeout": .05})):
+            with self.assertRaisesRegex(sqlite3.OperationalError, "locked"): self.open()
         self.assertFalse(list(self.dir.glob("*.broken-*")))
 
     def test_all_or_nothing(self):

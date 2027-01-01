@@ -174,8 +174,8 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 24px; height:
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 0; background: var(--yellow); border: 3px solid #111; outline: 1px solid var(--page); }
 #preview { background: var(--slab); padding: 16px 20px; align-self: start; }
 #preview ol { margin: 0; padding: 0; list-style: none; }
-#preview li { display: grid; grid-template-columns: 76px 1fr 64px; gap: 12px; align-items: baseline; padding: 8px 0; min-height: 60px; }
-#preview b { font-size: 30px; font-weight: 900; line-height: 1; letter-spacing: -.04em; }
+#preview li { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: baseline; padding: 8px 0; min-height: 60px; }
+#preview b { white-space: nowrap; font-size: 30px; font-weight: 900; line-height: 1; letter-spacing: -.04em; }
 #preview b small { font-size: 13px; letter-spacing: 0; }
 #preview li span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
 #preview em { justify-self: end; font-style: normal; font-size: 14px; }

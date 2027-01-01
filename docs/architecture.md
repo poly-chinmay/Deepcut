@@ -52,7 +52,7 @@ YouTube stopped answering after about 40 searches in a row, so searching is the 
 
 `collector` in the API: `{state: "idle"|"working"|"resting"|"offline", message, resting_until, searches_left, pages_left, queued, done, last_at}`. `message` is one sentence for the user.
 
-## Library (`server/library.py`, SQLite in `server/state/deepcut.db`, WAL)
+## Library (`server/library.py`, SQLite in `server/state/library.db`, WAL)
 
 Thread-safe. Every public method is one transaction. `:memory:` works for tests.
 
@@ -138,7 +138,7 @@ A blind comparison, to answer whether Deepcut beats YouTube's own order. The old
 - YouTube's side: the top 5 of the topic's search results in YouTube's order, taking one from each search in turn, with no Deepcut filter.
 - Deepcut's side: the engine's top 5 from the same search results, without ratings, follows or tuning.
 - The up to 10 videos are mixed and shown without source, score or reason. Videos already rated, watched or used in an earlier test are left out of both sides. A video on both sides counts for both.
-- Result: how many of each five the person would watch. Overall: both rates, the difference, and a 95% bootstrap interval that resamples sessions. Below 8 sessions it says that it is too early to tell. Never claim a winner when the interval includes 0.
+- Result: how many of each five the person would watch. Overall: both rates, the difference, and a 95% bootstrap interval that resamples sessions, widened for the small number of sessions. Below 8 sessions it says that it is too early to tell. Never claim a winner when the interval includes 0.
 
 ## App
 

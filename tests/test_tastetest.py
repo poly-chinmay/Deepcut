@@ -116,10 +116,10 @@ class Statistics(unittest.TestCase):
         import random
         rng, alarms = random.Random(1), 0
         with mock.patch.object(tastetest, "ROUNDS", 400):
-            for _ in range(300):
+            for _ in range(1000):
                 draw = lambda: sum(rng.random() < .4 for _ in range(5))
-                alarms += overall([outcome(draw(), draw()) for _ in range(12)])["winner"] is not None
-        self.assertLess(alarms / 300, .13)
+                alarms += overall([outcome(draw(), draw()) for _ in range(tastetest.ENOUGH)])["winner"] is not None
+        self.assertLess(alarms / 1000, .085)
 
 
 if __name__ == "__main__": unittest.main()

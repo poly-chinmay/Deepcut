@@ -32,6 +32,13 @@ def result(record):
             "videos": [{**v, "answer": answers[v["id"]], "sources": [s for s in SIDES if v["id"] in sides[s]]} for v in record["videos"]]}
 
 
+def wider(n):
+    """A bootstrap of a few tests gives too narrow an interval. This is the usual correction: Student's t for n tests
+    (a series that is right to 0.01 from 8 tests on) over the normal 1.96, and n / (n - 1) for the variance."""
+    z, free = 1.96, n - 1
+    return (z + (z**3 + z) / (4 * free) + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * free**2)) / z * (n / free) ** .5
+
+
 def overall(results):
     """Both rates, and a 95% interval for the difference. Answers within one test go together, so whole tests are resampled."""
     n = len(results)
@@ -42,12 +49,14 @@ def overall(results):
     out.update({side: round(rate(side, results), 3) for side in SIDES}, difference=round(difference(results), 3))
     if n < ENOUGH: return {**out, "message": f"It is too early to tell. You have finished {n} of the {ENOUGH} tests it takes to say anything."}
     rng = random.Random(0)
+    middle = difference(results)
     drawn = sorted(difference(rng.choices(results, k=n)) for _ in range(ROUNDS))
-    low, high = drawn[int(.025 * ROUNDS)], drawn[int(.975 * ROUNDS) - 1]
+    low, high = (max(-1, min(1, middle + wider(n) * (x - middle))) for x in (drawn[int(.025 * ROUNDS)], drawn[int(.975 * ROUNDS) - 1]))
     tiny = 1e-9                                                     # a rounding error is not a difference
-    winner = "deepcut" if low > tiny else "youtube" if high < -tiny else None
-    message = {"deepcut": "You would watch more of Deepcut's picks than of YouTube's. Chance alone is an unlikely explanation.",
-               "youtube": "You would watch more of YouTube's picks than of Deepcut's. Chance alone is an unlikely explanation.",
+    alike = high - low < tiny                                       # identical tests say nothing about how much tests vary
+    winner = None if alike else "deepcut" if low > tiny else "youtube" if high < -tiny else None
+    message = {"deepcut": "So far, you would watch more of Deepcut's picks than of YouTube's. Chance alone is an unlikely explanation.",
+               "youtube": "So far, you would watch more of YouTube's picks than of Deepcut's. Chance alone is an unlikely explanation.",
                None: "No clear difference so far. What you see could be chance."}[winner]
     return {**out, "interval": [round(low, 3), round(high, 3)], "winner": winner, "message": message}
 

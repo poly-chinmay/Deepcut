@@ -17,13 +17,15 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
   if (text && !stay) noteTimer = setTimeout(() => { if (!$('bar').contains(document.activeElement)) say('') }, 8000)
 }
 
-function failed(error) {
+/** asked: the user pressed a button for this, so say that nothing came of it. The sidebar can be out of sight. */
+function failed(error, asked) {
   if (!error.offline) { console.warn(error); return say(error.message || 'Something went wrong on this page.', { stay: true }) }
   const isNews = state.live !== false
   Object.assign(state, { live: false, collector: null })
   drawSide()
   if (isNews) screens[state.view].update?.()
   planPoll()
+  if (asked) say('The server is off, so that did not work. Start it and try again.', { stay: true })
 }
 
 const loading = text => h('p', { class: 'loading', role: 'status' }, text)
@@ -39,11 +41,13 @@ function problem(error, again) {
 
 // Screens
 
+/** The server answers like this when collecting is turned off or can't start. */
+const isOff = c => c?.state === 'idle' && !c.queued && !c.last_at && !c.searches_left && !c.pages_left
 const COLLECTOR = {
   working: c => ['Getting new videos', c.message],
   resting: c => [`Resting until ${when(c.resting_until)}`, c.message || 'YouTube asked for a break. Deepcut goes on by itself.'],
   offline: c => ['No internet', c.message || 'Deepcut tries again by itself.'],
-  idle: c => c.queued ? ['Done for today', c.message] : ['Up to date', c.last_at ? `Last looked ${when(c.last_at)}.` : ''],
+  idle: c => c.queued ? ['Done for today', c.message] : isOff(c) ? ['Collecting is off', c.message] : ['Up to date', c.last_at ? `Last looked ${when(c.last_at)}.` : ''],
 }
 
 function drawSide() {
@@ -64,10 +68,10 @@ function drawSide() {
     $('library').dataset.state = collector.state
     $('doing').textContent = words[0]
     $('doing-more').textContent = words[1] ?? ''
-    $('collect').hidden = collector.state !== 'idle' || !picks.length
+    $('collect').hidden = collector.state !== 'idle' || isOff(collector) || !picks.length
   }
   $('counts').textContent = live && onboarded && counts?.videos
-    ? `${count(counts.videos, 'video')} from ${count(counts.channels, 'channel')}${state.engine ? `, ranked by ${state.engine}` : ''}` : ''
+    ? count(counts.videos, 'video') + (state.engine ? `, ranked by an engine written in ${state.engine}` : '') : ''
 }
 
 function draw() {
@@ -123,8 +127,8 @@ $('collect').addEventListener('click', async () => {
     state.collector = collector
     drawSide()
     planPoll()
-    say('Deepcut looks for new videos now. This takes a while, and new ones are offered here.')
-  } catch (error) { failed(error) }
+    say(collector.state === 'working' ? 'Deepcut looks for new videos now. This takes a while, and new ones are offered here.' : collector.message)
+  } catch (error) { failed(error, true) }
 })
 $('close-note').addEventListener('click', () => { const run = onNoteClose; say(''); run?.(); $('title').focus({ preventScroll: true }) })
 $('done').addEventListener('click', () => {
@@ -143,7 +147,7 @@ $('copy').addEventListener('click', async () => {
 for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel']) $('view').addEventListener(event, () => { state.touched = true }, { passive: true })
 addEventListener('popstate', () => { state.view = place.get().view ?? 'feed'; say(''); draw() })
 addEventListener('pageshow', event => { if (event.persisted) { markCards(); connect() } })     // Back from a video
-addEventListener('storage', event => { if (event.key === 'deepcut.outbox') { applyOutbox(); drawSide(); markCards() } })
+addEventListener('storage', event => { if (event.key?.startsWith('deepcut.' + OUTBOX)) { applyOutbox(); drawSide(); markCards() } })
 addEventListener('focus', connect)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) connect() })
 

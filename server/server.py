@@ -241,7 +241,9 @@ def main():
             for s in (signal.SIGINT, signal.SIGTERM): signal.signal(s, signal.SIG_IGN)     # a second Ctrl+C must not cut this short
             server.finish()
     except KeyboardInterrupt: print("\nStopped.", flush=True)
-    except sqlite3.OperationalError as e: sys.exit(f"The server can't use its library in {folder}: {e}.")
+    except sqlite3.OperationalError as e:
+        if "locked" in str(e): sys.exit(f"Another Deepcut is already using the library in {folder}. Stop that one first.")
+        sys.exit(f"The server can't use its library in {folder}: {e}.")
     except OSError as e:
         if e.filename: sys.exit(f"The server can't use its folder {folder}: {e.strerror}.")
         if e.errno != errno.EADDRINUSE: sys.exit(f"Port {port} can't be used: {e.strerror}. To use another port, set PORT.")

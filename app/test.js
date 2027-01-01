@@ -23,7 +23,7 @@ function drawIntro(overall, sessions) {
   const row = h('ul', { class: 'choices' }, items.slice(0, shown))
   const more = items.length > shown && button('Show all topics', () => { row.append(...items.slice(shown)); more.remove(); items[shown].firstChild.focus() }, { class: 'plain' })
   $('view').replaceChildren(
-    h('p', { class: 'intro' }, 'You get up to 10 videos on one topic, some picked by Deepcut and some from the top of YouTube’s own search, without being told which. Say which ones you would watch, and then see whose picks you liked more.'),
+    h('p', { class: 'intro' }, 'You get up to 10 videos on one topic, without being told which is which. Five are the top of YouTube’s own search, and five are Deepcut’s picks from the same results. Say which ones you would watch, and then see whose picks you liked more. Topics outside your feed are fairest, because you have not seen Deepcut’s picks for them.'),
     topics.length ? part('Pick a topic to start', '', row, more) : emptyState('No topic has videos yet.', comingWords()),
     overallPart(overall),
     sessions.length ? part('Your tests', '', h('ul', { class: 'rows' }, sessions.map(s => h('li', {}, h('p', {}, h('b', {}, s.name ?? topicOf(s.topic)?.name), h('span', {}, sides(s)), h('small', {}, when(s.at))))))) : '')
@@ -36,7 +36,7 @@ async function startTest(topic, node) {
   try {
     const data = await api.startTest(topic.id)
     test = { ...data, videos: list(data.videos, isVideoLike), answers: {} }
-  } catch (error) { node.disabled = false; return failed(error) }
+  } catch (error) { node.disabled = false; return failed(error, true) }
   if (state.view !== 'test') return
   drawQuestions()
   scrollTo(0, 0)
@@ -72,7 +72,7 @@ async function finishTest(event) {
     const { result, overall } = await api.finishTest(test.id, test.answers)
     test = null
     if (state.view === 'test') drawResult(result, overall)
-  } catch (error) { node.disabled = false; failed(error) }
+  } catch (error) { node.disabled = false; failed(error, true) }
 }
 
 function drawResult(result, overall) {
@@ -102,5 +102,7 @@ function overallPart(overall) {
   const [low, high] = overall.interval ?? []
   return part(`Over ${count(overall.sessions, 'test')}`, overall.message,
     h('dl', { class: 'rates' }, rate('deepcut'), rate('youtube')),
-    overall.interval && h('p', { class: 'about' }, `Share of picks you would watch. The true difference is most likely between ${points(low)} and ${points(high)} percentage points.`))
+    h('p', { class: 'about' }, 'The share of each side’s picks that you would watch.', overall.interval && (points(low) === points(high)
+      ? ' All tests came out the same way, so they can’t show how much chance matters.'
+      : ` Deepcut’s lead is between ${points(low)} and ${points(high)} percentage points, with 95% confidence. A minus means YouTube leads.`)))
 }

@@ -164,6 +164,7 @@ class Library:
     def connect(self, path):
         db = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
         try:
+            db.execute("PRAGMA locking_mode = EXCLUSIVE")           # two servers on one library would each use the whole daily budget
             db.execute("PRAGMA journal_mode = WAL")
             db.execute("PRAGMA synchronous = NORMAL")
             bad = db.execute("PRAGMA quick_check(1)").fetchone()[0]
@@ -185,11 +186,12 @@ class Library:
     def change(self):
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
-            try: yield self.db
+            try:
+                yield self.db
+                self.db.execute("COMMIT")
             except BaseException:
                 if self.db.in_transaction: self.db.execute("ROLLBACK")
                 raise
-            self.db.execute("COMMIT")
 
     def rows(self, sql, *values):
         with self.lock: return self.db.execute(sql, values).fetchall()
@@ -429,7 +431,7 @@ class Library:
             return settings
 
     def need_video(self, id):
-        if not isinstance(id, str) or not self.rows("SELECT 1 FROM videos WHERE id = ?", clean(id)): raise Refused(404, "That video isn't in the library.")
+        if not isinstance(id, str) or clean(id) != id or not self.rows("SELECT 1 FROM videos WHERE id = ?", id): raise Refused(404, "That video isn't in the library.")
 
     def rate(self, id, topic, good):
         """good is true, false, or null to take a rating back. topic may be null, for a video whose topic was deleted."""
@@ -453,12 +455,12 @@ class Library:
     def set_channel(self, channel_id, rule):
         if rule not in ("follow", "block", None): raise Refused(400, "A channel can be followed, blocked or neither.")
         with self.change() as db:
-            if not isinstance(channel_id, str): raise Refused(400, "That channel isn't valid.")
+            if not isinstance(channel_id, str) or clean(channel_id) != channel_id: raise Refused(400, "That channel isn't valid.")
             if rule is None:
-                db.execute("DELETE FROM rules WHERE channel = ?", (clean(channel_id),))
+                db.execute("DELETE FROM rules WHERE channel = ?", (channel_id,))
                 return
             name = db.execute("""SELECT name FROM channels WHERE id = ?1 AND name IS NOT NULL UNION ALL
-                SELECT channel FROM videos WHERE channel_id = ?1 LIMIT 1""", (clean(channel_id),)).fetchone()
+                SELECT channel FROM videos WHERE channel_id = ?1 LIMIT 1""", (channel_id,)).fetchone()
             if not name: raise Refused(404, "That channel isn't in the library.")
             db.execute("INSERT OR REPLACE INTO rules VALUES (?,?,?)", (channel_id, rule, name[0]))
 

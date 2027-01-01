@@ -64,7 +64,7 @@ function tuningPart(defaults) {
   const set = tuning => {
     Object.assign(state.settings, { tuning })                       // at once for the labels, and saved when the hand rests
     clearTimeout(timer)
-    timer = setTimeout(() => change('settings', [{ tuning: state.settings.tuning }]), 150)
+    timer = setTimeout(() => change('settings', [{ tuning }]), 150)
     reset.disabled = !Object.keys(tuning).length
   }
   const rows = SLIDERS.map(([key, name, hint, { min, max, step, toSlider, toValue, words }]) => {
@@ -91,7 +91,7 @@ function tuningPart(defaults) {
 let previewBefore = []
 /** The top of the feed, and how far each video has moved since this screen opened. */
 function drawPreview(isFirst) {
-  const deck = mix(state.feeds, state.settings.picks, v => state.actions.ratings[v.id] !== false && !isWatched(v.id))
+  const deck = mix(state.feeds, state.settings.picks, v => state.actions.ratings[v.id] !== false && !isWatched(v.id) && LENGTHS[state.settings.length].test(v.secs))
   if (isFirst) previewBefore = deck.map(v => v.id)
   if (!deck.length) return $('preview').replaceChildren(h('p', { class: 'about' }, state.settings.picks.length ? 'Nothing fits these settings.' : 'Pick topics to see your feed change here.'))
   $('preview').replaceChildren(h('h3', {}, 'First in your feed'), h('ol', {}, deck.slice(0, 7).map((v, i) => {

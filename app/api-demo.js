@@ -10,7 +10,9 @@ const demoApi = (() => {
   const refuse = (status, message) => { throw Object.assign(new Error(message), { status }) }
 
   const videos = new Map(library.videos.map(v => [v.id, v]))
-  const me = store.get('demo', isObject, { settings: { picks: [], length: 'any', tuning: {}, onboarded: false }, ratings: {}, saved: [], watched: [], channels: {}, custom: [], tests: [] })
+  const load = () => store.get('demo', isObject, { settings: { picks: [], length: 'any', tuning: {}, onboarded: false }, ratings: {}, saved: [], watched: [], channels: {}, custom: [], tests: [] })
+  let me = load()
+  addEventListener('storage', event => { if (event.key === 'deepcut.demo') me = load() })     // another tab changed it
   const keep = () => { store.set('demo', me); return { ok: true } }
   const allTopics = () => [...library.topics, ...me.custom]
 
@@ -77,9 +79,12 @@ const demoApi = (() => {
     let seed = 1
     const random = () => (seed = seed * 48271 % 2147483647) / 2147483647
     const drawn = Array.from({ length: ROUNDS }, () => gap(results.map(() => results[Math.floor(random() * n)]))).sort((a, b) => a - b)
-    const interval = [drawn[Math.floor(.025 * ROUNDS)], drawn[Math.floor(.975 * ROUNDS) - 1]]
-    const winner = interval[0] > 1e-9 ? 'deepcut' : interval[1] < -1e-9 ? 'youtube' : null
-    const more = (a, b) => `You would watch more of ${a}’s picks than of ${b}’s. Chance alone is an unlikely explanation.`
+    // Widened for few tests, as wider() in server/tastetest.py explains.
+    const z = 1.96, free = n - 1, middle = gap(results)
+    const wider = (z + (z ** 3 + z) / (4 * free) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * free ** 2)) / z * Math.sqrt(n / free)
+    const interval = [drawn[Math.floor(.025 * ROUNDS)], drawn[Math.floor(.975 * ROUNDS) - 1]].map(x => Math.max(-1, Math.min(1, middle + wider * (x - middle))))
+    const winner = interval[1] - interval[0] < 1e-9 ? null : interval[0] > 1e-9 ? 'deepcut' : interval[1] < -1e-9 ? 'youtube' : null
+    const more = (a, b) => `So far, you would watch more of ${a}’s picks than of ${b}’s. Chance alone is an unlikely explanation.`
     return { ...out, interval, winner, message: { deepcut: more('Deepcut', 'YouTube'), youtube: more('YouTube', 'Deepcut') }[winner] ?? 'No clear difference so far. What you see could be chance.' }
   }
   const publicTest = ({ id, topic, videos: ids }) => ({ id, topic, videos: ids.map(v => { const { id, title, channel } = videos.get(v); return { id, title, channel } }) })

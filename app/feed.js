@@ -35,7 +35,7 @@ screens.feed = {
     const fresh = next.slice(0, PAGE).filter(v => !known.has(v.id)).map(v => v.id)
     if (fresh.every(id => offered.has(id))) return          // once is enough, also while the collector keeps finding more
     for (const id of fresh) offered.add(id)
-    say(`${count(fresh.length, 'new video')} for your feed.`, { stay: true, actions: [['Show', () => { place.update({ shown: 0 }); show('feed') }]] })
+    say(`${count(fresh.length, 'more video')} for your feed.`, { stay: true, actions: [['Show', () => { place.update({ shown: 0 }); show('feed') }]] })
   },
 }
 

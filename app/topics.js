@@ -7,6 +7,7 @@ function comingWords() {
   if (api.demo) return 'This demo only has saved videos.'
   if (c?.state === 'resting') return `YouTube asked for a break, so Deepcut goes on at ${when(c.resting_until)}.`
   if (c?.state === 'offline') return 'Deepcut goes on when the internet is back.'
+  if (isOff(c)) return c.message
   if (c?.searches_left === 0) return 'Today’s searches are used up, so this goes on tomorrow.'
   return 'Deepcut reads a few pages a minute, so the first videos can take some minutes.'
 }
@@ -17,7 +18,7 @@ screens.topics = {
     $('title').textContent = isFirst ? 'What do you want to go deep on?' : 'Topics'
     const input = h('input', { id: 'name', autocomplete: 'off', maxlength: 60, placeholder: 'For example, compiler design' })
     $('view').replaceChildren(
-      isFirst && h('p', { class: 'intro' }, 'Pick a few topics. Deepcut fills this page with small, lasting videos on them, and says why each one is there.') || '',
+      isFirst && h('p', { class: 'intro' }, 'Pick a few topics. Deepcut fills this page with small, lasting videos on them, and says why each one is there. The number is how many videos it already has.') || '',
       field('Add your own topic', 'Add topic', () => addTopic(input), input, { id: 'add' }), h('div', { class: 'groups', id: 'groups' }))
     this.update(true)
   },
@@ -66,7 +67,7 @@ function askDelete(item, topic) {
   const keep = button('Keep', close)
   const remove = button('Delete', async () => {
     remove.disabled = true
-    try { await api.deleteTopic(topic.id) } catch (error) { failed(error); return close() }
+    try { await api.deleteTopic(topic.id) } catch (error) { failed(error, true); return close() }
     state.topics = without(state.topics, topic.id)
     delete state.feeds[topic.id]
     setPicks(without(state.settings.picks, topic.id))
@@ -94,7 +95,7 @@ async function addTopic(input) {
     say(`Added ${topic.name}.`)                          // the topic itself says when its videos come
     if (state.view === 'topics') screens.topics.update()
     connect()
-  } catch (error) { failed(error) } finally { adding = false }
+  } catch (error) { failed(error, true) } finally { adding = false }
 }
 
 const setPicks = picks => change('settings', [{ picks }])

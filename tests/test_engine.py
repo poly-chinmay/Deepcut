@@ -153,15 +153,20 @@ class Engine(unittest.TestCase):
     def test_every_character(self):
         def video(id, topic, title): return {"id": id, "title": title, "views": 8000, "secs": 3000, "hits": {topic: {}}}
         # Folding: each topic asks for what Python makes of one character.
-        codes = sorted(rank.FOLD)
-        got = self.same({"now": NOW, "topics": [{"id": str(c), "terms": [f"k{rank.FOLD[c]}k"]} for c in codes],
-                         "videos": [video(str(c), str(c), f"k{chr(c)}k") for c in codes]})
-        self.assertEqual([c for c in codes if len(got["feeds"][str(c)]) != 1], [])
+        # In parts, because Python looks at every video for every topic.
+        def parts(codes, size): return [codes[i:i + size] for i in range(0, len(codes), size)]
+        for codes in parts(sorted(rank.FOLD), 200):
+            got = self.same({"now": NOW, "topics": [{"id": str(c), "terms": [f"k{rank.FOLD[c]}k"]} for c in codes],
+                             "videos": [video(str(c), str(c), f"k{chr(c)}k") for c in codes]})
+            self.assertEqual([c for c in codes if len(got["feeds"][str(c)]) != 1], [])
         # Edges of words: "glacier" is found in "glacier-" but not in "glaciera".
         codes = [*range(1, 0xd800), *range(0xe000, 0x10000), *range(0x1d400, 0x1d800), *range(0x1f000, 0x1fc00)]
-        got = self.same({"now": NOW, "n": 1000, "topics": [{"id": str(t), "terms": ["glacier"]} for t in range(len(codes) // 200 + 1)],
-                         "videos": [video(f"{c:x}", str(i // 200), f"glacier{chr(c)} q{c:x}") for i, c in enumerate(codes)]})
-        self.assertGreater(sum(map(len, got["feeds"].values())), 5000)
+        found = 0
+        for some in parts(codes, 2000):
+            got = self.same({"now": NOW, "n": 1000, "topics": [{"id": str(t), "terms": ["glacier"]} for t in range(40)],
+                             "videos": [video(f"{c:x}", str(i // 50), f"glacier{chr(c)} q{c:x}") for i, c in enumerate(some)]})
+            found += sum(map(len, got["feeds"].values()))
+        self.assertGreater(found, 5000)
 
     def test_generated(self):
         for seed in range(400):

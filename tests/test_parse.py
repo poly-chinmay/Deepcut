@@ -36,7 +36,7 @@ class Parts(unittest.TestCase):
     def test_addresses(self):
         self.assertEqual(parse.channel_url("UCx"), "https://www.youtube.com/channel/UCx/videos?hl=en&gl=US")
         self.assertEqual(parse.channel_url("@café"), "https://www.youtube.com/@caf%C3%A9/videos?hl=en&gl=US")
-        self.assertEqual(parse.search_url("a b&c"), "https://www.youtube.com/results?hl=en&gl=US&search_query=a+b%26c")
+        self.assertEqual(parse.search_url("a b&c"), "https://www.youtube.com/results?hl=en&gl=US&sp=EgIQAQ%3D%3D&search_query=a+b%26c")
 
     def test_dated(self):
         rows = parse.dated([{"id": "a", "age_days": 2, "age_unit": "d"}, {"id": "b", "age_days": None, "age_unit": None}], 1_000_000)

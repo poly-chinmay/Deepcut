@@ -200,7 +200,7 @@ async function main() {
     const before = await ids(page)
     mock.addVideo('ai-agents', { id: 'fresh-1', title: 'Fresh one', views: 8000, secs: 4800 })
     await wake(page)
-    await page.getByText(/new videos? for your feed/).waitFor()
+    await page.getByText(/more videos? for your feed/).waitFor()
     assert.deepEqual(await ids(page), before)
     await button(page, 'Show').click()
     assert.ok((await ids(page)).includes('fresh-1'))
@@ -241,12 +241,12 @@ async function main() {
     await go(page, 'find')
     await page.getByText('Search the whole library.').waitFor()
     await page.getByLabel('Search all videos').fill('compilers talk')
-    await page.getByText('40 videos for').waitFor()
+    await page.getByText('The 40 best matches for').waitFor()
     await shot(page, 'find')
     await page.locator('.grid h2 a').first().click()
     await page.waitForURL(/youtube/)
     await page.goBack()
-    await page.getByText('40 videos for').waitFor()
+    await page.getByText('The 40 best matches for').waitFor()
     await page.getByLabel('Search all videos').fill('zzz')
     await page.getByText('Nothing for “zzz”.').waitFor()
     mock.broken = 'find'
@@ -254,7 +254,7 @@ async function main() {
     await page.getByText('That did not work.').waitFor()
     mock.broken = ''
     await button(page, 'Try again').click()
-    await page.getByText('40 videos for').waitFor()
+    await page.getByText('The 40 best matches for').waitFor()
     await page.goBack()
     assert.equal(await page.locator('#title').textContent(), 'Saved', 'Back moves between screens')
   })
@@ -297,6 +297,8 @@ async function main() {
   })
 
   await step('deleting a topic asks first, in the page', async () => {
+    await button(page, 'Save: Bread').click()
+    await sent('save bread true')
     await go(page, 'topics')
     await button(page, 'Delete Sourdough').click()
     assert.equal(await focused(page), 'Keep')
@@ -307,6 +309,11 @@ async function main() {
     await page.getByText('Deleted Sourdough.').waitFor()
     assert.equal(await button(page, /^Sourdough/).count(), 0)
     assert.equal(await page.evaluate(() => document.activeElement.id), 'name')
+    await go(page, 'saved')                       // what was saved from it can still be rated
+    await button(page, 'Good: Bread').click()
+    await sent('rate bread true')
+    delete mock.ratings.bread
+    mock.saved = mock.saved.filter(id => id !== 'bread')
   })
 
   await step('your taste: what was learned, and taking back a rating and a follow', async () => {
@@ -338,6 +345,12 @@ async function main() {
     await page.getByLabel('Best audience size').fill('4.7')
     await page.getByText('About 50,000 views').waitFor()
     await shot(page, 'taste')
+    // An answer from the server that arrives while the hand is still on the slider must not undo it.
+    await page.evaluate(() => { const input = document.getElementById('tune-depth'); input.value = '0.6'; input.dispatchEvent(new Event('input')); take({ topics: state.topics, settings: { ...state.settings, tuning: {} } }) })
+    await until(() => mock.settings.tuning.depth === .6, 'the last move of the slider')
+    await page.evaluate(() => { state.settings.length = 'short'; drawPreview() })
+    assert.ok((await preview()).every(text => /^12/.test(text)), 'the preview follows the length filter, like the feed')
+    await page.evaluate(() => { state.settings.length = 'any'; drawPreview() })
     await button(page, 'Back to the usual').click()
     await until(() => !Object.keys(mock.settings.tuning).length, 'reset')
     await until(async () => (await preview()).map(t => t.split('\n')[2]).join() === before.map(t => t.split('\n')[2]).join(), 'the old order')
@@ -358,11 +371,48 @@ async function main() {
     assert.ok(await button(page, '8 left to answer').isVisible(), 'the answers are kept')
     for (const node of (await button(page, /^Wouldn’t: /).all()).slice(1)) await node.click()
     await shot(page, 'test')
+    await mock.stop()
+    await button(page, 'See whose picks you liked').click()
+    await page.getByText('The server is off, so that did not work.').waitFor()
+    await mock.start(PORT)
     await button(page, 'See whose picks you liked').click()
     await page.getByText('It is too early to tell.', { exact: false }).waitFor()
     assert.equal(await page.locator('#title').textContent(), 'This time you liked Deepcut’s picks more')
     assert.deepEqual(await page.locator('.huge').allTextContents(), ['1 of 5', '0 of 5'])
     await shot(page, 'test-result')
+    const words = (low, high) => page.evaluate(interval => overallPart({ sessions: 8, message: '', deepcut: .6, youtube: .4, interval }).textContent, [low, high])
+    assert.match(await words(-.04, .31), /lead is between −4 and \+31 percentage points, with 95% confidence/)
+    assert.match(await words(.2, .2), /can’t show how much chance matters/)
+  })
+
+  await step('two tabs at once lose nothing', async () => {
+    await go(page, 'feed')
+    const other = await openPage('chrome://newtab')
+    await other.locator('.grid').waitFor()
+    const before = Object.keys(mock.ratings).length
+    const clicked = await Promise.all([page, other].map((tab, half) => tab.evaluate(async half => {
+      const fresh = [...document.querySelectorAll('.grid > li')].filter(item => !(item.video.id in state.actions.ratings)).sort((a, b) => a.video.id < b.video.id ? -1 : 1)
+      const mine = fresh.slice(half * 8, half * 8 + 8)
+      for (const item of mine) { item.querySelector('.acts > button').click(); await new Promise(done => setTimeout(done, Math.random() * 10)) }
+      return mine.map(item => item.video.id)
+    }, half)))
+    await until(() => clicked.flat().every(id => mock.ratings[id]), 'every rating from both tabs')
+    assert.ok(Object.keys(mock.ratings).length > before)
+    await other.close()
+    for (const id of clicked.flat()) delete mock.ratings[id]
+    await page.reload()
+    await page.locator('.grid').waitFor()
+  })
+
+  await step('a collector that is turned off is not called up to date', async () => {
+    const was = { ...mock.collector }
+    Object.assign(mock.collector, { state: 'idle', message: 'Getting new videos is turned off.', queued: 0, last_at: null, searches_left: 0, pages_left: 0 })
+    await wake(page)
+    await page.getByText('Collecting is off').waitFor()
+    assert.ok(await button(page, 'Get new videos').isHidden())
+    Object.assign(mock.collector, was)
+    await wake(page)
+    await page.getByText('Collecting is off').waitFor({ state: 'detached' })
   })
 
   await step('a slow first answer and a broken screen are explained', async () => {
@@ -387,7 +437,7 @@ async function main() {
     await page.locator('.grid').waitFor()
     assert.deepEqual(await ids(page), before)
     mock.calls.length = 0
-    const list = await titles(page)
+    const feeds = mock.feeds, list = await titles(page)
     await button(page, 'Save: ' + list[3]).click()
     await button(page, 'Not for me: ' + list[4]).click()
     await button(page, 'Good: ' + list[5]).click()
@@ -402,6 +452,7 @@ async function main() {
     await until(() => mock.calls.length >= 3, 'the kept actions')
     assert.deepEqual(mock.calls, [`save ${before[3]} true`, `rate ${before[4]} false`, `rate ${before[5]} null`])
     await page.getByText('Pick a topic to start').waitFor()
+    await until(() => mock.feeds > feeds, 'the feed ranked again with the kept ratings')
   })
 
   await step('empty states: no topics, nothing of a length, everything hidden', async () => {
@@ -470,10 +521,10 @@ async function main() {
   })
 
   await step('broken and full storage do no harm', async () => {
-    await page.evaluate(() => { for (const key of ['seen', 'outbox']) localStorage.setItem('deepcut.' + key, '{broken') })
+    await page.evaluate(() => { for (const key of ['seen', 'outbox']) localStorage.setItem('deepcut.' + key, '{broken'); localStorage.setItem('deepcut.outbox.1', '{broken') })
     await page.reload()
     await page.locator('#nav').waitFor()
-    await page.evaluate(() => { localStorage.setItem('deepcut.seen', '{"topics":5,"feeds":[1],"settings":{"picks":7}}'); localStorage.setItem('deepcut.outbox', '[1,{"method":"toString","args":[]}]') })
+    await page.evaluate(() => { localStorage.setItem('deepcut.seen', '{"topics":5,"feeds":[1],"settings":{"picks":7}}'); localStorage.setItem('deepcut.outbox.2', '{"method":"toString","args":[]}') })
     await page.reload()
     await page.locator('#nav').waitFor()
     await page.evaluate(() => {

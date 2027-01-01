@@ -1,6 +1,5 @@
 __pycache__/
 server/state/
-server/blood-scraper/blood-scrape
+engine/deepcut-engine
 .blood/
 *.tmp
-engine/deepcut-engine

@@ -41,7 +41,7 @@ function opened(video) {
 
 function askAfter({ id, title, topic }) {
   const answer = run => () => { place.update({ opened: undefined }); run(); markCards() }
-  const rate = good => answer(() => { change('rate', [id, good, topic]); say(good ? 'Thanks. Deepcut looks for more like it.' : 'Thanks. Deepcut shows less like it.') })
+  const rate = good => answer(() => { change('rate', [id, good, topicOf(topic)?.id ?? null]); say(good ? 'Thanks. Deepcut looks for more like it.' : 'Thanks. Deepcut shows less like it.') })
   say(`Marked as watched: ${title}`, { stay: true, onclose: answer(() => {}), actions: [
     ['Good', rate(true)], ['Not for me', rate(false)], ['Not watched', answer(() => { change('watched', [id, false]); say('') })]] })
 }
@@ -97,7 +97,7 @@ function menu(title, items) {
 
 /** Builds the list item for a video. In the saved list, taking a video out is what empties the slot. */
 function card(video, { large = false, inSaved = false } = {}) {
-  const item = h('li'), { id, title, topic } = video
+  const item = h('li'), { id, title } = video, topic = topicOf(video.topic)?.id ?? null     // its topic can have been deleted
   item.video = video
   const facts = [viewCount(video.views), age(video.published_at)].filter(Boolean).join(', ')
   const rating = () => state.actions.ratings[id] ?? null

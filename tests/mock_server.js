@@ -75,7 +75,7 @@ function makeMock() {
     },
     'GET export': () => ({ app: 'Deepcut' }),
     'GET tastetest': () => ({ overall: overall(), sessions: mock.tests.filter(t => t.answers).map(result).reverse() }),
-    'POST rate': b => { mock.calls.push(`rate ${b.id} ${b.good}`); if (b.good === null) delete mock.ratings[b.id]; else mock.ratings[b.id] = { good: b.good, topic: b.topic }; return { ok: true } },
+    'POST rate': b => { if (b.topic && !mock.topics.some(t => t.id === b.topic)) return [400, { error: 'That topic doesn\'t exist.' }]; mock.calls.push(`rate ${b.id} ${b.good}`); if (b.good === null) delete mock.ratings[b.id]; else mock.ratings[b.id] = { good: b.good, topic: b.topic }; return { ok: true } },
     'POST save': b => { mock.calls.push(`save ${b.id} ${b.on}`); on('saved', b); return { ok: true } },
     'POST watched': b => { mock.calls.push(`watched ${b.id} ${b.on}`); on('watched', b); return { ok: true } },
     'POST channel': b => { mock.calls.push(`channel ${b.id} ${b.rule}`); if (b.rule) mock.channels[b.id] = { rule: b.rule, name: all().find(v => v.channel_id === b.id).channel }; else delete mock.channels[b.id]; return { ok: true } },

@@ -1,5 +1,7 @@
 // Find: searches everything Deepcut has collected, also videos that are not in the feed.
 
+const MOST_FOUND = 40      // the server sends no more than this
+
 screens.find = {
   draw() {
     $('title').textContent = 'Find'
@@ -19,7 +21,7 @@ screens.find = {
       try {
         const videos = list((await api.find(text)).videos, isVideo)
         if (mine !== turn) return
-        about.textContent = videos.length ? `${count(videos.length, 'video')} for “${text}”` : ''
+        about.textContent = !videos.length ? '' : videos.length < MOST_FOUND ? `${count(videos.length, 'video')} for “${text}”` : `The ${MOST_FOUND} best matches for “${text}”`
         results.replaceChildren(videos.length ? h('ul', { class: 'grid' }, videos.map(v => card(v)))
           : emptyState(`Nothing for “${text}”.`, 'Try fewer or other words. To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics')))
       } catch (error) {

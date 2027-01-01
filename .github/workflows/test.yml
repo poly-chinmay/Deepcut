@@ -15,7 +15,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s tests -v      # without Blood, so this also tests the Python fallback
+      - run: python server/eval.py
+
+  engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: curl -fsSL https://blood-lang.org/install.sh -o /tmp/install.sh && sh /tmp/install.sh --version 0.0.30
+      - run: engine/build.sh
+      - run: python -m unittest tests.test_engine tests.test_rank -v
       - run: python server/eval.py
 
   app:

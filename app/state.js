@@ -66,7 +66,9 @@ const APPLY = {
   settings([changes]) { Object.assign(state.settings, changes) },
 }
 
-const outbox = () => store.get('outbox', Array.isArray, []).filter(isChange)
+/** Waiting changes, oldest first. Each has its own place in storage, because two tabs writing one shared list would lose some. */
+const outbox = () => store.keys(OUTBOX).map(key => ({ ...store.get(key, isChange, null), key })).filter(isChange)
+const OUTBOX = 'outbox.', tab = Math.random().toString(36).slice(2, 8)
 const applyOutbox = (waiting = outbox()) => { for (const c of waiting) APPLY[c.method](c.args, c.info) }
 
 let changes = 0
@@ -75,11 +77,12 @@ function change(method, args, info) {
   changes++
   APPLY[method](args, info)
   const isSame = c => c.method === method && (method === 'settings' || c.args[0] === args[0])
-  const waiting = outbox(), earlier = waiting.find(isSame)
+  const same = outbox().filter(isSame), earlier = same.at(-1)
   if (method === 'settings' && earlier) args = [{ ...earlier.args[0], ...args[0] }]
-  store.set('outbox', [...waiting.filter(c => !isSame(c)), { key: Date.now() + '-' + changes, method, args, info }])
-  remember()
+  store.set(`${OUTBOX}${Date.now()}-${String(changes).padStart(6, '0')}-${tab}`, { method, args, info })
+  for (const c of same) store.remove(c.key)
   if (method !== 'settings') state.feedKey = ''           // the same topics now rank differently
+  remember()
   if (state.live !== false) return sync(method !== 'settings')
 }
 
@@ -92,7 +95,7 @@ function send() {
         if (error.offline) throw error
         if (!next.info?.old) say(error.message, { stay: true })
       }
-      store.set('outbox', outbox().filter(c => c.key !== next.key))
+      store.remove(next.key)
     }
   }
   const alone = () => api.demo || !navigator.locks ? work() : navigator.locks.request('deepcut-outbox', work)

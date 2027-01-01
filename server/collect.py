@@ -47,6 +47,7 @@ class Collector:
         self.pause, self.failed, self.done = random.uniform(*PAUSE), 0, 0
         self.offline_until, self.offline_wait, self.offline_why = 0, 0, ""
         self.reading = None                                              # a sentence, while a page is being read
+        self.unsaved = False                                             # self.kept has news that could not be saved yet
         self.thread, self.ended = None, threading.Event()
 
     # The thread
@@ -72,7 +73,7 @@ class Collector:
             try:
                 seconds = self.step(ended)
             except Exception as e:                                       # a full disk, for example: wait, don't spin
-                print(f"Collector: {type(e).__name__}: {e}", file=sys.stderr)
+                if not ended.is_set(): print(f"Collector: {type(e).__name__}: {e}", file=sys.stderr)
                 seconds = NAP
             if not ended.is_set(): self.sleep(seconds)
 
@@ -82,12 +83,13 @@ class Collector:
         """Every page worth reading now, in order of need: (kind, page, topics, sentence)."""
         now, picks = self.now(), set(self.library.settings().get("picks") or [])
         asked = self.kept["asked"]
+        when = lambda at: at if at and at <= now + DAY else 0            # a later time comes from a clock that was wrong
         rows = [(t, self.library.channels_for(t["id"]), self.library.searches_for(t["id"]))
                 for t in self.library.topics() if t["id"] in picks or t["id"] in asked or t.get("custom")]
         empty, wanted, due, old = [], [], [], []
         for t, channels, searches in rows:
-            read = {s["query"]: s["fetched_at"] for s in searches if s["fetched_at"]}
-            pages = sorted((c["fetched_at"] or 0, c["id"], c["name"]) for c in channels)
+            read = {s["query"]: s["fetched_at"] for s in searches if when(s["fetched_at"])}
+            pages = sorted((when(c["fetched_at"]), c["id"], c["name"]) for c in channels)
             queries = sorted((read.get(q, 0), q) for q in t["queries"])
             first = [q for q in t["queries"][:FIRST_SEARCHES] if q not in read] if t.get("custom") else []
             for q in first: empty.append(self.job("search", q, t))
@@ -98,7 +100,7 @@ class Collector:
                 wanted += [self.job("channel", c, t, name) for at, c, name in pages if at < since - 6 * HOUR]
                 if all(at < since - DAY for at, _ in queries): wanted += [self.job("search", q, t) for _, q in queries[:1]]
             due += [(c["next_at"] or 0, self.job("channel", c["id"], t, c["name"])) for c in channels
-                    if not c["fetched_at"] or (c["next_at"] or 0) <= now]
+                    if not when(c["fetched_at"]) or (c["next_at"] or 0) <= now]
             old += [(at, self.job("search", q, t)) for at, q in queries if at <= now - OLD_SEARCH]
         by_time = lambda rows: [job for _, job in sorted(rows, key=lambda r: r[0])]
         ready, seen = [], set()
@@ -122,21 +124,25 @@ class Collector:
         return max(0, LIMITS[kind] - len(self.kept["log"].get(kind, [])))
 
     def tidy(self):
-        """Forget what is over. Times too far ahead come from a clock that was wrong, and would block us for good."""
+        """Forget what is over. Times ahead of now come from a clock that was wrong: those pages
+        were read, so they still count, but they must not block us for good."""
         k, now = self.kept, self.now()
-        k["log"] = {kind: [t for t in k["log"].get(kind, []) if now - DAY < t <= now + NAP] for kind in LIMITS}
+        k["log"] = {kind: [min(t, now) for t in k["log"].get(kind, []) if now - DAY < t] for kind in LIMITS}
         k["skip"] = {key: t for key, t in k["skip"].items() if now < t <= now + 7 * DAY}
         k["asked"] = {i: t for i, t in k["asked"].items() if now - DAY < t <= now + NAP}
-        if k["rest_until"] > now + RESTS[1] * HOUR: k["rest_until"] = now + k["rest_hours"] * HOUR
+        k["rest_until"] = min(k["rest_until"], int(now + k["rest_hours"] * HOUR))
         if self.offline_until > now + HOUR: self.offline_until = now
 
     def keep(self):
+        self.unsaved = True
         self.library.set_kv("collector", self.kept)
+        self.unsaved = False
 
     def step(self, ended=None):
         """Read at most one page. Returns the seconds to wait before the next step."""
         with self.lock:
             self.tidy()
+            if self.unsaved: self.keep()                                 # such as a rest: a restart must not forget it
             now, k = self.now(), self.kept
             last = max((t for times in k["log"].values() for t in times), default=0)
             for until in (k["rest_until"], self.offline_until, last + self.pause):
@@ -152,7 +158,9 @@ class Collector:
             self.pause = random.uniform(*PAUSE)
             try:
                 self.keep()
-            except Exception:
+            except Exception:                                            # nothing will be asked for, so nothing counts
+                k["log"][kind].remove(now)
+                del k["skip"][self.key(job)]
                 self.reading = None
                 raise
         try:
@@ -163,7 +171,7 @@ class Collector:
                 self.save(kind, page, topic, html)
             except parse.PageError as e:
                 problem = e
-            if ended and ended.is_set(): return 0
+            if ended and ended.is_set() and not isinstance(problem, parse.Blocked): return 0      # a block counts, also when we stop
             with self.lock:
                 self.after(job, problem, now)
                 self.keep()

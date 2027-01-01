@@ -25,6 +25,12 @@ const store = {
     delete this.memory[key]
     try { localStorage.removeItem('deepcut.' + key) } catch {}
   },
+  /** The names that start like this, in alphabetical order. */
+  keys(start) {
+    const names = Object.keys(this.memory)
+    try { names.push(...Object.keys(localStorage).filter(name => name.startsWith('deepcut.')).map(name => name.slice(8))) } catch {}
+    return [...new Set(names)].filter(name => name.startsWith(start)).sort()
+  },
 }
 
 /** What this tab shows, kept in its history entry, so Back from a video returns to the same place. */

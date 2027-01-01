@@ -182,7 +182,25 @@ class Budget(CollectorCase):
         k["rest_until"], k["skip"] = self.clock + 900 * DAY, {"channel " + CHANNELS["alpha"][0]["id"]: self.clock + 900 * DAY}
         self.collector.offline_until = self.clock + 900 * DAY
         self.run_for(HOUR)
+        self.assertEqual(self.asked, [])                             # the pages were read, so they count for one more day
+        self.run_for(DAY)
         self.assertEqual(len(self.asked), 7)
+
+    def test_a_clock_set_back_keeps_the_budget(self):
+        self.pick("alpha", "beta", "gamma")
+        self.run_for(HOUR)
+        left = self.status("searches_left"), self.status("pages_left")
+        self.clock -= 2 * HOUR
+        self.assertEqual((self.status("searches_left"), self.status("pages_left")), left)
+
+    def test_pages_read_with_a_clock_far_ahead_are_read_again(self):
+        self.pick("alpha")
+        self.clock += 400 * DAY
+        self.run_for(HOUR)
+        self.clock -= 400 * DAY
+        self.asked.clear()
+        self.run_for(2 * DAY)
+        self.assertEqual(len(set(self.names())), 7)
 
 
 class Trouble(CollectorCase):
@@ -263,6 +281,22 @@ class Trouble(CollectorCase):
         with self.assertRaises(OSError): self.collector.step()
         self.assertEqual(len(self.asked), 2)                         # what can't be counted isn't asked
 
+    def test_a_full_disk_uses_up_nothing_and_loses_no_rest(self):
+        good, self.library.set_kv = self.library.set_kv, lambda *a: 1 / 0
+        for _ in range(70):
+            with self.assertRaises(ZeroDivisionError): self.collector.step()
+            self.clock += 60
+        self.assertEqual((self.asked, self.status("pages_left")), ([], 60))
+        saves = []
+        def second_fails(*a):
+            saves.append(a)
+            return good(*a) if len(saves) != 3 else 1 / 0
+        self.library.set_kv, self.answer = second_fails, parse.Blocked(parse.BLOCKED)
+        with self.assertRaises(ZeroDivisionError): self.collector.step()
+        self.assertEqual(self.library.get_kv("collector")["rest_until"], 0)
+        self.run_for(HOUR)
+        self.assertEqual(self.library.get_kv("collector")["rest_until"], self.asked[0][0] + 6 * HOUR)
+
 
 class Thread(CollectorCase):
     def test_thread_works_wakes_and_stops_quickly(self):
@@ -299,6 +333,16 @@ class Thread(CollectorCase):
         go.set()
         self.collector.thread.join(5)
         self.assertEqual(self.library.counts()["videos"], 0)
+
+    def test_a_block_counts_also_when_stopping(self):
+        self.pick("alpha")
+        def download(url):
+            self.collector.ended.set()
+            raise parse.Blocked(parse.BLOCKED)
+        self.collector.download = download
+        self.collector.start()
+        self.collector.thread.join(5)
+        self.assertEqual(self.library.get_kv("collector")["rest_until"], self.clock + 6 * HOUR)
 
     def test_errors_in_the_thread_wait(self):
         naps = []
