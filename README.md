@@ -12,8 +12,9 @@ Thumbnails were blocked on the machine that took this picture, so it shows the p
 
 - **Feed.** Videos from your topics in turn, each with the reason and the numbers behind it. Rate, hide or save them, and follow or hide whole channels.
 - **A new mix every day.** What your feed has already shown sinks a little each day, so other good videos get their turn.
+- **Comedy, While you eat and History.** Three sections with a screen of their own. They show only channels that fit, so Comedy has stand-up, sketches and panel shows, and no pranks or reactions. While you eat keeps to 10 to 45 minutes.
 - **Continue watching.** A talk you opened waits at the top until you say you finished it.
-- **Find.** Search everything in the library, now more than 8,300 videos from over 220 channels.
+- **Find.** Search everything in the library, now more than 10,500 videos from over 300 channels.
 - **Topics.** 28 to choose from, or add your own. Deepcut then looks for videos and channels about it.
 - **Your taste.** See what your ratings taught it, take any of it back, and move sliders to change the ranking while a preview follows.
 - **Taste test.** Ten videos, some picked by Deepcut and some by YouTube, without saying which. After eight tests it starts to tell you whose picks you prefer, and how sure it is.
@@ -44,8 +45,8 @@ flowchart LR
   engine -.->|"same code as WebAssembly"| demo["Web demo<br>no server"]
 ```
 
-- **Channels first.** YouTube stopped answering the prototype after about 40 searches in a row. One channel page lists about 30 videos for a single request, so Deepcut mostly reads those, and searches only to discover new channels.
-- **Slow on purpose.** At most 12 searches and 60 channel pages a day, one at a time, 6 to 10 seconds apart. If YouTube objects, Deepcut rests for 6 hours, then longer. It never tries to get around a block.
+- **Channels first.** YouTube stopped answering the prototype after about 40 searches in a row. One channel page lists about 30 videos for a single request, so Deepcut mostly reads those, and searches only to discover new channels. New channels are what makes the library grow every day.
+- **Slow on purpose.** At most 12 searches and 90 channel pages a day, one at a time, 6 to 10 seconds apart. If YouTube objects, Deepcut rests for 6 hours, then longer. It never tries to get around a block.
 - **One engine, two places.** The ranking is written in Blood. It runs as a program next to the server, and as WebAssembly inside the web demo. A Python version gives the same answers and takes over when Blood isn't built.
 - **Private.** The server answers only this computer, and only the extension or its own page. Your ratings stay in `server/state`.
 
@@ -90,8 +91,8 @@ The taste test was built to answer this fairly. No results are in yet. It has it
 ## Tests
 
 ```
-python3 -m unittest discover -s tests     # 144 tests: collector, library, server, ranking, and Blood against Python
-node tests/app.e2e.js                     # 29 checks of the real extension in Chromium, needs Playwright
+python3 -m unittest discover -s tests     # 149 tests: collector, library, server, ranking, and Blood against Python
+node tests/app.e2e.js                     # 30 checks of the real extension in Chromium, needs Playwright
 ```
 
 GitHub Actions runs both, with and without Blood. `tools/build_demo.py` rebuilds the web demo, `tools/record_demo.js` the video and screenshots, and `tools/build_library.py` the saved library.

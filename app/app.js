@@ -50,8 +50,19 @@ const COLLECTOR = {
   idle: c => c.queued ? ['Done for today', c.message] : isOff(c) ? ['Collecting is off', c.message] : ['Up to date', c.last_at ? `Last looked ${when(c.last_at)}.` : ''],
 }
 
+const isFeed = () => screens[state.view] === screens.feed
+
+/** A button for each section, right after Feed. */
+function drawSections() {
+  const nav = $('nav'), shown = [...nav.querySelectorAll('[data-section]')]
+  if (shown.map(node => node.dataset.view).join() === sections().map(t => t.id).join()) return
+  for (const node of shown) node.remove()
+  nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, t.name)))
+}
+
 function drawSide() {
   const { onboarded, picks, length } = state.settings, { collector, live, counts } = state
+  drawSections()
   for (const node of $('nav').children) {
     if (node.dataset.view === state.view) node.setAttribute('aria-current', 'page')
     else node.removeAttribute('aria-current')
@@ -59,7 +70,7 @@ function drawSide() {
   $('nav').hidden = !onboarded
   $('go').hidden = state.view !== 'topics' || !state.topics.length
   $('saved-count').textContent = state.actions.saved.length || ''
-  $('length').hidden = !onboarded || state.view !== 'feed'
+  $('length').hidden = !onboarded || !isFeed()
   $('length').querySelector(`[value=${length}]`).checked = true
   $('offline').hidden = live !== false
   const words = live && onboarded && !api.demo && COLLECTOR[collector?.state]?.(collector)
@@ -67,7 +78,7 @@ function drawSide() {
   if (words) {
     $('library').dataset.state = collector.state
     $('doing').textContent = words[0]
-    $('doing-more').textContent = words[1] ?? ''
+    $('doing-more').textContent = [words[1], collector.added_today ? `${count(collector.added_today, 'new video')} in the last 24 hours.` : ''].filter(Boolean).join(' ')
     $('collect').hidden = collector.state !== 'idle' || isOff(collector) || !picks.length
   }
   $('counts').textContent = live && onboarded && counts?.videos
@@ -76,7 +87,8 @@ function drawSide() {
 
 function draw() {
   if (!state.settings.onboarded) state.view = 'topics'
-  if (!screens[state.view]) state.view = 'feed'
+  for (const { id } of sections()) screens[id] = screens.feed
+  if (!screens[state.view] || (isFeed() && state.view !== 'feed' && !sectionOf(state.view))) state.view = 'feed'
   drawn = drawing()
   drawSide()
   screens[state.view].draw()
@@ -110,8 +122,8 @@ let drawn
 const drawing = () => state.view + state.settings.onboarded
 
 function feedsArrived(isQuiet) {
-  if (state.view === 'taste' || (state.view === 'feed' && (!isQuiet || !state.deck.length))) screens[state.view].update()
-  else if (state.view === 'feed') drawEnd()          // the cards stay, but what follows them can have changed
+  if (state.view === 'taste' || (isFeed() && (!isQuiet || !state.deck.length))) screens[state.view].update()
+  else if (isFeed()) drawEnd()          // the cards stay, but what follows them can have changed
 }
 
 // Start

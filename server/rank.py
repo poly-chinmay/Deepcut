@@ -275,11 +275,15 @@ def same_title(a, b):
     return bool(a and b) and len(a & b) / len(a | b) > SAME_TITLE
 
 
-def score(video, topic, in_title, matches, focus, weights):
-    """(score, parts, reasons) before taste, or None when the video is not about the topic."""
+def score(video, topic, in_title, matches, focus, by_channel, weights):
+    """(score, parts, reasons) before taste, or None when the video is not about the topic. by_channel: its channel alone decides that."""
     ranks, linked = video["hits"][topic]
-    about = focus.get(video["channel_id"], 0.0) if linked else 0.0
-    if in_title:
+    about = 1.0 if by_channel else focus.get(video["channel_id"], 0.0) if linked else 0.0
+    if by_channel:
+        if not linked:
+            return None
+        match, reason = 1.0, "from a channel that fits this section"
+    elif in_title:
         match, reason = 1.0, "topic is in the title"
     elif matches(video["snippet"]):
         match, reason = .35, "topic is in the description"
@@ -292,7 +296,9 @@ def score(video, topic, in_title, matches, focus, weights):
     parts = dict(match=match, found=max(searched, about), **{k: general[k] for k in ("niche", "lasting", "depth", "hype")})
     size = {k: weights[k] * parts[k] for k in WEIGHTS}
     others = []
-    if about > searched and about >= FOCUSED:
+    if by_channel:
+        pass                                                                   # said already
+    elif about > searched and about >= FOCUSED:
         others.append((size["found"], "from a channel about this topic"))
     elif len(ranks) > 1:
         others.append((size["found"], "found in %d searches" % len(ranks)))
@@ -305,15 +311,17 @@ def score(video, topic, in_title, matches, focus, weights):
     return add(size.values()), parts, [(size["match"], reason)] + [r for r in others if thousandths(r[0]) > 0 and r[1] != reason]
 
 
-def feed(videos, topic, terms, weights, n, per_channel):
+def feed(videos, topic, weights, n, per_channel):
     """The best videos of one topic, without repeats."""
-    matches = matcher(terms)
+    topic, terms, by_channel, avoid, max_secs = topic
+    matches, avoided = matcher(terms), matcher(avoid)
     videos = [v for v in videos if topic in v["hits"]]
     on = [matches(v["folded"]) for v in videos]
     focus = focus_of(videos, topic, on)
     scored = []
     for v, in_title in zip(videos, on):
-        found = score(v, topic, in_title, matches, focus, weights) if v["shown"] else None
+        shown = v["shown"] and v["secs"] <= max_secs and not avoided(v["folded"]) and not avoided(v["name"])
+        found = score(v, topic, in_title, matches, focus, by_channel, weights) if shown else None
         if found:
             scored.append((thousandths(found[0] + v["taste"][0] - v["seen"]), v, found))
     scored.sort(key=lambda s: (-s[0], s[1]["id"]))
@@ -334,7 +342,7 @@ def rank(request):
     """The answer to one request. Raises ValueError with a sentence if the request is malformed."""
     now = need(request, "now", float)
     n, per_channel = get(request, "n", float, 60.0), get(request, "per_channel", float, 2.0)
-    topics = [(need(t, "id", str), strings(t, "terms")) for t in need(request, "topics", list)]
+    topics = [(need(t, "id", str), strings(t, "terms"), get(t, "by_channel", bool, False), strings(t, "avoid"), get(t, "max_secs", float, float(MAX_SECS))) for t in need(request, "topics", list)]
     tuning = get(request, "tuning", dict, {})
     weights = {k: min(float(LIMITS[k][1]), max(float(LIMITS[k][0]), get(tuning, k, float, float(x)))) for k, x in DEFAULTS.items()}
     ratings = get(request, "ratings", dict, {})
@@ -361,4 +369,4 @@ def rank(request):
             if v["channel_id"] and v["channel_id"] in follow:
                 nudge, reasons = nudge + FOLLOW, reasons + [(FOLLOW, "from a channel you follow")]
             v["taste"] = nudge, reasons
-    return dict(feeds={id: feed(videos, id, terms, weights, n, per_channel) for id, terms in topics}, taste=learned(votes, names))
+    return dict(feeds={t[0]: feed(videos, t, weights, n, per_channel) for t in topics}, taste=learned(votes, names))

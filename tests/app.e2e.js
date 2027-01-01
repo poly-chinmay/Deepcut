@@ -231,6 +231,23 @@ async function main() {
     await until(async () => (await ids(page)).includes('fresh-2'), 'the newest video')
   })
 
+  await step('a section has its own screen, stays out of the topics, and Back leaves it', async () => {
+    await go(page, 'comedy')
+    await page.getByRole('heading', { name: 'Comedy', exact: true }).waitFor()
+    await page.getByText('Stand-up and sketches.').waitFor()
+    assert.ok((await titles(page)).every(title => title.startsWith('Comedy')))
+    await shot(page, 'section')
+    const [first] = await titles(page), [id] = await ids(page)
+    await button(page, 'Not for me: ' + first).click()
+    await sent(`rate ${id} false`)
+    await page.goBack()
+    assert.ok(!(await titles(page)).some(title => title.startsWith('Comedy')), 'the feed is only the picked topics')
+    await go(page, 'topics')
+    assert.equal(await button(page, /^Comedy/).count(), 1, 'only in the sidebar')
+    await go(page, 'feed')
+    mock.ratings = {}
+  })
+
   await step('the length filter works, and is remembered', async () => {
     await page.getByLabel('Over an hour').check()
     const clocks = await page.locator('.clock').allTextContents()
@@ -532,7 +549,7 @@ async function main() {
     await page.keyboard.press('Enter')
     await page.getByText('at least 2 letters').waitFor()
     await button(page, 'Add topic').focus()
-    for (let i = 0; i < mock.topics.length; i++) {
+    for (let i = 0; i < mock.topics.filter(t => !t.section).length; i++) {
       await page.keyboard.press('Tab')
       assert.ok(await page.evaluate(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('dock').getBoundingClientRect().top), await focused(page))
     }

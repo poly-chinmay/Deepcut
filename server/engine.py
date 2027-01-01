@@ -42,6 +42,17 @@ class Engine:
             self.cache.move_to_end(key)
             return self.cache[key]
 
+    def feeds(self, found, personal, **more):
+        """{topicId: feed} for Library.rank_input. Topics with the same tuning of their own go in one request."""
+        groups, out = {}, {}
+        for t in found["topics"]: groups.setdefault(json.dumps(t.get("tuning") or {}, sort_keys=True), []).append({k: x for k, x in t.items() if k != "tuning"})
+        for own, topics in groups.items():
+            ids = {t["id"] for t in topics}
+            videos = found["videos"] if len(groups) == 1 else [v for v in found["videos"] if ids & set(v["hits"])]
+            mine = {**personal, "tuning": {**(personal.get("tuning") or {}), **json.loads(own)}}
+            out.update(self.rank(make_request({"topics": topics, "videos": videos}, **mine, **more))["feeds"])
+        return out
+
     def compute(self, request, raw):
         if self.name == "Blood":
             try:

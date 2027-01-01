@@ -8,7 +8,7 @@ const offered = new Set()
 function makeDeck() {
   const { ratings, channels } = state.actions, back = place.get().opened?.id
   const done = new Set([...state.actions.watched, ...state.actions.started.map(v => v.id)])
-  return mix(state.feeds, state.settings.picks, v => ratings[v.id] !== false && LENGTHS[state.settings.length].test(v.secs)
+  return mix(state.feeds, lane(), v => ratings[v.id] !== false && LENGTHS[state.settings.length].test(v.secs)
     && channels[v.channel_id]?.rule !== 'block' && (!done.has(v.id) || v.id === back))     // the one just opened stays in its place
 }
 
@@ -17,10 +17,12 @@ screens.feed = {
     state.deck = makeDeck()
     state.touched = false
     state.shown = Math.min(Math.max(PAGE, place.get().shown ?? 0), state.deck.length)
-    $('title').textContent = shortList(names(state.settings.picks)) || 'Your feed'
+    const section = sectionOf(state.view)
+    $('title').textContent = section?.name ?? (shortList(names(state.settings.picks)) || 'Your feed')
+    const top = section ? [h('p', { class: 'intro' }, section.about)] : [...(api.demo ? [introduction()] : []), shelf()]
     watching.disconnect()
-    if (!state.deck.length) return $('view').replaceChildren(shelf(), whyEmpty())
-    $('view').replaceChildren(...(api.demo ? [introduction()] : []), shelf(), h('p', { id: 'missing' }),
+    if (!state.deck.length) return $('view').replaceChildren(...top, whyEmpty())
+    $('view').replaceChildren(...top, h('p', { id: 'missing' }),
       h('ul', { class: 'grid feed' }, state.deck.slice(0, state.shown).map((v, i) => noticed(card(v, { large: i === 0 })))), h('div', { id: 'end' }))
     drawMissing()
     drawEnd()
@@ -36,13 +38,13 @@ screens.feed = {
     const fresh = next.slice(0, PAGE).filter(v => !known.has(v.id)).map(v => v.id)
     if (fresh.every(id => offered.has(id))) return          // once is enough, also while the collector keeps finding more
     for (const id of fresh) offered.add(id)
-    say(`${count(fresh.length, 'more video')} for your feed.`, { stay: true, actions: [['Show', () => { place.update({ shown: 0 }); show('feed') }]] })
+    say(`${count(fresh.length, 'more video')} ${sectionOf(state.view) ? 'here' : 'for your feed'}.`, { stay: true, actions: [['Show', () => { place.update({ shown: 0 }); show(state.view) }]] })
   },
 }
 
 /** A line about picked topics that have nothing to show yet. */
 function drawMissing() {
-  const words = shortList(names(state.settings.picks.filter(id => !state.feeds[id]?.length)))
+  const words = shortList(names(lane().filter(id => !state.feeds[id]?.length)))
   if (!$('missing')) return
   $('missing').hidden = !words
   $('missing').textContent = words && (state.live ? `Nothing to show for ${words} yet. ${comingWords()}` : `Videos for ${words} come when the server is on.`)
@@ -61,11 +63,11 @@ function drawEnd() {
     fresh[0].querySelector('h2 a').focus({ preventScroll: true })
   }))
   if (document.querySelector('.grid article')) return end.replaceChildren()
-  end.replaceChildren(makeDeck().length ? button('Show more', () => show('feed')) : whyEmpty())
+  end.replaceChildren(makeDeck().length ? button('Show more', () => show(state.view)) : whyEmpty())
 }
 
 function whyEmpty() {
-  const { picks, length } = state.settings
+  const { length } = state.settings, picks = lane(), section = sectionOf(state.view)
   const toTopics = ['Pick topics', () => show('topics')]
   if (!picks.length) return emptyState('No topics picked.', 'Pick at least one to fill your feed.', ...toTopics)
   if (state.feedKey !== feedKey() && state.live !== false) return loading('Ranking your videos.')
@@ -73,7 +75,8 @@ function whyEmpty() {
     return emptyState(`Nothing ${LENGTHS[length].words}.`, 'Your topics have videos of other lengths.', 'Show any length', () => setLength('any'))
   const isNew = !picks.some(id => state.feeds[id]?.length)
   if (!state.live) return emptyState('Nothing to show without the server.', 'This browser has no saved feed for these topics yet.')
-  if (isNew && !picks.some(id => topicOf(id)?.count)) return emptyState('Your first videos are on their way.', comingWords(), 'Pick more topics', () => show('topics'))
+  if (isNew && !picks.some(id => topicOf(id)?.count)) return emptyState('Your first videos are on their way.', comingWords(), ...(section ? [] : ['Pick more topics', () => show('topics')]))
+  if (section) return emptyState('You have been through everything here.', api.demo ? 'This demo only has saved videos.' : 'Deepcut keeps looking for new videos.')
   return emptyState('You have been through everything here.', api.demo ? 'Pick more topics to see more saved videos.' : 'Deepcut keeps looking for new videos. More topics also help.', ...toTopics)
 }
 

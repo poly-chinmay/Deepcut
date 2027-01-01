@@ -54,7 +54,7 @@ class LibraryCase(unittest.TestCase):
 
 
 class Videos(LibraryCase):
-    def test_seed_fills_only_an_empty_library(self):
+    def test_a_seed_is_read_once(self):
         path = seed(self.dir)
         lib = self.open(seed=path)
         self.assertEqual(lib.counts(), {"videos": 52, "channels": 1})
@@ -62,7 +62,7 @@ class Videos(LibraryCase):
         self.assertEqual(lib.topic_counts()["beta"], {"count": 0, "at": None})
         self.assertEqual(lib.channels_for("alpha")[0]["next_at"], NOW + 2 * DAY)          # it posts every two days
         lib.close()
-        with mock.patch.object(Library, "import_seed") as again: self.assertEqual(self.open(seed=path).counts()["videos"], 52)
+        with mock.patch.object(Library, "put_videos") as again: self.assertEqual(self.open(seed=path).counts()["videos"], 52)
         again.assert_not_called()
 
     def test_bad_seeds_are_not_fatal(self):
@@ -241,6 +241,23 @@ class Personal(LibraryCase):
         self.lib.save_search("alpha", "alpha q1", [video("new", channel="Old Talks", channel_id="UC_old")], NOW)
         self.assertEqual(self.lib.personal_input()["follow"], ["UC_old"])
         self.assertEqual(self.lib.videos(["x"])[0]["channel_id"], "UC_old")
+
+    def test_a_newer_seed_adds_what_is_new_and_keeps_the_rest(self):
+        folder = self.dir / "s"; folder.mkdir()
+        lib = self.open(self.dir / "used.db", seed=seed(folder))
+        lib.save_channel("UC_two", "Two", "@two", [video("chan0", channel="Two", channel_id="UC_two", views=77_777)], NOW + DAY)
+        lib.rate("chan0", "alpha", True)
+        before = lib.counts()["videos"]
+        lib.close()
+        path = folder / "seed.json"
+        d = json.loads(path.read_text("utf8"))
+        d["videos"].append(video("fresh", channel_id="UC_new"))
+        d["channels"].append({"id": "UC_new", "name": "New", "handle": "@new", "at": NOW, "topics": [{"id": "beta", "source": "curated"}]})
+        path.write_text(json.dumps(d), "utf8")
+        lib = self.open(self.dir / "used.db", seed=path)
+        self.assertEqual(lib.counts()["videos"], before + 1)
+        self.assertEqual(lib.videos(["chan0"])[0]["views"], 77_777)
+        self.assertEqual(([c["name"] for c in lib.channels_for("beta")], lib.actions()["ratings"]), (["New"], {"chan0": True}))
 
     def test_started_and_shown(self):
         lib, now = self.lib, time.time()

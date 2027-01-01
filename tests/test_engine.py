@@ -79,7 +79,8 @@ def number(r, low, high):
 
 def generated(r):
     """A request with everything odd that is still valid."""
-    topics = [{"id": t, "terms": r.sample(TERMS, r.randint(0, 6)) + ["glacier"] * (r.random() < .7)} for t in r.sample(["a", "b", "c c", "é", ""], r.randint(0, 4))]
+    topics = [{"id": t, "terms": r.sample(TERMS, r.randint(0, 6)) + ["glacier"] * (r.random() < .7),
+               **({"by_channel": r.choice([True, True, False, None]), "avoid": r.sample(TERMS, r.randint(0, 3)), "max_secs": number(r, 480, 6000)} if r.random() < .4 else {})} for t in r.sample(["a", "b", "c c", "é", ""], r.randint(0, 4))]
     channels = [(r.choice([None, "", f"UC{i}"]), text(r, 2)) for i in range(5)] + [("UCx", "Geo"), ("UCy", " GÉO ")]
     ids = [r.choice(["", "x", "é", "🔥"]) + str(i) for i in range(40)]
     def video(id):

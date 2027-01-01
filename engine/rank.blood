@@ -32,7 +32,7 @@ struct Given {
 }
 
 @derive(std.Json)
-struct Topic { id: str, terms: Option<Vec<str>> }
+struct Topic { id: str, terms: Option<Vec<str>>, by_channel: Option<bool>, avoid: Option<Vec<str>>, max_secs: Option<f64> }
 
 @derive(std.Json)
 struct Rating { good: Option<bool>, title: Option<str>, channel: Option<str>, secs: Option<f64> }
@@ -346,11 +346,15 @@ fn focus_of(videos: Vec<Video>, pool: Vec<u64>, topic: str, on: Vec<bool>) -> Ma
 struct Scored { video: u64, id: str, total: f64, parts: Parts, reasons: Vec<Reason> }
 
 /// None when the video is not about the topic.
-fn score(v: Video, at: u64, hit: Hit, in_title: bool, terms: Vec<Term>, focus: Map<str, f64>, w: Parts) -> Option<Scored> {
-    let about = if hit.channel ?? false { focus.lookup(v.channel_id) ?? 0.0 } else { 0.0 }
+fn score(v: Video, at: u64, hit: Hit, in_title: bool, terms: Vec<Term>, focus: Map<str, f64>, by_channel: bool, w: Parts) -> Option<Scored> {
+    let about = if by_channel { 1.0 } else if hit.channel ?? false { focus.lookup(v.channel_id) ?? 0.0 } else { 0.0 }
     let p = v.general
     let reason = "topic is in the title"
-    if in_title {
+    if by_channel {
+        if !(hit.channel ?? false) { return .None }
+        p.r#match = 1.0
+        reason = "from a channel that fits this section"
+    } else if in_title {
         p.r#match = 1.0
     } else if matches(terms, v.snippet) {
         p.r#match = 0.35
@@ -367,7 +371,9 @@ fn score(v: Video, at: u64, hit: Hit, in_title: bool, terms: Vec<Term>, focus: M
     p.found = larger(by_search, about)
 
     let reasons: Vec<Reason> = []
-    if about > by_search && about >= FOCUSED {
+    if by_channel {
+        // Said already.
+    } else if about > by_search && about >= FOCUSED {
         if p.r#match == 1.0 || reason == "topic is in the description" {
             reasons.push(Reason { size: w.found * p.found, text: "from a channel about this topic" })
         }
@@ -399,6 +405,9 @@ fn rounded_parts(p: Parts) -> Parts {
 /// The best videos of one topic, without repeats.
 fn feed(videos: Vec<Video>, topic: Topic, weights: Parts, n: f64, per_channel: f64) -> Vec<Shown> {
     let terms = read_terms(topic.terms ?? [])
+    let avoid = read_terms(topic.avoid ?? [])
+    let by_channel = topic.by_channel ?? false
+    let max_secs = number(topic.max_secs, MAX_SECS)
     let pool: Vec<u64> = []
     let on: Vec<bool> = []
     for i in 0..videos.len() {
@@ -411,9 +420,9 @@ fn feed(videos: Vec<Video>, topic: Topic, weights: Parts, n: f64, per_channel: f
     let scored: Vec<Scored> = []
     for p in 0..pool.len() {
         let v = videos[pool[p]]
-        if !v.shown { continue }
+        if !v.shown || v.secs > max_secs || matches(avoid, v.folded) || matches(avoid, v.name) { continue }
         if v.hits.get_view(topic.id) is .Some(hit) {
-            if score(v, pool[p], hit, on[p], terms, focus, weights) is .Some(s) { scored.push(s) }
+            if score(v, pool[p], hit, on[p], terms, focus, by_channel, weights) is .Some(s) { scored.push(s) }
         }
     }
     scored.sort_by({ a, b =>
