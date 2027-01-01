@@ -1,6 +1,7 @@
 """Everything the server remembers, as JSON files in one folder: feeds, ratings and custom topics."""
 import json, os, re, sys, threading, time, unicodedata
 from pathlib import Path
+import rank
 
 MAX_CUSTOM = 30
 CUSTOM_GROUP = "Your topics"
@@ -51,8 +52,9 @@ def make_terms(name):
     phrase, words = name.lower(), name_words(name)
     start = phrase[:len(phrase) - len(words[-1])] if words and phrase.endswith(words[-1]) else None
     terms = [start + w for w in both_forms(words[-1])] if start is not None else [phrase]
-    for w in words:
-        if w not in STOP_WORDS and not re.fullmatch(r"[a-z\d]", w): terms += both_forms(w)
+    telling = [both_forms(w) for w in words if w not in STOP_WORDS and not re.fullmatch(r"[a-z\d]", w)]
+    if len(telling) == 1: terms += telling[0]
+    elif telling: terms.append(" + ".join("|".join(forms) for forms in telling))   # all the words, in any order
     return list(dict.fromkeys(terms))
 
 def make_queries(name):
@@ -78,7 +80,11 @@ def write_json(path, data):
         json.dump(data, f, ensure_ascii=False)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    for wait in (.05, .1, .2, .4, None):
+        try: return os.replace(tmp, path)
+        except PermissionError:             # on Windows, a virus scanner may hold the file for a moment
+            if wait is None: raise
+            time.sleep(wait)
 
 def read_json(path, looks_right, default):
     """A file we can't use is set aside with a new name, and the default is used instead."""
@@ -92,15 +98,26 @@ def read_json(path, looks_right, default):
     print(f"{path.name} could not be read. A copy is in {aside.name}, and the server starts that part again.", file=sys.stderr)
     return default
 
-def is_number(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
+def is_number(x): return isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e15     # so not NaN either
+
+def text_or_none(x): return x is None or isinstance(x, str)
+
+def number_or_none(x): return x is None or is_number(x)
+
+def candidate_ok(c):
+    """Has all that rank.feed reads. Files from a version with other score parts are not usable."""
+    return (isinstance(c, dict) and isinstance(c.get("id"), str) and isinstance(c.get("title"), str) and text_or_none(c.get("channel"))
+        and all(is_number(c.get(k)) for k in ("score", "views", "secs")) and number_or_none(c.get("age_days")) and is_number(c.get("searches", 1))
+        and isinstance(c.get("parts"), dict) and all(is_number(c["parts"].get(k)) for k in rank.WEIGHTS))
 
 def feeds_ok(d):
     return isinstance(d, dict) and all(isinstance(f, dict) and is_number(f.get("at")) and isinstance(f.get("reader"), str)
-        and isinstance(f.get("candidates"), list) and all(isinstance(c, dict) and "id" in c for c in f["candidates"]) for f in d.values())
+        and isinstance(f.get("candidates"), list) and all(map(candidate_ok, f["candidates"])) for f in d.values())
 
 def ratings_ok(d):
     return isinstance(d, dict) and all(isinstance(r, dict) and isinstance(r.get("good"), bool)
-        and {"topic", "title", "channel", "secs"} <= r.keys() for r in d.values())
+        and isinstance(r.get("topic"), str) and text_or_none(r.get("title")) and text_or_none(r.get("channel")) and number_or_none(r.get("secs"))
+        for r in d.values())
 
 def topics_ok(d):
     return isinstance(d, list) and all(isinstance(t, dict) and all(isinstance(t.get(k), str) for k in ("id", "name", "group"))
@@ -136,16 +153,23 @@ class Store:
     def topics(self):
         with self.lock: return {t["id"]: t for t in self.built_in + self.custom}
 
+    def has(self, topic):
+        """False once it is deleted, even if another topic has taken its id since."""
+        return self.topics().get(topic["id"]) == topic
+
     def is_custom(self, topic_id):
         with self.lock: return any(t["id"] == topic_id for t in self.custom)
 
-    def save_feed(self, topic_id, reader, candidates):
+    def save_feed(self, topic, reader, candidates):
+        """False if the topic was deleted while its pages were loading. Finding nothing never replaces saved videos."""
         with self.lock:
-            if topic_id not in self.topics(): return            # deleted while its pages were loading
-            feed = {"at": int(time.time()), "reader": reader, "candidates": candidates[:KEEP]}
-            feeds = {**self.feeds, topic_id: feed}
+            if not self.has(topic): return False
+            old = self.feeds.get(topic["id"])
+            feed = {"reader": reader, "candidates": candidates[:KEEP]} if candidates or not old else old
+            feeds = {**self.feeds, topic["id"]: {**feed, "at": int(time.time())}}
             write_json(self.folder / "feeds.json", feeds)
             self.feeds = feeds
+            return True
 
     def add_topic(self, name):
         if not isinstance(name, str): raise Refused(400, "Give the topic a name.")
@@ -158,7 +182,7 @@ class Store:
                 raise Refused(409, "You already have that topic.")
             if len(self.custom) >= MAX_CUSTOM:
                 raise Refused(400, f"You can add up to {MAX_CUSTOM} topics. Delete one first.")
-            topic = {"id": make_id(name, topics), "name": name, "group": CUSTOM_GROUP,
+            topic = {"id": make_id(name, {*topics, *self.feeds}), "name": name, "group": CUSTOM_GROUP,
                      "queries": make_queries(name), "terms": make_terms(name)}
             custom = self.custom + [topic]
             write_json(self.folder / "topics.json", custom)

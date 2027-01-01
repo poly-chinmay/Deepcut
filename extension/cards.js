@@ -17,7 +17,7 @@ function tile(video, large) {
   img.addEventListener('load', () => { if (img.naturalWidth <= 120) img.remove() })
   // The title is the link for keyboards and screen readers; this one is for the pointer.
   return h('a', { class: `tile tone-${tone}`, tabindex: -1, 'aria-hidden': 'true', ...linkTo(video) },
-    h('span', { class: mins.length > 3 ? 'mins long' : 'mins' }, mins, h('small', {}, 'min')),
+    h('span', { class: mins.length > 2 ? 'mins long' : 'mins' }, mins, h('small', {}, 'min')),
     img, h('span', { class: 'clock' }, clock(video.secs)))
 }
 
@@ -55,6 +55,8 @@ function card(video, { large = false, inSaved = false } = {}) {
   const item = h('li')
   const topic = state.topics.find(t => t.id === video.topic)?.name ?? video.topicName ?? ''
 
+  const facts = [viewCount(video.views), age(video.published, video.at)].filter(Boolean).join(', ')
+
   const good = toggle('Good', video.title, state.ratings[video.id]?.good === true, on => rate(video, on ? true : null))
   const hide = h('button', { type: 'button', 'aria-label': 'Not for me: ' + video.title, onclick: () => {
     const before = state.ratings[video.id]?.good ?? null
@@ -68,10 +70,11 @@ function card(video, { large = false, inSaved = false } = {}) {
 
   const article = h('article', {},
     tile(video, large),
-    h('h2', {}, h('a', linkTo(video), video.title)),
+    h('h2', {}, h('a', { ...linkTo(video), dir: 'auto' }, video.title)),
     h('p', { class: 'topic' }, topic),
     h('p', { class: 'meta' }, h('span', { class: 'sr' }, `Length ${clock(video.secs)}. `),
-      [video.channel, viewCount(video.views), age(video.published)].filter(Boolean).join(', ')),
+      // The name stands apart, so one in Arabic or Hebrew can't reorder the numbers after it.
+      ...(video.channel ? [h('bdi', {}, video.channel)] : []), facts && video.channel ? ', ' + facts : facts),
     reason(video),
     h('div', { class: 'acts' }, good, ...(inSaved ? [] : [hide]), save))
   item.append(article)
@@ -79,7 +82,7 @@ function card(video, { large = false, inSaved = false } = {}) {
   /** Swaps the card for a slot of the same size, so nothing moves and focus lands on Undo. */
   function empty(message, undo) {
     const slot = h('div', { class: 'slot' },
-      h('p', {}, h('b', {}, message), ' ', video.title),
+      h('p', {}, h('b', {}, message), ' ', h('bdi', {}, video.title)),
       h('button', { type: 'button', 'aria-label': `Undo. ${message} ${video.title}`, onclick: () => {
         undo()
         const fresh = card(video, { large, inSaved })

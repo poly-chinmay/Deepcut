@@ -10,6 +10,7 @@ const state = {
   live: false,             // the server answered the last time we asked
   firstRun: true,
   view: 'feed',
+  asked: new Set(),        // topics this tab already asked for, so a stopped update is never repeated by itself
   deck: [], shown: 0,      // the feed as drawn; newer rankings wait for the next draw
 }
 
@@ -23,6 +24,9 @@ function readStorage() {
   state.unsent = store.get('unsent', isObject, {})     // ratings made while the server was off
   state.length = store.get('length', v => typeof v === 'string' && Object.hasOwn(LENGTHS, v), 'any')
 }
+
+/** Topic ids to names, without the ones that no longer exist. */
+const names = ids => ids.map(id => state.topics.find(t => t.id === id)?.name).filter(Boolean)
 
 function setPicks(picks) {
   state.picks = picks
@@ -62,13 +66,14 @@ function drawBar() {
   $('close-note').hidden = running || !text
   $('progress').hidden = !running
   $('refresh').setAttribute('aria-disabled', running)
+  drawHead()
   if (!running) return
   const { done, total } = state.job
   $('progress').setAttribute('aria-valuemin', 0)
   $('progress').setAttribute('aria-valuemax', total)
   $('progress').setAttribute('aria-valuenow', done)
   $('progress').setAttribute('aria-valuetext', `${done} of ${total} pages`)
-  $('progress').dataset.text = `${done} of ${total} pages`
+  $('progress').dataset.text = total ? `${done} of ${total} pages` : ''
   $('progress-fill').style.width = (total ? done / total * 100 : 0) + '%'
 }
 
@@ -107,12 +112,27 @@ function draw() {
       ? [h('ul', { class: 'grid' }, ...state.saved.map(v => card(v, { inSaved: true })))]
       : [emptyState('Nothing saved yet.', 'Press Save on a video and it waits for you here.', 'Go to the feed', () => show('feed'))]))
   } else drawFeed()
+  drawHead()
   if (hadFocus && document.activeElement === document.body) $('title').focus({ preventScroll: true })
 }
 
+function shortList(words) {
+  return words.length > 3 ? `${words.slice(0, 2).join(', ')} and ${words.length - 2} more` : listWords(words)
+}
+
+/** The feed's title, and a line about picked topics without videos. An empty feed explains itself instead. */
+function drawHead() {
+  if (state.view === 'feed') $('title').textContent = shortList(names(state.picks)) || 'Your feed'
+  const missing = state.picks.filter(id => !state.feeds[id]?.videos.length)
+  const words = shortList(names(missing))
+  $('missing').hidden = state.view !== 'feed' || !state.deck.length || !words
+  const coming = state.job?.state === 'running' && missing.some(id => state.job.topics.includes(id))
+  $('missing').firstElementChild.textContent = coming ? `Getting videos for ${words}.`
+    : `No videos for ${words} right now.` + (state.live || api.demo ? '' : ' Start the feed server to get some.')
+  $('get-missing').hidden = !state.live || state.job?.state === 'running'
+}
+
 function drawFeed() {
-  const names = state.picks.map(id => state.topics.find(t => t.id === id)?.name).filter(Boolean)
-  $('title').textContent = names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : listWords(names) || 'Your feed'
   state.deck = mix(state.feeds, state.picks, state.ratings, state.length)
   state.shown = Math.min(PAGE, state.deck.length)
   if (!state.deck.length) return $('view').replaceChildren(whyEmpty())
@@ -147,6 +167,7 @@ function whyEmpty() {
   const videos = state.picks.flatMap(id => state.feeds[id]?.videos ?? [])
   if (mix(state.feeds, state.picks, state.ratings, 'any').length)
     return emptyState(`Nothing ${LENGTHS[state.length].words}.`, 'Your topics have videos of other lengths.', 'Show any length', () => setLength('any'))
+  if (!videos.length && state.job?.state === 'running') return emptyState('Getting your videos.', 'They show up here when the update is done.')
   const title = videos.length ? 'You have been through everything here.' : 'No videos for these topics yet.'
   if (state.live) return emptyState(title, 'Get new videos, or pick more topics.', 'Get new videos', () => refresh(state.picks))
   return emptyState(title, api.demo ? 'Pick more topics to see more saved videos.' : 'Start the feed server to get some, or pick more topics.', 'Pick topics', () => show('topics'))
@@ -157,6 +178,7 @@ function show(view) {
   draw()
   scrollTo(0, 0)
   $('title').focus({ preventScroll: true })
+  if (view === 'feed') getMissing()
 }
 
 function setLength(length) {
@@ -174,14 +196,18 @@ function setLive(live) {
   if (!live) state.job = null
   drawBar()
   drawSide()
-  if (changed && state.view === 'topics') draw()
+  if (changed && (state.view === 'topics' || isEmptyFeed())) draw()
 }
+
+/** An empty feed has nothing to keep in place, and its text depends on the server and the job. */
+const isEmptyFeed = () => state.view === 'feed' && !state.deck.length
 
 /** Puts newer videos on screen, unless the user is busy with the cards. Then it asks. */
 function showFeeds(feeds, message = '') {
   state.feeds = feeds
   api.keep(state.topics, feeds)
   drawSide()
+  drawHead()
   const grid = document.querySelector('.grid.feed')
   const isSame = grid && mix(feeds, state.picks, state.ratings, state.length).map(v => v.id).join() === state.deck.map(v => v.id).join()
   const isBusy = grid && (grid.matches(':hover') || grid.contains(document.activeElement) || scrollY > 40)
@@ -190,23 +216,35 @@ function showFeeds(feeds, message = '') {
   if (message) say(message)
 }
 
+/** Takes over the server's topics, and drops picks that were deleted in another tab. */
+function setTopics(topics) {
+  state.topics = topics
+  const known = state.picks.filter(id => topics.some(t => t.id === id))
+  if (known.length !== state.picks.length) setPicks(known)
+}
+
+/** Loads everything from the server. Also runs when the user comes back to this tab, as another tab may have changed things. */
 let connecting = false
 async function connect() {
-  if (connecting || state.live || api.demo) return
+  if (connecting || api.demo) return
   connecting = true
   try {
     await sendRatings()
+    const wasLive = state.live, before = JSON.stringify([state.picks, state.topics.map(t => t.id)]), rated = ratedCount
     const data = await api.load()
-    state.topics = data.topics
+    setTopics(data.topics)
     // A rating made while this was loading is newer than the server's list.
-    state.ratings = { ...data.ratings }
-    for (const [id, rating] of Object.entries(state.unsent)) state.ratings[id] = rating
-    store.set('ratings', state.ratings)
-    const known = state.picks.filter(id => data.topics.some(t => t.id === id))
-    if (known.length !== state.picks.length) setPicks(known)
+    if (rated === ratedCount) {
+      state.ratings = { ...data.ratings }
+      for (const [id, rating] of Object.entries(state.unsent)) state.ratings[id] = rating
+      store.set('ratings', state.ratings)
+    }
     const wasOff = !$('offline').hidden
     setLive(true)
-    showFeeds(data.feeds, wasOff ? 'Connected to the feed server.' : '')
+    // Coming back, only new videos or topics count: a mere change of order waits for the next load.
+    const isNew = before !== JSON.stringify([state.picks, state.topics.map(t => t.id)])
+      || Object.keys({ ...data.feeds, ...state.feeds }).some(id => data.feeds[id]?.at !== state.feeds[id]?.at)
+    if (!wasLive || isNew) showFeeds(data.feeds, wasOff ? 'Connected to the feed server.' : '')
     if (data.job?.state === 'running') follow(data.job)
   } catch (error) {
     setLive(false)
@@ -214,8 +252,10 @@ async function connect() {
   } finally { connecting = false }
 }
 
+let ratedCount = 0
 /** Saves the rating here at once. The cards stay put: a changed order shows on the next load. */
 async function rate(video, good) {
+  ratedCount++
   const rating = { good, topic: video.topic, title: video.title, channel: video.channel, secs: video.secs }
   if (good === null) delete state.ratings[video.id]
   else state.ratings[video.id] = rating
@@ -237,7 +277,8 @@ function sendRatings() {
   sending = sending.catch(() => {}).then(async () => {
     for (const [id, rating] of Object.entries(state.unsent)) {
       try { await api.rate({ id, ...rating }) } catch (error) { if (error.offline) throw error }
-      if (state.unsent[id] === rating) delete state.unsent[id]
+      // Compared by value: another tab's change replaces the whole list with a fresh copy.
+      if (JSON.stringify(state.unsent[id]) === JSON.stringify(rating)) delete state.unsent[id]
       store.set('unsent', state.unsent)
     }
   })
@@ -248,6 +289,7 @@ async function refresh(topics, message = 'Getting new videos.') {
   if (state.job?.state === 'running') return
   try {
     const job = await api.refresh(topics)
+    for (const id of topics) state.asked.add(id)
     say(message, { stay: true })
     follow(job)
   } catch (error) {
@@ -257,8 +299,21 @@ async function refresh(topics, message = 'Getting new videos.') {
   }
 }
 
+/** Fetches picked topics that never had videos. While the user is still picking, only their own new topics. */
+function getMissing() {
+  if (!state.live) return
+  const ids = state.picks.filter(id => !state.feeds[id] && !state.asked.has(id)
+    && (state.view !== 'topics' || state.topics.find(t => t.id === id)?.custom))
+  if (ids.length) refresh(ids, `Getting videos for ${shortList(names(ids))}.`)
+}
+
 /** Asks for progress once a second until the job ends. */
+let following = false
 async function follow(job) {
+  if (following || !job) return
+  following = true
+  state.job = job
+  if (isEmptyFeed()) draw()
   try {
     while (job?.state === 'running') {
       state.job = job
@@ -268,14 +323,17 @@ async function follow(job) {
     }
     state.job = job
     drawBar()
-    if (!job) return
+    if (!job) return say('The feed server was restarted, so the update stopped.', { stay: true })
     const data = await api.load()
-    state.topics = data.topics
+    setTopics(data.topics)
     if (job.state === 'failed') {
+      // Maybe YouTube asked us to stop, so from here on only the user's own click asks again.
+      for (const id of state.picks) state.asked.add(id)
       showFeeds(data.feeds)
       say(job.message || 'The update stopped. Your feed is unchanged.', { stay: true })
     } else showFeeds(data.feeds, job.message || 'New videos are in.')
-  } catch (error) { failed(error) }
+  } catch (error) { failed(error) } finally { following = false }
+  if (job?.state === 'done') getMissing()
 }
 
 // Start
@@ -286,6 +344,10 @@ $('nav').addEventListener('click', event => {
 })
 $('length').addEventListener('change', event => setLength(event.target.value))
 $('refresh').addEventListener('click', () => refresh(state.picks))
+$('get-missing').addEventListener('click', () => {
+  $('title').focus({ preventScroll: true })
+  refresh(state.picks.filter(id => !state.feeds[id]?.videos.length))
+})
 $('close-note').addEventListener('click', () => { say(''); $('title').focus({ preventScroll: true }) })
 $('show-new').addEventListener('click', () => { say(''); show('feed') })
 $('done').addEventListener('click', () => {
@@ -308,11 +370,20 @@ $('copy').addEventListener('click', async () => {
     say('Press Ctrl+C or Command+C to copy the selected command.')
   }
 })
-addEventListener('storage', () => { readStorage(); drawSide() })
+addEventListener('storage', event => {
+  if (event.key === 'deepcut.cache') return
+  const chosen = () => JSON.stringify([state.firstRun, state.picks, state.saved.map(v => v.id)])
+  const before = chosen()
+  readStorage()
+  drawSide()
+  if (chosen() === before) return
+  if (state.view === 'saved') draw()
+  else showFeeds(state.feeds)
+})
 addEventListener('pageshow', event => { if (event.persisted) { readStorage(); drawSide() } })   // Back from a video
 addEventListener('focus', connect)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) connect() })
-setInterval(() => { if (!document.hidden) connect() }, RETRY)
+setInterval(() => { if (!document.hidden && !state.live) connect() }, RETRY)
 
 async function start() {
   readStorage()

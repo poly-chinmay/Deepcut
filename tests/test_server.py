@@ -5,7 +5,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
-import scrape, server, store
+import rank, scrape, server, store
 
 SAMPLES = Path("/home/user/pages-sample")          # real saved pages, used only where they exist
 
@@ -23,7 +23,7 @@ class StubRank:
     """Stands in for rank.py, so these tests check the server alone."""
     @staticmethod
     def candidates(rows, terms):
-        found = {v["id"]: {**v, "parts": {}, "score": 1, "searches": 1} for r in rows for v in r["videos"]}
+        found = {v["id"]: {**v, "parts": dict.fromkeys(rank.WEIGHTS, 1), "score": 1, "searches": 1} for r in rows for v in r["videos"]}
         return list(found.values())
     @staticmethod
     def feed(candidates, ratings, n=24):
@@ -36,7 +36,8 @@ class ServerCase(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.dir = Path(folder.name)
         self.seed = self.dir / "saved-feed.json"
-        old = {"id": "old_alpha", "title": "An old alpha video"}
+        old = {"id": "old_alpha", "title": "An old alpha video", "channel": "Old", "views": 900, "secs": 900, "published": "", "age_days": None,
+               "parts": dict.fromkeys(rank.WEIGHTS, 1), "score": 1, "searches": 1}
         self.seed.write_text(json.dumps({"version": 1, "topics": [], "feeds": {"alpha": {"at": 1000, "reader": "Python", "videos": [old]}},
                                          "candidates": {"alpha": [old] * 70}}), "utf8")
         self.asked = []
@@ -191,10 +192,10 @@ class CustomTopics(ServerCase):
         ids = [self.add(n)[1]["topic"]["id"] for n in ("機械学習", "Машинное обучение", "हिन्दी साहित्य", "Café müsic", "C++", "C#")]
         self.assertEqual(len(set(ids)), 6)
         for i in ids: self.assertRegex(i, r"^[a-z0-9-]+$")
-        self.assertIn("हिन्दी", store.make_terms("हिन्दी साहित्य"))
+        self.assertIn("हिन्दी साहित्य", store.make_terms("हिन्दी साहित्य"))
 
     def test_queries_and_terms(self):
-        self.assertEqual(store.make_terms("The history of databases"), ["the history of databases", "the history of database", "history", "histories", "databases", "database"])
+        self.assertEqual(store.make_terms("The history of databases"), ["the history of databases", "the history of database", "history|histories + databases|database"])
         self.assertEqual(store.make_terms("C++"), ["c++"])
         self.assertIn("Compilers from scratch", store.make_queries("Compilers"))
         self.assertNotIn("Roman history from scratch", store.make_queries("Roman history"))
@@ -214,6 +215,29 @@ class CustomTopics(ServerCase):
             gate.set()
             self.finish()
         self.assertNotIn(new, self.server.store.feeds)
+
+    def test_deleted_and_replaced_during_its_update(self):
+        """C++ and C# get the same id, so the videos of one must not land under the other."""
+        new = self.add("C++")[1]["topic"]["id"]
+        def swap(query):
+            self.asked.append(query)
+            if len(self.asked) == 1:
+                self.server.store.delete_topic(new)
+                self.assertEqual(self.server.store.add_topic("C#")["id"], new)
+            return page(query)
+        with mock.patch.object(scrape, "download", swap): job = self.refresh(new)
+        self.assertEqual(job["state"], "done")
+        self.assertTrue(job["message"])
+        self.assertNotIn("Updated", job["message"])
+        self.assertNotIn(new, self.feeds())
+        self.assertLess(len(self.asked), 5)                 # no more requests for a topic that is gone
+
+    def test_crash_halfway_through_a_delete(self):
+        new = self.add("C++")[1]["topic"]["id"]
+        self.refresh(new)
+        (self.dir / "state" / "topics.json").write_text("[]", "utf8")     # the topic is gone, its videos are not yet
+        self.start()
+        self.assertNotIn(self.add("C#")[1]["topic"]["id"], self.feeds())
 
 
 class Security(ServerCase):
@@ -277,11 +301,61 @@ class Trouble(ServerCase):
         with mock.patch.object(scrape, "download", lambda q: page(q, 0)): self.assertEqual(self.refresh("alpha")["state"], "failed")
         self.assertEqual(self.feeds()["alpha"]["at"], 1000)
 
+    def test_a_search_that_finds_nothing_is_not_an_error(self):
+        nothing = "<script>var ytInitialData = " + json.dumps({"estimatedResults": "0", "contents": []}) + ";</script>"
+        new = self.call("POST", "/topics", {"name": "Zzyzx qwrtp"})[1]["topic"]["id"]
+        with mock.patch.object(scrape, "download", lambda q: page(q) if q.startswith("beta") else nothing):
+            job = self.refresh(new, "alpha", "beta")
+        self.assertEqual(job["state"], "done")
+        self.assertIn("Zzyzx qwrtp", job["message"])
+        feeds = self.feeds()
+        self.assertEqual((feeds[new]["videos"], len(feeds["beta"]["videos"])), ([], 12))
+        self.assertEqual(feeds["alpha"]["videos"][0]["id"], "old_alpha")      # old videos are better than none
+        self.assertEqual(self.refresh(new)["fresh"], [new])
+
+    def test_broken_unicode_from_youtube_can_be_saved(self):
+        with mock.patch.object(scrape, "download", lambda q: page(q).replace("talk", "\\ud83d talk")): job = self.refresh("beta")
+        self.assertEqual(job["state"], "done", job)
+        self.assertIn("\ufffd talk", self.feeds()["beta"]["videos"][0]["title"])
+
+    def test_state_from_another_version(self):
+        """Files that are valid JSON but lack what today's ranking needs must not break every request."""
+        self.replace(server, "rank", rank)
+        self.refresh("beta")
+        self.rate("abc", True)
+        folder = self.dir / "state"
+        feeds, ratings = (json.loads((folder / f"{n}.json").read_text("utf8")) for n in ("feeds", "ratings"))
+        def no_depth(f): del f["beta"]["candidates"][0]["parts"]["depth"]
+        def no_score(f): del f["beta"]["candidates"][0]["score"]
+        def odd_channel(f): f["beta"]["candidates"][0]["channel"] = 5
+        def no_time(f): f["beta"]["at"] = float("nan")
+        for change in (no_depth, no_score, odd_channel, no_time):
+            changed = json.loads(json.dumps(feeds))
+            change(changed)
+            (folder / "feeds.json").write_text(json.dumps(changed), "utf8")
+            self.start()
+            self.assertEqual((self.call("GET", "/state")[0], list(self.feeds())), (200, ["alpha"]), change.__name__)
+        (folder / "feeds.json").write_text(json.dumps(feeds), "utf8")
+        for change in ({"title": 5}, {"channel": []}, {"secs": "9"}):
+            (folder / "ratings.json").write_text(json.dumps({"abc": {**ratings["abc"], **change}}), "utf8")
+            self.start()
+            self.assertEqual(self.call("GET", "/feed")[0], 200, change)
+            self.assertIn("beta", self.feeds())
+
+    def test_a_file_briefly_in_use_on_windows(self):
+        real, tries = os.replace, []
+        def busy(a, b):
+            tries.append(a)
+            if len(tries) < 3: raise PermissionError(13, "in use")
+            real(a, b)
+        with mock.patch.object(os, "replace", busy): self.assertEqual(self.rate("abc", True)[0], 200)
+        self.assertIn("abc", self.call("GET", "/ratings")[1]["ratings"])
+
     def test_blood_reader(self):
         (self.dir / "no-blood").write_text("not a program")
         self.refresh("alpha")                       # can't be run: OSError
         self.assertEqual(self.feeds()["alpha"]["reader"], "Python")
-        video = {"id": "fromblood", "title": "t"}
+        video = {"id": "fromblood", "title": "t", "views": 900, "secs": 900}
         def run(outcome):
             def fake(args, **_):
                 given = json.loads(Path(args[1]).read_text("utf8"))

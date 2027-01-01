@@ -92,9 +92,15 @@ def check_page(html):
     raise BadPage(UNREADABLE)
 
 
+def nothing_found(html):
+    """True when YouTube itself says the search has no results, so an empty page is not a changed layout."""
+    return bool(re.search(r'"estimatedResults"\s*:\s*"0"|No results found', html))
+
+
 def text(x):
     if not x: return ""
-    return x.get("simpleText") or "".join(r.get("text", "") for r in x.get("runs", []))
+    s = x.get("simpleText") or "".join(r.get("text", "") for r in x.get("runs", []))
+    return re.sub("[\ud800-\udfff]", "\ufffd", s)       # half an emoji can't be saved; Blood writes the same mark
 
 def age_days(s):
     m = re.search(r"(\d+)\s*(mo|y|w|d|h|year|month|week|day|hour)", s or "")

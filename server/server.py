@@ -41,7 +41,7 @@ def read_pages(topic, pages):
         try: return read_with_blood(topic, pages), "Blood"
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e: log("Blood reader failed, using Python:", repr(e))
     rows = [{"topic": topic["id"], "query": q, "videos": scrape.parse(html)} for q, html in zip(topic["queries"], pages)]
-    if not any(r["videos"] for r in rows): raise scrape.BadPage(scrape.UNREADABLE)
+    if not any(r["videos"] for r in rows) and not all(map(scrape.nothing_found, pages)): raise scrape.BadPage(scrape.UNREADABLE)
     return rows, "Python"
 
 
@@ -75,29 +75,36 @@ class Updater:
 
     def run(self, todo, fresh):
         """Every way out of here sets a final state, so the app never waits for a dead job."""
-        updated = 0
+        updated, empty = 0, []
         try:
             for topic in todo:
-                if topic["id"] not in self.store.topics(): continue       # deleted during this update
+                if not self.store.has(topic): continue                    # deleted during this update
                 self.change(message=f"Searching YouTube for {topic['name']}.")
-                rows, reader = read_pages(topic, self.download(topic["queries"]))
-                self.store.save_feed(topic["id"], reader, rank.candidates(rows, topic["terms"]))
-                updated += 1
+                pages = self.download(topic)
+                if pages is None: continue
+                rows, reader = read_pages(topic, pages)
+                found = rank.candidates(rows, topic["terms"])
+                if not self.store.save_feed(topic, reader, found): continue
+                if found: updated += 1
+                else: empty.append(topic["name"])
             said = [f"Updated {topics(updated)}."] if updated else []
+            if empty: said.append(f"Found no fitting videos for {', '.join(empty)}.")
             if fresh: said.append(f"Skipped {topics(fresh)} updated less than 10 minutes ago.")
-            self.change(state="done", message=" ".join(said))
+            self.change(state="done", message=" ".join(said) or "Nothing was updated.")
         except BaseException as e:
             if not isinstance(e, scrape.PageError): log(traceback.format_exc())
             said = str(e) if isinstance(e, scrape.PageError) else "Something went wrong on this computer, so the update stopped. Details are in the server window."
             if updated: said += f" {topics(updated).capitalize()} updated before that."
             self.change(state="failed", message=said + " Your saved videos are still here.")
 
-    def download(self, queries):
-        """All pages of one topic, two at a time. The first problem stops both downloaders and is raised here."""
+    def download(self, topic):
+        """All pages of one topic, two at a time, or None if it is deleted meanwhile.
+        The first problem stops both downloaders and is raised here."""
+        queries = topic["queries"]
         pages, problems, todo, lock = [None] * len(queries), [], list(enumerate(queries)), threading.Lock()
         halt = threading.Event()
         def work():
-            while not (halt.is_set() or self.stop.is_set()):
+            while not (halt.is_set() or self.stop.is_set()) and self.store.has(topic):
                 with lock:
                     if not todo: return
                     i, query = todo.pop(0)
@@ -115,7 +122,7 @@ class Updater:
         # Two pages can fail together. A block matters most, so it is the one reported.
         if problems: raise next((p for p in problems if isinstance(p, scrape.Blocked)), problems[0])
         if self.stop.is_set(): raise scrape.PageError("The server was stopped.")
-        return pages
+        return None if None in pages else pages
 
 
 # HTTP

@@ -37,7 +37,9 @@ function fixture() {
 
 // Mock server
 const data = fixture()
-const mock = { ratings: {}, job: null, polls: 0, block: false, refused: [], server: null }
+// Known to the server only, and never fetched
+data.topics.push({ id: 'jazz', name: 'Jazz', group: 'Music', custom: false, at: null, count: 0 })
+const mock = { ratings: {}, job: null, polls: 0, refreshed: [], added: 0, block: false, refused: [], server: null }
 
 function answer(req, res, body) {
   const send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)) }
@@ -70,10 +72,12 @@ function answer(req, res, body) {
   }
   if (route === 'POST /refresh') {
     if (mock.job?.state === 'running') return send(409, { error: 'An update is already running.' })
+    mock.refreshed.push(body.topics)
     mock.job = { state: 'running', done: 0, total: 10, topics: body.topics, fresh: [], message: '' }
     return send(202, { job: mock.job })
   }
   if (route === 'POST /topics') {
+    mock.added++
     if (data.topics.some(t => t.name.toLowerCase() === body.name.toLowerCase())) return send(409, { error: 'You already have that topic.' })
     const topic = { id: body.name.toLowerCase().replaceAll(' ', '-'), name: body.name, group: 'Custom', custom: true, at: null, count: 0 }
     data.topics.push(topic)
@@ -113,6 +117,19 @@ function copyExtension() {
     fs.writeFileSync(full, fs.readFileSync(full, 'utf8').replaceAll('127.0.0.1:8787', '127.0.0.1:' + PORT))
   }
   return dir
+}
+
+/** Runs in the page: every visible text whose colour is too close to what is behind it. */
+function lowContrast() {
+  const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  const rgba = color => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = color; pen.fillRect(0, 0, 1, 1); return [...pen.getImageData(0, 0, 1, 1).data] }
+  const light = rgb => rgb.slice(0, 3).map(c => c / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4).reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0)
+  const behind = node => { for (; node; node = node.parentElement) { const c = rgba(getComputedStyle(node).backgroundColor); if (c[3] === 255) return c } return [255, 255, 255] }
+  return [...document.querySelectorAll('body *')].filter(node => node.checkVisibility() && !node.closest(':disabled, [aria-disabled=true], .sr, .skip')
+    && [...node.childNodes].some(child => child.nodeType === 3 && child.data.trim())).map(node => {
+    const [a, b] = [light(rgba(getComputedStyle(node).color)), light(behind(node))].sort((x, y) => y - x)
+    return [node.textContent.slice(0, 40), Number(((a + .05) / (b + .05)).toFixed(2))]
+  }).filter(([, ratio]) => ratio < 4.5)
 }
 
 let passed = 0
@@ -287,9 +304,11 @@ async function main() {
     await page.getByLabel('Add your own topic').fill('ai agents')
     await page.keyboard.press('Enter')
     await page.getByText('You already have that topic.').waitFor()
+    const added = mock.added
     await page.getByLabel('Add your own topic').fill('Sourdough')
-    await page.keyboard.press('Enter')
+    await page.evaluate(() => { const form = document.getElementById('add'); form.requestSubmit(); form.requestSubmit() })
     await page.getByText('Found new videos.').waitFor()
+    assert.equal(mock.added, added + 1, 'pressing Enter twice adds once')
     assert.equal(await button(page, 'Sourdough').getAttribute('aria-pressed'), 'true')
     await shot(page, 'topics')
     await page.locator('#done').click()
@@ -328,6 +347,140 @@ async function main() {
   await step('hiding every card offers a way on', async () => {
     for (const title of await titles(page)) await button(page, 'Not for me: ' + title).click()
     await page.getByText('You have been through everything here.').waitFor()
+  })
+
+  await step('a picked topic without videos is fetched at once, and another tab follows', async () => {
+    await page.locator('#nav [data-view=topics]').click()
+    assert.equal(await page.locator('.pick small').count(), 1)
+    await button(page, 'Jazz no videos yet').click()
+    await button(page, 'Compilers').click()
+    await button(page, 'Database internals').click()
+    await page.locator('#done').click()
+    await page.getByText('Getting videos for Jazz.').first().waitFor()
+    assert.deepEqual(mock.refreshed.at(-1), ['jazz'])
+    assert.ok(await page.locator('#missing').isVisible())
+    const other = await openTab()
+    await until(async () => /of 10 pages/.test(await other.locator('#progress').getAttribute('data-text')), 'progress in the other tab')
+    for (const tab of [page, other]) await until(async () => (await titles(tab)).includes('jazz brand new'), 'new videos')
+    assert.ok(await page.locator('#missing').isHidden())
+    await other.close()
+  })
+
+  await step('a stopped update is not tried again until the user asks', async () => {
+    delete data.feeds.jazz
+    mock.block = true
+    await page.reload()
+    await page.getByText('No videos for Jazz right now.').waitFor()
+    const before = mock.refreshed.length
+    await button(page, 'Get videos').click()
+    await page.getByText('YouTube asked for a check').waitFor()
+    for (const view of ['saved', 'feed']) await page.locator(`#nav [data-view=${view}]`).click()
+    await page.waitForTimeout(300)
+    assert.equal(mock.refreshed.length, before + 1)
+    mock.block = false
+  })
+
+  await step('picks and updates from another tab reach this one', async () => {
+    const other = await openTab()
+    await other.locator('#nav [data-view=topics]').click()
+    await button(other, 'LLM evals').click()
+    await until(async () => (await page.locator('#title').textContent()).includes('LLM evals'), 'title to change')
+    await button(other, 'LLM evals').click()
+    await until(async () => !(await page.locator('#title').textContent()).includes('LLM evals'), 'title to change back')
+    // The server got new videos for another tab: coming back shows them.
+    data.feeds.databases = { ...data.feeds.databases, at: Date.now() / 1000 + 60, videos: [{ ...video('databases', 1), id: 'db-late', title: 'late arrival' }, ...data.feeds.databases.videos] }
+    await page.mouse.move(5, 5)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await until(async () => (await titles(page)).includes('late arrival'), 'videos from the other tab')
+    await other.close()
+  })
+
+  await step('a server restarted during an update does not leave a stuck message', async () => {
+    await button(page, 'Get new videos').click()
+    await page.locator('#progress').waitFor()
+    mock.job = null
+    await page.getByText('The feed server was restarted').waitFor()
+    assert.ok(await page.locator('#progress').isHidden())
+  })
+
+  await step('a server that stops during an update ends the progress and the polling', async () => {
+    await button(page, 'Get new videos').click()
+    await page.locator('#progress').waitFor()
+    await stopServer()
+    await page.locator('#offline').waitFor()
+    assert.ok(await page.locator('#progress').isHidden())
+    await page.locator('#nav [data-view=topics]').click()
+    await button(page, 'Jazz').click()
+    await page.reload()
+    await page.locator('#offline').waitFor()
+    await page.locator('#nav [data-view=topics]').click()
+    assert.equal(await button(page, 'Jazz').count(), 0, 'a dead end is not offered')
+    await page.getByText('2 more topics need the feed server').waitFor()     // Jazz, and Compilers with every video hidden
+    mock.job = null
+    await startServer()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await button(page, 'Jazz no videos yet').waitFor()
+  })
+
+  await step('odd videos: long, right to left, no views, old data, three digits', async () => {
+    const kept = data.feeds.databases
+    const old = Date.now() / 1000 - 400 * 86400
+    const odd = (id, rest) => ({ ...video('databases', 1), id, ...rest })
+    data.feeds.databases = { at: old, videos: [
+      odd('odd1', { title: 'W'.repeat(100), channel: 'C'.repeat(90), views: 0, published: '9d ago', secs: 6660 }),
+      odd('odd2', { title: 'مقدمة في قواعد البيانات', channel: 'قناة', views: 1, published: '11mo ago', why: ['topic is in the title'] }),
+      odd('odd3', { title: 'データベース入門', channel: '', views: null, published: '', why: ['shares "index" with videos you liked', 'from a channel you liked'] }),
+      odd('odd4', { secs: 6660, why: null, parts: null }), odd('odd5', { secs: 6660 })] }
+    await page.reload()
+    await page.getByText('データベース入門').waitFor()
+    const text = async title => page.locator('.grid li', { hasText: title }).innerText()
+    assert.match(await text('WWW'), /, 0 views, 1 year ago/)
+    assert.match(await text('مقدمة'), /1 view, 2 years ago/)
+    assert.match(await text('مقدمة'), /It has a word for this topic in its title\./)
+    assert.match(await text('データ'), /It has "index" in its title, like videos you liked and is from a channel you liked\./)
+    assert.equal(await page.getByText('مقدمة').evaluate(a => getComputedStyle(a).direction), 'rtl')
+    for (const width of [360, 640, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways at ' + width)
+      assert.ok(await page.locator('.mins').evaluateAll(all => all.every(m => m.getBoundingClientRect().right <= m.parentElement.getBoundingClientRect().right)), 'minutes cut off at ' + width)
+    }
+    data.feeds.databases = kept
+  })
+
+  await step('keyboard focus is never under the message bar, also at 200% zoom', async () => {
+    await page.setViewportSize({ width: 640, height: 400 })
+    await page.locator('#nav [data-view=topics]').click()
+    await page.getByLabel('Add your own topic').fill('x')
+    await page.keyboard.press('Enter')
+    await page.getByText('at least 2 letters').waitFor()
+    await page.getByRole('button', { name: 'Add topic' }).focus()
+    for (let i = 0; i < data.topics.length; i++) {
+      await page.keyboard.press('Tab')
+      assert.ok(await page.evaluate(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('dock').getBoundingClientRect().top), await focused(page))
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+  })
+
+  await step('full storage still keeps picks', async () => {
+    await page.evaluate(() => {
+      let size = 1 << 20
+      while (size > 1) try { localStorage.setItem('fill' + Math.random(), 'x'.repeat(size)) } catch { size >>= 1 }
+    })
+    await page.locator('#nav [data-view=topics]').click()
+    for (const name of ['AI agents', 'LLM evals', 'Motion design']) await button(page, name).click()
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('deepcut.picks')))
+    assert.ok(stored.includes('motion'))
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('fill')) localStorage.removeItem(key) })
+    for (const name of ['AI agents', 'LLM evals', 'Motion design']) await button(page, name).click()
+  })
+
+  await step('text contrast is at least 4.5 in both themes', async () => {
+    for (const colorScheme of ['light', 'dark']) for (const view of ['feed', 'topics']) {
+      await page.emulateMedia({ colorScheme })
+      await page.locator(`#nav [data-view=${view}]`).click()
+      assert.deepEqual(await page.evaluate(lowContrast), [], `${view}, ${colorScheme}`)
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
   })
 
   await step('the server stopping shows the quiet panel and keeps the feed', async () => {
@@ -402,6 +555,27 @@ async function main() {
       assert.deepEqual(calls, [])
       await demo.close()
     }
+    // A sandboxed frame has no storage at all.
+    const host = await context.newPage()
+    host.on('pageerror', error => problems.push(String(error)))
+    await host.goto(`http://127.0.0.1:${web.address().port}/manifest.json`)
+    const inlined = fs.readFileSync(path.join(dir, 'newtab.html'), 'utf8').replace('<script src="store.js">', () =>
+      `<script>window.DEEPCUT_DATA = ${JSON.stringify({ ...fixture(), topics: [...fixture().topics, { id: 'jazz', name: 'Jazz', group: 'Music' }] }).replaceAll('<', '\\u003c')}</script><script src="store.js">`)
+    await host.evaluate(html => {
+      const frame = document.createElement('iframe')
+      frame.setAttribute('sandbox', 'allow-scripts allow-popups')
+      frame.srcdoc = html
+      document.body.append(frame)
+    }, inlined)
+    const frame = host.frameLocator('iframe')
+    await frame.getByRole('button', { name: 'Compilers', exact: true }).click()
+    assert.equal(await frame.getByText('Jazz').count(), 0)
+    await frame.locator('#done').click()
+    await frame.getByRole('button', { name: 'Not for me: compilers talk number 1', exact: true }).click()
+    await frame.getByRole('button', { name: 'Save: compilers talk number 2', exact: true }).click()
+    await frame.locator('#nav [data-view=saved]').click()
+    assert.deepEqual(await frame.locator('.grid h2').allTextContents(), ['compilers talk number 2'])
+    await host.close()
     web.close()
   })
 

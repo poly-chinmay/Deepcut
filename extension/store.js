@@ -12,7 +12,11 @@ const store = {
   },
   /** Storage can be full or blocked. The page still works then, it just forgets. */
   set(key, value) {
-    try { localStorage.setItem('deepcut.' + key, JSON.stringify(value)) } catch {}
+    const save = () => localStorage.setItem('deepcut.' + key, JSON.stringify(value))
+    try { save() } catch {
+      // The saved feed is by far the largest thing here and can be fetched again, so it makes room for the rest.
+      try { localStorage.removeItem('deepcut.cache'); if (key !== 'cache') save() } catch {}
+    }
   },
 }
 

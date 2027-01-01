@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-html { scroll-padding: 24px 0 96px; }
+html { scroll-padding: 24px 0 160px; } /* keeps focus clear of the dock */
 body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
 h1, h2, p, ul, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
 ul { list-style: none; }
@@ -43,7 +43,7 @@ button:disabled, button[aria-disabled=true] { opacity: .55; cursor: default; }
 #length legend { font-weight: 600; margin-bottom: 4px; }
 #length label { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 #length input { appearance: none; width: 18px; height: 18px; margin: 0; border: 2px solid var(--ink); border-radius: 50%; }
-#length input:checked { background: var(--yellow); box-shadow: inset 0 0 0 3px #111; border-color: #111; }
+#length input:checked { background: var(--yellow); box-shadow: inset 0 0 0 3px #111; }
 #refresh-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 #updated, #demo, #offline { font-size: 14px; color: var(--slab-dim); }
 #offline { border-top: 2px solid var(--ink); padding-top: 12px; display: grid; gap: 8px; justify-items: start; }
@@ -53,6 +53,8 @@ button:disabled, button[aria-disabled=true] { opacity: .55; cursor: default; }
 #main { padding: 28px var(--gap) 140px; container-type: inline-size; }
 h1 { font-size: clamp(26px, 4cqw, 40px); font-weight: 800; line-height: 1.08; letter-spacing: -.03em; margin-bottom: 24px; text-wrap: balance; }
 #intro { font-size: 19px; max-width: 46ch; margin: -12px 0 32px; color: var(--dim); }
+
+#missing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -8px 0 24px; }
 
 /* Cards */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)); gap: 36px 24px; }
@@ -82,7 +84,7 @@ article h2 { margin: 12px 0 8px; }
 .tone-2 { --tile: light-dark(#aeaea8, #5a5a55); --on-tile: light-dark(#111, #fff); }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mins { position: absolute; left: 4cqw; bottom: -5.5cqw; font-size: 50cqw; font-weight: 900; line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mins.long { font-size: 34cqw; bottom: -3cqw; }
+.mins.long { font-size: 38cqw; bottom: -4cqw; }
 .mins small { font-size: 20px; letter-spacing: -.02em; margin-left: .5em; }
 .clock { position: absolute; right: 0; top: 0; background: #111; color: #fff; font-size: 13px; font-weight: 600; padding: 3px 8px; font-variant-numeric: tabular-nums; }
 /* Without a picture the big minutes already say the length */
@@ -117,6 +119,8 @@ article h2 { margin: 12px 0 8px; }
 .group ul { display: flex; flex-wrap: wrap; gap: 8px; }
 .group li { display: flex; flex-wrap: wrap; }
 .pick { font-size: 17px; background: var(--slab); border-color: transparent; text-align: left; overflow-wrap: anywhere; }
+.pick small { margin-left: 6px; font-size: 13px; font-weight: 400; }
+.left { margin-top: 28px; color: var(--dim); }
 .pick[aria-pressed=true] { border-color: #111; }
 .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ask p { margin-right: 8px; }

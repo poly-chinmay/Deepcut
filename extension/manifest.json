@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Deepcut",
   "version": "1.0.0",
+  "minimum_chrome_version": "123",
   "description": "A new tab full of small, lasting YouTube videos on the topics you pick.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "chrome_url_overrides": { "newtab": "newtab.html" },

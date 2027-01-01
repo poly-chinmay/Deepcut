@@ -48,7 +48,7 @@ Building with `--opt 3` made no difference (37 ms and 17 ms). Each page is read 
 Known differences, none seen in the real pages:
 
 - A view count or age number too big for 64 bits, or a length with a part over a billion, is left empty. Python keeps the number.
-- Half of a broken emoji escape (a lone surrogate) becomes the replacement character. Python keeps the half.
+- Half of a broken emoji escape (a lone surrogate) becomes the replacement character (U+FFFD). The Python reader writes the same mark.
 - Digits from other scripts are not read as numbers. Python reads them.
 - JSON nested more than 128 levels deep is refused. Python goes deeper.
 

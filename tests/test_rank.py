@@ -59,6 +59,11 @@ class Candidates(unittest.TestCase):
         self.assertEqual({v["id"]: v["views"] for v in got}["a"], 8000)
         self.assertEqual(rank.candidates(rows(video("a"), video("a")), ["glacier"])[0]["searches"], 1)
 
+    def test_later_search_fills_an_empty_snippet(self):
+        """The reader gives "" for missing text, and each search shows a different snippet."""
+        got = rank.candidates(rows(video("a", "Ice", channel="")) + rows(video("a", "Ice", snippet="a glacier")), ["glacier"])
+        self.assertEqual([(v["snippet"], v["channel"]) for v in got], [("a glacier", "Channel a")])
+
     def test_deterministic_and_input_unchanged(self):
         videos = [video(str(i), "Glacier number %d" % i) for i in range(20)]
         given = [{"topic": "t", "query": str(i), "videos": [v]} for i, v in enumerate(videos)]
@@ -201,6 +206,13 @@ class Speed(unittest.TestCase):
         start = time.perf_counter()
         rank.feed(found, ratings)
         return time.perf_counter() - start
+
+
+class AllWords(unittest.TestCase):
+    def test_a_joined_term_needs_every_word_in_any_order(self):
+        found = rank.matcher(["vector search", "vector|vectors + search|searches"]).search
+        for title in ("vector search at scale", "search engines and vectors", "a vector search"): self.assertTrue(found(title), title)
+        for title in ("the search for exoplanets", "vector calculus", "research on vectors"): self.assertFalse(found(title), title)
 
 
 if __name__ == "__main__":

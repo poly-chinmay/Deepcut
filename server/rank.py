@@ -45,12 +45,21 @@ def words(title):
     return set(WORD.findall(fold(title)))
 
 
+def term_pattern(term):
+    """Whole words with an optional plural, or anywhere in scripts without upper case."""
+    spaced = any(c.upper() != c for c in term) or term.isascii()
+    return r"(?<!\w)" + re.escape(term) + r"(?:e?s)?(?!\w)" if spaced else re.escape(term)
+
+
 def matcher(terms):
-    """One pattern for all terms: whole words with an optional plural, or anywhere in scripts without upper case."""
+    """One pattern for all terms. A term like "vector|vectors + search" needs every part, in any order."""
     found = []
     for term in sorted({fold(t).strip() for t in terms} - {""}):
-        spaced = any(c.upper() != c for c in term) or term.isascii()
-        found.append(r"(?<!\w)" + re.escape(term) + r"(?:e?s)?(?!\w)" if spaced else re.escape(term))
+        if " + " in term:
+            needed = ["|".join(term_pattern(w) for w in part.split("|") if w) for part in term.split(" + ")]
+            found.append(r"\A" + "".join(rf"(?=[\s\S]*(?:{n}))" for n in needed if n))
+        else:
+            found.append(term_pattern(term))
     return re.compile("|".join(found)) if found else None
 
 
@@ -87,7 +96,7 @@ def candidates(rows, terms):
             seen.add(id)
             ranks[id].append(rank)
             kept = videos.setdefault(id, {})
-            kept.update({k: x for k, x in video.items() if kept.get(k) is None})   # a later search can fill a gap
+            kept.update({k: x for k, x in video.items() if kept.get(k) in (None, "")})   # a later search can fill a gap
     out = []
     for id, video in videos.items():
         if not video.get("title") or not MIN_VIEWS <= (video.get("views") or 0) <= MAX_VIEWS:
