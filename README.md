@@ -102,6 +102,8 @@ GitHub Actions runs the Python tests on 3.9 and 3.13, and the browser test. `too
 
 ## What's next
 
+[docs/PLAN.md](docs/PLAN.md) proposes how to turn this prototype into a public product. For the prototype itself:
+
 - Rate a mix of Deepcut's and YouTube's top results without showing which is which, with more than one person. That removes the main bias above.
 - Fit the weights on those ratings, and test on topics that were held out.
 - Compare word matching with a small local embedding model on the same ratings.

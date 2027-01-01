@@ -1,0 +1,18 @@
+namespace probe
+
+@derive(std.Json)
+struct Video { id: str, title: str, views: u64, secs: u64 }
+
+/// Writes the positions of the videos that pass the two limits into `out`, and returns how many, or -1.
+@export("pick")
+pub fn pick(data: [u8], max_views: u64, min_secs: u64, mut out: [u32]) -> i32 {
+    let videos = std.json.decode_bytes<Vec<Video>>(data) ?? { return -1 }
+    let n: u64 = 0
+    for i in 0..videos.len() {
+        if videos[i].views <= max_views && videos[i].secs >= min_secs && n < out.len() {
+            out[n] = i.to_u32()
+            n += 1
+        }
+    }
+    n.to_i32()
+}
