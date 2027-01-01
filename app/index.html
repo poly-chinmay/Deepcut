@@ -11,24 +11,16 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header id="side">
-  <p class="brand">Deep<span>cut</span></p>
+  <p class="brand">Deepcut</p>
 
   <nav id="nav" aria-label="Screens" hidden>
     <button type="button" data-view="feed">Feed</button>
-    <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
     <button type="button" data-view="find">Find</button>
+    <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
     <button type="button" data-view="topics">Topics</button>
     <button type="button" data-view="taste">Your taste</button>
     <button type="button" data-view="test">Taste test</button>
   </nav>
-
-  <fieldset id="length" hidden>
-    <legend>Length</legend>
-    <label><input type="radio" name="length" value="any"><span>Any</span></label>
-    <label><input type="radio" name="length" value="short"><span>Under 20 min</span></label>
-    <label><input type="radio" name="length" value="middle"><span>20 to 60 min</span></label>
-    <label><input type="radio" name="length" value="long"><span>Over an hour</span></label>
-  </fieldset>
 
   <section id="library" aria-label="Collecting videos" hidden>
     <h2 id="doing"></h2>
@@ -46,14 +38,27 @@
     <p>What you do here until then is kept and sent later.</p>
   </section>
 
-  <p id="demo" hidden>This demo runs in your browser with saved videos. It does not collect new ones, and what you do stays here.</p>
-  <p id="counts"></p>
 </header>
 
 <main id="main" tabindex="-1">
-  <h1 id="title" tabindex="-1"></h1>
+  <div id="lanes" role="group" aria-label="Kinds of videos" hidden></div>
+  <div id="head">
+    <h1 id="title" tabindex="-1"></h1>
+    <fieldset id="length" hidden>
+      <legend>Length</legend>
+      <label><input type="radio" name="length" value="any"><span>Any</span></label>
+      <label><input type="radio" name="length" value="short"><span>Under 20 min</span></label>
+      <label><input type="radio" name="length" value="middle"><span>20 to 60 min</span></label>
+      <label><input type="radio" name="length" value="long"><span>Over an hour</span></label>
+    </fieldset>
+  </div>
   <div id="view"></div>
 </main>
+
+<footer id="foot">
+  <p id="demo" hidden>This demo runs in your browser with saved videos. It does not collect new ones, and what you do stays here.</p>
+  <p id="counts"></p>
+</footer>
 
 <!-- Messages sit here, over the page, so they never push the cards around. -->
 <div id="dock">
@@ -66,6 +71,7 @@
 </div>
 
 <script src="store.js"></script>
+<script src="icons.js"></script>
 <script src="deck.js"></script>
 <script src="api.js"></script>
 <script src="api-demo.js"></script>

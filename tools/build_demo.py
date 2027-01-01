@@ -131,6 +131,7 @@ def app_script(match):
 
 def style(match):
     css = (APP / match[1]).read_text("utf8")
+    css = re.sub(r"url\((fonts/[\w-]+\.woff2)\)", lambda m: f"url(data:font/woff2;base64,{base64.b64encode((APP / m[1]).read_bytes()).decode()})", css)
     if re.search(r"</style|url\((?!['\"]?data:)|@import", css, re.I): stop(f"{match[1]} has something that can't be put inside one page.")
     return f"<style>\n{css}</style>"
 

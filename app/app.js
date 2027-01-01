@@ -1,4 +1,4 @@
-// The page itself: which screen is open, the sidebar, and the message bar.
+// The page itself: which screen is open, the header, and the message bar.
 
 // Messages
 
@@ -17,7 +17,7 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
   if (text && !stay) noteTimer = setTimeout(() => { if (!$('bar').contains(document.activeElement)) say('') }, 8000)
 }
 
-/** asked: the user pressed a button for this, so say that nothing came of it. The sidebar can be out of sight. */
+/** asked: the user pressed a button for this, so say that nothing came of it. The header can be out of sight. */
 function failed(error, asked) {
   if (!error.offline) { console.warn(error); return say(error.message || 'Something went wrong on this page.', { stay: true }) }
   const isNews = state.live !== false
@@ -34,7 +34,7 @@ const loading = text => h('p', { class: 'loading', role: 'status' }, text)
 function problem(error, again) {
   if (!error.offline) return emptyState('That did not work.', error.message, 'Try again', again)
   failed(error)
-  const node = emptyState('This needs the Deepcut server.', 'Start it as shown in the grey panel. This screen fills by itself then.', 'Try again', again)
+  const node = emptyState('This needs the Deepcut server.', 'Start it as shown above. This screen fills by itself then.', 'Try again', again)
   node.dataset.off = ''
   return node
 }
@@ -57,17 +57,20 @@ function drawSections() {
   const nav = $('nav'), shown = [...nav.querySelectorAll('[data-section]')]
   if (shown.map(node => node.dataset.view).join() === sections().map(t => t.id).join()) return
   for (const node of shown) node.remove()
-  nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, t.name)))
+  nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, icon(t.id), t.name)))
+  // On a small screen the bar at the bottom has no room for them, so there they sit above the videos.
+  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
 }
 
 function drawSide() {
   const { onboarded, picks, length } = state.settings, { collector, live, counts } = state
   drawSections()
-  for (const node of $('nav').children) {
+  for (const node of [...$('nav').children, ...$('lanes').children]) {
     if (node.dataset.view === state.view) node.setAttribute('aria-current', 'page')
     else node.removeAttribute('aria-current')
   }
   $('nav').hidden = !onboarded
+  $('lanes').hidden = !onboarded || !isFeed() || !sections().length
   $('go').hidden = state.view !== 'topics' || !state.topics.length
   $('saved-count').textContent = state.actions.saved.length || ''
   $('length').hidden = !onboarded || !isFeed()
@@ -90,6 +93,8 @@ function draw() {
   for (const { id } of sections()) screens[id] = screens.feed
   if (!screens[state.view] || (isFeed() && state.view !== 'feed' && !sectionOf(state.view))) state.view = 'feed'
   drawn = drawing()
+  document.body.dataset.screen = isFeed() ? (state.view === 'feed' ? 'feed' : 'section') : 'page'
+  document.body.className = ''          // the feed gives the page the colour of its first video
   drawSide()
   screens[state.view].draw()
   document.title = state.view === 'feed' ? 'Deepcut' : `${$('title').textContent}, Deepcut`
@@ -128,7 +133,8 @@ function feedsArrived(isQuiet) {
 
 // Start
 
-$('nav').addEventListener('click', event => {
+for (const node of $('nav').children) node.prepend(icon(node.dataset.view))
+for (const id of ['nav', 'lanes']) $(id).addEventListener('click', event => {
   const view = event.target.closest('button')?.dataset.view
   if (view) show(view)
 })

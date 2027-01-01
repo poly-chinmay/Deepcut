@@ -19,11 +19,15 @@ screens.feed = {
     state.shown = Math.min(Math.max(PAGE, place.get().shown ?? 0), state.deck.length)
     const section = sectionOf(state.view)
     $('title').textContent = section?.name ?? (shortList(names(state.settings.picks)) || 'Your feed')
-    const top = section ? [h('p', { class: 'intro' }, section.about)] : [...(api.demo ? [introduction()] : []), shelf()]
+    const top = section ? [h('p', { class: 'intro about-section' }, section.about)] : [...(api.demo ? [introduction()] : []), shelf()]
     watching.disconnect()
+    document.body.className = ''
     if (!state.deck.length) return $('view').replaceChildren(...top, whyEmpty())
-    $('view').replaceChildren(...top, h('p', { id: 'missing' }),
-      h('ul', { class: 'grid feed' }, state.deck.slice(0, state.shown).map((v, i) => noticed(card(v, { large: i === 0 })))), h('div', { id: 'end' }))
+    const [lead, ...rest] = state.deck.slice(0, state.shown).map((v, i) => noticed(card(v, { large: i === 0 })))
+    document.body.className = `band ink-${inkOf(state.deck[0].topic)}`
+    const first = h('ul', { class: 'grid lead' }, lead)
+    $('view').replaceChildren(...(section ? [...top, first] : [first, ...top]), h('p', { id: 'missing' }),
+      h('ul', { class: 'grid rest' }, rest), h('div', { id: 'end' }))
     drawMissing()
     drawEnd()
   },
@@ -58,7 +62,7 @@ function drawEnd() {
     const fresh = state.deck.slice(state.shown, state.shown + PAGE).map(v => noticed(card(v)))
     state.shown += fresh.length
     place.update({ shown: state.shown })
-    document.querySelector('.grid').append(...fresh)
+    document.querySelector('.rest').append(...fresh)
     drawEnd()
     fresh[0].querySelector('h2 a').focus({ preventScroll: true })
   }))
@@ -136,7 +140,7 @@ function introduction() {
   const box = h('section', { class: 'hello', hidden: store.get('introduced', x => x === true, false) })
   const close = () => { store.set('introduced', true); box.hidden = true }
   box.append(h('p', {}, h('b', {}, 'Long, useful videos that few people have seen.'),
-    ' Deepcut ranked these in your browser just now. Press Good or Not for me on a few, and the feed learns. Open the line under a title to see why it is here.'),
+    ' Deepcut ranked these in your browser just now. Press Good or Not for me on a few, and the feed learns. Press Scores to see why a video is here.'),
   h('div', { class: 'acts' }, button('Change topics', () => { close(); show('topics') }, { class: 'solid' }),
     button('Got it', () => { close(); $('title').focus({ preventScroll: true }) })))
   return box

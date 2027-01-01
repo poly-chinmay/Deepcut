@@ -38,7 +38,8 @@ function demoPage() {
   const searches = topics.flatMap(t => [0, 1].map(q => ({ topic: t.id, query: 'q' + q, at: 1, ids: videos.filter(v => v.id.startsWith(t.id + '-')).map(v => v.id).slice(q * 10, q * 10 + 10) })))
   const library = JSON.stringify({ version: 2, at: 1798700000, topics, searches, videos, channels: words.map(w => ({ id: 'UC' + w, name: 'Channel ' + w, topics: [] })) }).replaceAll('<', '\\u003c')
   const data = `<script>window.DEEPCUT_LIBRARY = ${library}; window.DEEPCUT_ENGINE = '${fs.readFileSync(path.join(APP, 'engine.wasm')).toString('base64')}'</script><script>${read('engine.js').replace('export ', '')}</script>`
-  return read('index.html').replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${read('app.css')}</style>`)
+  const css = read('app.css').replace(/url\((fonts\/[\w-]+\.woff2)\)/g, (_, file) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(APP, file)).toString('base64')})`)
+  return read('index.html').replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`)
     .replace('<script', () => data + '<script').replace(/<script src="([^"]+)"><\/script>/g, (_, file) => `<script>${read(file)}</script>`)
 }
 
@@ -130,7 +131,7 @@ async function main() {
     await button(page, /^Type design/).click()
     await shot(page, 'first')
     await page.locator('#done').click()
-    await page.locator('.grid').waitFor()
+    await page.locator('.grid').first().waitFor()
     await until(() => mock.settings.onboarded && mock.settings.picks.length === 2, 'settings on the server')
   })
 
@@ -181,10 +182,11 @@ async function main() {
     assert.ok(await page.locator('.shelf').isHidden())
     Object.assign(mock, { watched: [], ratings: {} })
     await page.reload()
-    await page.locator('.grid').waitFor()
+    await page.locator('.grid').first().waitFor()
   })
 
   await step('the server hears which cards were on screen, and not the ones further down', async () => {
+    await page.evaluate(() => scrollTo(0, 0))          // a reload keeps the scroll position
     mock.shown = {}
     await page.reload()
     const all = await ids(page)
@@ -224,7 +226,7 @@ async function main() {
     await button(page, 'Show').click()
     assert.ok((await ids(page)).includes('fresh-1'))
     await page.reload()
-    await page.locator('.grid').waitFor()
+    await page.locator('.grid').first().waitFor()
     await page.mouse.move(5, 5)
     mock.addVideo('ai-agents', { id: 'fresh-2', title: 'Fresh two', views: 8000, secs: 4800 })
     await wake(page)
@@ -243,7 +245,7 @@ async function main() {
     await page.goBack()
     assert.ok(!(await titles(page)).some(title => title.startsWith('Comedy')), 'the feed is only the picked topics')
     await go(page, 'topics')
-    assert.equal(await button(page, /^Comedy/).count(), 1, 'only in the sidebar')
+    assert.equal(await button(page, /^Comedy/).count(), 1, 'only in the menu')
     await go(page, 'feed')
     mock.ratings = {}
   })
@@ -254,7 +256,7 @@ async function main() {
     assert.ok(clocks.length && clocks.every(c => c === '1:20:00'))
     await until(() => mock.settings.length === 'long', 'length on the server')
     await page.reload()
-    await page.locator('.grid').waitFor()
+    await page.locator('.grid').first().waitFor()
     assert.ok(await page.getByLabel('Over an hour').isChecked())
     await page.getByLabel('Any', { exact: true }).check()
   })
@@ -424,7 +426,7 @@ async function main() {
   await step('two tabs at once lose nothing', async () => {
     await go(page, 'feed')
     const other = await openPage('chrome://newtab')
-    await other.locator('.grid').waitFor()
+    await other.locator('.grid').first().waitFor()
     const before = Object.keys(mock.ratings).length
     const clicked = await Promise.all([page, other].map((tab, half) => tab.evaluate(async half => {
       const fresh = [...document.querySelectorAll('.grid > li')].filter(item => !(item.video.id in state.actions.ratings)).sort((a, b) => a.video.id < b.video.id ? -1 : 1)
@@ -437,7 +439,7 @@ async function main() {
     await other.close()
     for (const id of clicked.flat()) delete mock.ratings[id]
     await page.reload()
-    await page.locator('.grid').waitFor()
+    await page.locator('.grid').first().waitFor()
   })
 
   await step('a collector that is turned off is not called up to date', async () => {
@@ -470,7 +472,7 @@ async function main() {
     await wake(page)
     await page.locator('#offline').waitFor()
     await page.reload()
-    await page.locator('.grid').waitFor()
+    await page.locator('.grid').first().waitFor()
     assert.deepEqual(await ids(page), before)
     mock.calls.length = 0
     const feeds = mock.feeds, list = await titles(page)
@@ -501,7 +503,7 @@ async function main() {
     mock.videos.motion = mock.videos.motion.slice(0, 2)
     await button(page, /^Motion/).click()
     await page.locator('#done').click()
-    await page.locator('.grid').waitFor()
+    await page.locator('.grid').first().waitFor()
     await page.getByLabel('Over an hour').check()
     await page.getByText('Nothing over an hour.').waitFor()
     await button(page, 'Show any length').click()
@@ -589,7 +591,7 @@ async function main() {
 
   await step('the page on the local address works the same', async () => {
     const local = await openPage(`http://127.0.0.1:${PORT}/`)
-    await local.locator('.grid').waitFor()
+    await local.locator('.grid').first().waitFor()
     await button(local, /^Good: /).nth(3).click()
     await until(() => Object.keys(mock.ratings).length === 2, 'a rating from the page')
     await local.close()
@@ -604,7 +606,7 @@ async function main() {
       document.body.replaceChildren(frame)
     }, demoPage())
     const demo = host.frameLocator('iframe')
-    await demo.locator('.grid').waitFor()           // a full feed at once, without picking anything
+    await demo.locator('.grid').first().waitFor()           // a full feed at once, without picking anything
     await button(demo, 'Got it').click()
     assert.ok(await demo.locator('.hello').isHidden())
     assert.match(await demo.locator('#demo').innerText(), /saved videos/)
@@ -616,7 +618,7 @@ async function main() {
     await go(demo, 'saved')
     assert.deepEqual(await titles(demo), [first])
     await go(demo, 'feed')
-    await demo.locator('.grid').waitFor()
+    await demo.locator('.grid').first().waitFor()
     assert.ok(!(await titles(demo)).includes(second))
     await go(demo, 'find')
     await demo.getByLabel('Search all videos').fill('type cedar')

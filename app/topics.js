@@ -33,7 +33,7 @@ screens.topics = {
     this.drawn = now
     $('add').hidden = !state.live
     $('groups').replaceChildren(...[...groups(state.topics.filter(t => !t.section))].map(([name, topics]) => h('section', { class: 'group' }, h('h2', {}, name), h('ul', {}, topics.map(topicItem)))))
-    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState('Deepcut is not running yet.', 'Start the server as shown in the grey panel. Your topics appear here by themselves.') : loading('Getting the topics.'))
+    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState('Deepcut is not running yet.', 'Start the server as shown above. Your topics appear here by themselves.') : loading('Getting the topics.'))
     if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   },
 }
@@ -53,7 +53,7 @@ function topicItem(topic) {
   const pick = button('', () => {
     setPicks(isPicked() ? without(state.settings.picks, topic.id) : [...state.settings.picks, topic.id])
     screens.topics.update()
-  }, { class: 'pick', 'data-key': 'pick-' + topic.id, 'aria-pressed': isPicked() })
+  }, { class: `pick ink-${inkOf(topic.id)}`, 'data-key': 'pick-' + topic.id, 'aria-pressed': isPicked() })
   pick.append(topic.name, ' ', h('small', {}, topic.count ? topic.count.toLocaleString('en') : 'none yet'), h('span', { class: 'sr' }, topic.count ? ' videos' : ''))
   const item = h('li', {}, pick)
   if (topic.custom && state.live) item.append(button('Delete', () => askDelete(item, topic), { class: 'plain', 'data-key': 'delete-' + topic.id, 'aria-label': 'Delete ' + topic.name }))
