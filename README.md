@@ -60,6 +60,7 @@ score = 0.35 match     topic in the title, or less for the description or a chan
       + 0.20 depth     grows from 8 to 45 minutes
       + 0.15 lasting   grows with age up to a year, 0 for news
       - 0.30 hype      clickbait words, hashtags, shouting
+      - seen           0.08 for each earlier day your feed showed it, so the top moves on
       + taste          at most 0.10 up or down from your ratings, and 0.10 for channels you follow
 ```
 
@@ -99,5 +100,5 @@ GitHub Actions runs both, with and without Blood. `tools/build_demo.py` rebuilds
 - Blood is early pre-alpha, so its version is pinned. It does no networking here.
 - About 1,400 older videos have no channel id yet, so their channels can't be followed or hidden.
 - It reads titles and descriptions, not the videos. A dull talk with a good title scores well.
-- Developed and tested on Linux. macOS, Windows and real thumbnails are untested.
+- Developed on Linux. It also runs on a Mac, and the Python tests run on macOS and Windows. The app itself has not been tried on Windows.
 - Topics and hype words are mostly English.

@@ -24,7 +24,7 @@ function makeMock() {
     topics: TOPICS.map(([id, name, group]) => ({ id, name, group, custom: false, at: now() - 7200 })),
     videos: Object.fromEntries(TOPICS.map(([id, name]) => [id, [...Array(40).keys()].map(n => makeVideo(id, name, n))])),
     settings: { picks: [], length: 'any', tuning: {}, onboarded: false },
-    ratings: {}, saved: [], watched: [], channels: {}, tests: [],
+    ratings: {}, saved: [], started: [], watched: [], shown: {}, channels: {}, tests: [],
     collector: { state: 'idle', message: 'The next look for new videos is tonight.', resting_until: null, searches_left: 9, pages_left: 55, queued: 0, done: 4, last_at: now() - 7200 },
     calls: [],             // every change the app asked for, like "rate ai-agents-1 true"
     refused: [],           // requests that the real server would refuse
@@ -46,12 +46,12 @@ function makeMock() {
       const parts = { match: 1, found: 1 - i / 40, niche: Math.exp(-((Math.log10(v.views) - Math.log10(tuning.niche_views)) ** 2)), lasting: .5, depth: Math.min(1, Math.max(0, v.secs - 480) / 2220), hype: 0 }
       const taste = (mock.ratings[v.id]?.good ? .1 : 0) + (mock.channels[v.channel_id]?.rule === 'follow' ? .1 : 0)
       return { ...v, parts, taste, score: Object.entries(parts).reduce((sum, [k, x]) => sum + tuning[k] * x, taste), why: ['topic is in the title', 'under 25,000 views', i % 2 ? 'a year or more old' : 'found in 2 searches'] }
-    }).filter(v => v.secs >= tuning.min_secs && mock.ratings[v.id]?.good !== false && !mock.watched.includes(v.id) && mock.channels[v.channel_id]?.rule !== 'block')
+    }).filter(v => v.secs >= tuning.min_secs && mock.ratings[v.id]?.good !== false && !mock.watched.includes(v.id) && !mock.started.includes(v.id) && mock.channels[v.channel_id]?.rule !== 'block')
       .sort((a, b) => b.score - a.score).slice(0, 60)
   }
 
   const count = id => mock.videos[id].length
-  const on = (name, { id, on }) => { mock[name] = mock[name].filter(v => v !== id); if (on) mock[name][name === 'saved' ? 'unshift' : 'push'](id) }
+  const on = (name, { id, on }) => { mock[name] = mock[name].filter(v => v !== id); if (on) mock[name][name !== 'watched' ? 'unshift' : 'push'](id) }
   const result = t => ({ id: t.id, topic: t.topic, name: mock.topics.find(x => x.id === t.topic).name, at: t.at,
     ...Object.fromEntries(['deepcut', 'youtube'].map(s => [s, { would_watch: t.sides[s].filter(v => t.answers[v]).length, of: 5 }])),
     videos: t.videos.map(v => ({ id: v.id, title: v.title, channel: v.channel, answer: t.answers[v.id], sources: Object.keys(t.sides).filter(s => t.sides[s].includes(v.id)) })) })
@@ -65,7 +65,7 @@ function makeMock() {
   const routes = {
     'GET state': () => ({ version: 2, engine: 'Blood', settings: mock.settings, collector: mock.collector, counts: { videos: all().length, channels: 8 },
       topics: mock.topics.map(t => ({ ...t, count: count(t.id) })),
-      actions: { ratings: Object.fromEntries(Object.entries(mock.ratings).map(([id, r]) => [id, r.good])), saved: mock.saved.map(byId).filter(Boolean), watched: mock.watched, channels: mock.channels } }),
+      actions: { ratings: Object.fromEntries(Object.entries(mock.ratings).map(([id, r]) => [id, r.good])), saved: mock.saved.map(byId).filter(Boolean), started: mock.started.map(byId).filter(Boolean), watched: mock.watched, channels: mock.channels } }),
     'GET feed': (_, query) => { mock.feeds++; return { at: now(), feeds: Object.fromEntries((query.get('topics') || '').split(',').filter(id => mock.videos[id]).map(id => [id, rank(id)])) } },
     'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40) }),
     'GET taste': () => {
@@ -77,7 +77,9 @@ function makeMock() {
     'GET tastetest': () => ({ overall: overall(), sessions: mock.tests.filter(t => t.answers).map(result).reverse() }),
     'POST rate': b => { if (b.topic && !mock.topics.some(t => t.id === b.topic)) return [400, { error: 'That topic doesn\'t exist.' }]; mock.calls.push(`rate ${b.id} ${b.good}`); if (b.good === null) delete mock.ratings[b.id]; else mock.ratings[b.id] = { good: b.good, topic: b.topic }; return { ok: true } },
     'POST save': b => { mock.calls.push(`save ${b.id} ${b.on}`); on('saved', b); return { ok: true } },
-    'POST watched': b => { mock.calls.push(`watched ${b.id} ${b.on}`); on('watched', b); return { ok: true } },
+    'POST started': b => { mock.calls.push(`started ${b.id} ${b.on}`); on('started', b); return { ok: true } },
+    'POST shown': b => { for (const id of b.ids) mock.shown[id] = b.at; return { ok: true } },
+    'POST watched': b => { if (b.on) on('started', { id: b.id, on: false }); mock.calls.push(`watched ${b.id} ${b.on}`); on('watched', b); return { ok: true } },
     'POST channel': b => { mock.calls.push(`channel ${b.id} ${b.rule}`); if (b.rule) mock.channels[b.id] = { rule: b.rule, name: all().find(v => v.channel_id === b.id).channel }; else delete mock.channels[b.id]; return { ok: true } },
     'POST settings': b => { mock.calls.push('settings ' + Object.keys(b).join()); Object.assign(mock.settings, b); return { settings: mock.settings } },
     'POST topics': b => {

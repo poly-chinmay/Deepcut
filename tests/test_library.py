@@ -1,5 +1,5 @@
 """Library tests. No network. Run: python3 -m unittest tests/test_library.py"""
-import contextlib, io, json, sqlite3, sys, tempfile, threading, unittest
+import contextlib, io, json, sqlite3, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -216,9 +216,33 @@ class Personal(LibraryCase):
         self.assertEqual(a["saved"][0], {**video("c"), "topic": "alpha"})
         self.assertEqual(a["channels"], {"UC_a": {"rule": "follow", "name": "Maker of a"}, "UC_c": {"rule": "block", "name": "Maker of c"}})
         self.assertEqual(lib.personal_input(), {"ratings": {"a": {"good": True, "title": "a talk", "channel": "Maker of a", "secs": 3000},
-            "b": {"good": False, "title": "b talk", "channel": "Maker of b", "secs": 3000}}, "watched": ["d"], "follow": ["UC_a"], "block": ["UC_c"], "tuning": {}})
+            "b": {"good": False, "title": "b talk", "channel": "Maker of b", "secs": 3000}}, "watched": ["d"], "follow": ["UC_a"], "block": ["UC_c"], "tuning": {}, "seen": {}})
         out = json.loads(json.dumps(lib.export()))
         self.assertEqual((len(out["ratings"]), len(out["saved"]), out["watched"][0]["id"]), (2, 2, "d"))
+
+    def test_started_and_shown(self):
+        lib, now = self.lib, time.time()
+        for i in "abc": lib.started(i, True)
+        lib.watched("a", True); lib.rate("b", "alpha", False)
+        self.assertEqual([v["id"] for v in lib.actions()["started"]], ["c"])
+        self.assertEqual(lib.personal_input()["watched"], ["a", "c"])
+        for days in (0, 1, 1, 2, 29, 31): lib.shown(["d", "gone", "\ud800"], now - days * library.DAY)
+        self.assertEqual(lib.personal_input()["seen"], {"d": 3})            # not today, not twice a day, not over a month ago
+        lib.shown(["c"], now + 9 * library.DAY); lib.shown(["c"], -1e14)
+        self.assertEqual(lib.personal_input()["seen"], {"d": 3})
+        for bad in (("d", now), (["d"], None), ([1], now), (["d"] * 501, now)): self.refused(400, lib.shown, *bad)
+
+    def test_a_library_from_version_1_keeps_everything(self):
+        old = self.open()
+        old.save_search("alpha", "alpha q0", [video(i) for i in "ab"], NOW)
+        old.rate("a", "alpha", True)
+        old.db.executescript("DROP TABLE started; DROP TABLE shown; PRAGMA user_version = 1;")
+        old.close()
+        lib = self.open()
+        self.assertEqual(lib.actions()["ratings"], {"a": True})
+        lib.started("b", True)
+        self.assertEqual(lib.actions()["started"][0]["id"], "b")
+
 
     def test_refusals(self):
         lib = self.lib

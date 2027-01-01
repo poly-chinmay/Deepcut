@@ -5,12 +5,14 @@ const PART_NAMES = {
   lasting: 'Still useful later', depth: 'Depth', hype: 'Hype (lowers the score)',
 }
 const isWatched = id => state.actions.watched.includes(id)
+const isStarted = id => state.actions.started.some(v => v.id === id)
 const ruleOf = video => state.actions.channels[video.channel_id]?.rule ?? null
 
 /** The thumbnail, over a plain tile that shows the minutes. The tile is what stays if the picture fails. */
 function tile(video, { large, link = true } = {}) {
   const mins = String(Math.max(1, Math.round(video.secs / 60)))
-  const tone = Math.max(0, state.topics.findIndex(t => t.id === video.topic)) % 3
+  const picked = state.settings.picks.indexOf(video.topic)        // so topics next to each other look different
+  const tone = Math.max(0, picked < 0 ? state.topics.findIndex(t => t.id === video.topic) : picked) % 3
   // hqdefault exists for every video; its black bars fall outside the 16:9 crop.
   const src = `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/${large ? 'hqdefault' : 'mqdefault'}.jpg`
   const img = h('img', { src, alt: '', loading: large ? 'eager' : 'lazy', onerror: () => img.remove(),
@@ -29,11 +31,11 @@ function linkTo(video) {
     ...(api.demo && { target: '_blank', rel: 'noopener' }) }
 }
 
-/** Opening a video marks it as watched. The question waits in the message bar, also after coming back. */
+/** Opening a video puts it under Continue watching. The question waits in the message bar, also after coming back. */
 function opened(video) {
   if (isWatched(video.id)) return
   const { id, title, topic } = video
-  change('watched', [id, true])
+  if (!isStarted(id)) change('started', [id, true], { video })
   place.update({ opened: { id, title, topic } })
   markCards()
   askAfter({ id, title, topic })
@@ -41,9 +43,15 @@ function opened(video) {
 
 function askAfter({ id, title, topic }) {
   const answer = run => () => { place.update({ opened: undefined }); run(); markCards() }
-  const rate = good => answer(() => { change('rate', [id, good, topicOf(topic)?.id ?? null]); say(good ? 'Thanks. Deepcut looks for more like it.' : 'Thanks. Deepcut shows less like it.') })
-  say(`Marked as watched: ${title}`, { stay: true, onclose: answer(() => {}), actions: [
-    ['Good', rate(true)], ['Not for me', rate(false)], ['Not watched', answer(() => { change('watched', [id, false]); say('') })]] })
+  const rate = good => answer(() => { change('watched', [id, true]); change('rate', [id, good, topicOf(topic)?.id ?? null]); say(good ? 'Thanks. Deepcut looks for more like it.' : 'Thanks. Deepcut shows less like it.') })
+  say(`How was it? ${title}`, { stay: true, onclose: answer(() => {}), actions: [
+    ['Good', rate(true)], ['Not for me', rate(false)], ['Not finished', answer(() => say('It waits for you under Continue watching.'))]] })
+}
+
+/** For a video finished from Continue watching. */
+function askTaste({ id, title, topic }) {
+  const rate = good => () => { change('rate', [id, good, topicOf(topic)?.id ?? null]); say(good ? 'Thanks. Deepcut looks for more like it.' : 'Thanks. Deepcut shows less like it.') }
+  say(`Finished: ${title}`, { stay: true, actions: [['Good', rate(true)], ['Not for me', rate(false)]] })
 }
 
 /** Brings the cards on screen up to date without moving them. */
@@ -62,6 +70,7 @@ function reason(video) {
     return h('div', {}, h('dt', {}, PART_NAMES[name] ?? name), h('dd', {}, h('span', { class: 'meter', 'aria-hidden': 'true' }, fill), n.toFixed(2)))
   })
   if (video.taste) rows.push(h('div', {}, h('dt', {}, 'Your taste'), h('dd', {}, (video.taste > 0 ? '+' : '−') + Math.abs(video.taste).toFixed(2))))
+  if (video.seen) rows.push(h('div', {}, h('dt', {}, 'Shown on earlier days'), h('dd', {}, '−' + video.seen.toFixed(2))))
   return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, rows))
 }
 
@@ -124,7 +133,7 @@ function card(video, { large = false, inSaved = false } = {}) {
     ]
   })
 
-  const seen = h('p', { class: 'seen' }, 'Watched')
+  const seen = h('p', { class: 'seen' })
   const article = h('article', {},
     tile(video, { large }),
     h('h2', {}, h('a', { ...linkTo(video), dir: 'auto' }, title)),
@@ -137,7 +146,8 @@ function card(video, { large = false, inSaved = false } = {}) {
   item.append(article)
   item.mark = () => {
     good.mark(); save.mark()
-    seen.hidden = !isWatched(id)
+    seen.textContent = isWatched(id) ? 'Watched' : 'Started'
+    seen.hidden = !isWatched(id) && !isStarted(id)
     article.classList.toggle('watched', isWatched(id))
   }
   item.mark()

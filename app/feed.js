@@ -7,9 +7,9 @@ const offered = new Set()
 
 function makeDeck() {
   const { ratings, channels } = state.actions, back = place.get().opened?.id
-  const watched = new Set(state.actions.watched)
+  const done = new Set([...state.actions.watched, ...state.actions.started.map(v => v.id)])
   return mix(state.feeds, state.settings.picks, v => ratings[v.id] !== false && LENGTHS[state.settings.length].test(v.secs)
-    && channels[v.channel_id]?.rule !== 'block' && (!watched.has(v.id) || v.id === back))     // the one just opened stays in its place
+    && channels[v.channel_id]?.rule !== 'block' && (!done.has(v.id) || v.id === back))     // the one just opened stays in its place
 }
 
 screens.feed = {
@@ -18,9 +18,10 @@ screens.feed = {
     state.touched = false
     state.shown = Math.min(Math.max(PAGE, place.get().shown ?? 0), state.deck.length)
     $('title').textContent = shortList(names(state.settings.picks)) || 'Your feed'
-    if (!state.deck.length) return $('view').replaceChildren(whyEmpty())
-    $('view').replaceChildren(h('p', { id: 'missing' }),
-      h('ul', { class: 'grid feed' }, state.deck.slice(0, state.shown).map((v, i) => card(v, { large: i === 0 }))), h('div', { id: 'end' }))
+    watching.disconnect()
+    if (!state.deck.length) return $('view').replaceChildren(shelf(), whyEmpty())
+    $('view').replaceChildren(...(api.demo ? [introduction()] : []), shelf(), h('p', { id: 'missing' }),
+      h('ul', { class: 'grid feed' }, state.deck.slice(0, state.shown).map((v, i) => noticed(card(v, { large: i === 0 })))), h('div', { id: 'end' }))
     drawMissing()
     drawEnd()
   },
@@ -52,7 +53,7 @@ function drawEnd() {
   const end = $('end')
   if (!end) return
   if (state.shown < state.deck.length) return end.replaceChildren(button('Show more', () => {
-    const fresh = state.deck.slice(state.shown, state.shown + PAGE).map(v => card(v))
+    const fresh = state.deck.slice(state.shown, state.shown + PAGE).map(v => noticed(card(v)))
     state.shown += fresh.length
     place.update({ shown: state.shown })
     document.querySelector('.grid').append(...fresh)
@@ -68,12 +69,74 @@ function whyEmpty() {
   const toTopics = ['Pick topics', () => show('topics')]
   if (!picks.length) return emptyState('No topics picked.', 'Pick at least one to fill your feed.', ...toTopics)
   if (state.feedKey !== feedKey() && state.live !== false) return loading('Ranking your videos.')
-  if (length !== 'any' && picks.some(id => state.feeds[id]?.some(v => state.actions.ratings[v.id] !== false && !isWatched(v.id))))
+  if (length !== 'any' && picks.some(id => state.feeds[id]?.some(v => state.actions.ratings[v.id] !== false && !isWatched(v.id) && !isStarted(v.id))))
     return emptyState(`Nothing ${LENGTHS[length].words}.`, 'Your topics have videos of other lengths.', 'Show any length', () => setLength('any'))
   const isNew = !picks.some(id => state.feeds[id]?.length)
   if (!state.live) return emptyState('Nothing to show without the server.', 'This browser has no saved feed for these topics yet.')
   if (isNew && !picks.some(id => topicOf(id)?.count)) return emptyState('Your first videos are on their way.', comingWords(), 'Pick more topics', () => show('topics'))
   return emptyState('You have been through everything here.', api.demo ? 'Pick more topics to see more saved videos.' : 'Deepcut keeps looking for new videos. More topics also help.', ...toTopics)
+}
+
+// What the feed has shown. Each later day a video comes a little lower, so the top makes room for others.
+
+const shownToday = { day: '', ids: new Set(), unsent: new Set(), timer: 0 }
+const watching = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    clearTimeout(target.timer)
+    if (isIntersecting) target.timer = setTimeout(() => { if (!document.hidden && target.isConnected) wasShown(target.video.id) }, 1000)
+  }
+}, { threshold: .5 })
+const noticed = item => { watching.observe(item); return item }
+
+function wasShown(id) {
+  const day = new Date().toDateString()
+  if (shownToday.day !== day) Object.assign(shownToday, { day, ids: new Set() })
+  if (shownToday.ids.has(id)) return
+  shownToday.ids.add(id)
+  shownToday.unsent.add(id)
+  clearTimeout(shownToday.timer)
+  shownToday.timer = setTimeout(sendShown, 3000)
+}
+
+/** old: nobody asked for this, so a refusal is not worth a message. */
+function sendShown() {
+  if (!shownToday.unsent.size) return
+  keep('shown', [[...shownToday.unsent], Math.floor(Date.now() / 1000)], { old: true })
+  shownToday.unsent.clear()
+  if (state.live) send().catch(failed)
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) sendShown() })
+
+// Above the cards
+
+const SHELF = 2
+
+/** Videos that were opened and not finished. The one still being asked about stays in its place in the feed. */
+function shelf(all = false) {
+  const videos = state.actions.started.filter(v => v.id !== place.get().opened?.id && state.actions.ratings[v.id] !== false)
+  const box = h('section', { class: 'shelf', 'aria-labelledby': 'shelf-title', hidden: !videos.length })
+  const again = (isAll = all) => { const next = shelf(isAll); box.replaceWith(next); (next.hidden ? $('title') : next.querySelector('h3 a')).focus({ preventScroll: true }) }
+  const act = (label, video, run) => button(label, () => { run(); again() }, { 'aria-label': `${label}: ${video.title}` })
+  box.append(h('h2', { id: 'shelf-title' }, 'Continue watching'),
+    h('ul', {}, videos.slice(0, all ? undefined : SHELF).map(v => h('li', {}, tile(v), h('div', {},
+      h('h3', {}, h('a', { ...linkTo(v), dir: 'auto' }, v.title)),
+      h('p', { class: 'meta' }, h('bdi', {}, v.channel)),
+      h('div', { class: 'acts' },
+        act('Finished', v, () => { change('watched', [v.id, true]); askTaste(v) }),
+        act('Remove', v, () => { change('started', [v.id, false]); say('Removed. It can show up in your feed again.', { actions: [['Undo', () => { change('started', [v.id, true], { video: v }); draw() }]] }) })))))),
+    !all && videos.length > SHELF ? button(`Show all ${videos.length}`, () => again(true)) : '')
+  return box
+}
+
+/** The demo opens on a full feed, so it says once what this is. */
+function introduction() {
+  const box = h('section', { class: 'hello', hidden: store.get('introduced', x => x === true, false) })
+  const close = () => { store.set('introduced', true); box.hidden = true }
+  box.append(h('p', {}, h('b', {}, 'Long, useful videos that few people have seen.'),
+    ' Deepcut ranked these in your browser just now. Press Good or Not for me on a few, and the feed learns. Open the line under a title to see why it is here.'),
+  h('div', { class: 'acts' }, button('Change topics', () => { close(); show('topics') }, { class: 'solid' }),
+    button('Got it', () => { close(); $('title').focus({ preventScroll: true }) })))
+  return box
 }
 
 screens.saved = {

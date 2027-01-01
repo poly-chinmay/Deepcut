@@ -31,7 +31,7 @@ function copyExtension() {
 /** The demo as one file, as tools/build_demo.py makes it, with a small made-up library. */
 function demoPage() {
   const read = file => fs.readFileSync(path.join(APP, file), 'utf8')
-  const topics = [{ id: 'ai', name: 'Agents', group: 'Tech', terms: ['agents'] }, { id: 'type', name: 'Type design', group: 'Design', terms: ['type'] }]
+  const topics = [{ id: 'ai-agents', name: 'Agents', group: 'Tech', terms: ['agents'] }, { id: 'type', name: 'Type design', group: 'Design', terms: ['type'] }]
   // Titles differ enough not to count as the same talk.
   const words = 'amber birch cedar dune ember fjord grove heath inlet jetty knoll lagoon marsh north orchard prairie quarry ridge summit tundra'.split(' ')
   const videos = topics.flatMap(t => words.map((w, n) => ({ ...makeVideo(t.id, t.name, n), id: `${t.id}-${n}`, title: n ? `${t.name} ${w} ${words[(n + 7) % 20]} lecture` : `${t.name} ${EVIL}`, channel: `Channel ${w}`, channel_id: 'UC' + w, views: 900 * (n + 1) })))
@@ -158,19 +158,38 @@ async function main() {
     await sent(`rate ${id} null`)
   })
 
-  await step('opening a video marks it watched; Back returns to the same place and asks', async () => {
+  await step('opening a video keeps it under Continue watching; Back returns to the same place and asks', async () => {
     const [, , title] = await titles(page), id = (await ids(page))[2]
     await page.locator('.grid h2 a').nth(2).click()
     await page.waitForURL(/youtube/)
     await page.goBack()
-    await sent(`watched ${id} true`)          // kept in the outbox if the page was left too soon
-    await page.getByText('Marked as watched: ' + title).waitFor()
+    await sent(`started ${id} true`)          // kept in the outbox if the page was left too soon
+    await page.getByText('How was it? ' + title).waitFor()
     assert.equal((await titles(page))[2], title, 'the card is still there')
-    assert.ok(await page.locator('.grid li').nth(2).getByText('Watched', { exact: true }).isVisible())
-    await shot(page, 'watched')
-    await button(page, 'Not watched').click()
-    await sent(`watched ${id} false`)
-    assert.ok(await page.locator('.grid li').nth(2).getByText('Watched', { exact: true }).isHidden())
+    assert.ok(await page.locator('.grid li').nth(2).getByText('Started', { exact: true }).isVisible())
+    assert.ok(await page.locator('.shelf').isHidden(), 'nothing moves while the question is open')
+    await button(page, 'Not finished').click()
+    await page.reload()
+    await page.locator('.shelf').waitFor()
+    await shot(page, 'continue')
+    assert.equal(await page.locator('.shelf h3').innerText(), title)
+    assert.ok(!(await titles(page)).includes(title), 'it is in one place only')
+    await button(page, 'Finished: ' + title).click()
+    await sent(`watched ${id} true`)
+    await button(page, 'Good').click()
+    await sent(`rate ${id} true`)
+    assert.ok(await page.locator('.shelf').isHidden())
+    Object.assign(mock, { watched: [], ratings: {} })
+    await page.reload()
+    await page.locator('.grid').waitFor()
+  })
+
+  await step('the server hears which cards were on screen, and not the ones further down', async () => {
+    mock.shown = {}
+    await page.reload()
+    const all = await ids(page)
+    await until(() => mock.shown[all[0]], 'the first card to be reported')
+    assert.ok(!mock.shown[all.at(-1)], 'the last card was never on screen')
   })
 
   await step('a channel can be followed and hidden from a card, by keyboard too', async () => {
@@ -568,9 +587,9 @@ async function main() {
       document.body.replaceChildren(frame)
     }, demoPage())
     const demo = host.frameLocator('iframe')
-    await button(demo, /^Agents/).click()
-    await demo.locator('#done').click()
-    await demo.locator('.grid').waitFor()
+    await demo.locator('.grid').waitFor()           // a full feed at once, without picking anything
+    await button(demo, 'Got it').click()
+    assert.ok(await demo.locator('.hello').isHidden())
     assert.match(await demo.locator('#demo').innerText(), /saved videos/)
     assert.ok(await demo.locator('#library').isHidden() && await demo.locator('#offline').isHidden())
     assert.match((await titles(demo)).join(), /<img src=x/)

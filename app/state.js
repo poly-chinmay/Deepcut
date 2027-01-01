@@ -12,7 +12,7 @@ const state = {
   live: null,              // null until the first answer, then whether the server answered the last time
   topics: [], feeds: {}, feedKey: '',
   settings: { picks: [], length: 'any', tuning: {}, onboarded: false },
-  actions: { ratings: {}, saved: [], watched: [], channels: {} },
+  actions: { ratings: {}, saved: [], started: [], watched: [], channels: {} },
   collector: null, counts: null, engine: '',
   view: 'feed',
   deck: [], shown: 0,      // the feed as drawn; newer rankings wait for the next draw
@@ -32,6 +32,7 @@ function take(data) {
   state.actions = {
     ratings: isObject(actions.ratings) ? { ...actions.ratings } : {},
     saved: list(actions.saved, isVideo),
+    started: list(actions.started, isVideo),
     watched: list(actions.watched, id => typeof id === 'string'),
     channels: isObject(actions.channels) ? { ...actions.channels } : {},
   }
@@ -59,11 +60,13 @@ function recall() {
 
 const without = (items, id) => items.filter(item => (item.id ?? item) !== id)
 const APPLY = {
-  rate([id, good]) { if (good === null) delete state.actions.ratings[id]; else state.actions.ratings[id] = good },
+  rate([id, good]) { if (good === false) APPLY.started([id, false]); if (good === null) delete state.actions.ratings[id]; else state.actions.ratings[id] = good },
   save([id, on], { video } = {}) { state.actions.saved = [...(on && isVideo(video) ? [video] : []), ...without(state.actions.saved, id)] },
-  watched([id, on]) { state.actions.watched = [...without(state.actions.watched, id), ...(on ? [id] : [])] },
+  started([id, on], { video } = {}) { state.actions.started = [...(on && isVideo(video) ? [video] : []), ...without(state.actions.started, id)] },
+  watched([id, on]) { if (on) APPLY.started([id, false]); state.actions.watched = [...without(state.actions.watched, id), ...(on ? [id] : [])] },
   channel([id, rule], { name } = {}) { if (rule) state.actions.channels[id] = { rule, name }; else delete state.actions.channels[id] },
   settings([changes]) { Object.assign(state.settings, changes) },
+  shown() {},              // only the server needs to know
 }
 
 /** Waiting changes, oldest first. Each has its own place in storage, because two tabs writing one shared list would lose some. */
@@ -71,7 +74,8 @@ const outbox = () => store.keys(OUTBOX).map(key => ({ ...store.get(key, isChange
 const OUTBOX = 'outbox.', tab = Math.random().toString(36).slice(2, 8)
 const applyOutbox = (waiting = outbox()) => { for (const c of waiting) APPLY[c.method](c.args, c.info) }
 
-let changes = 0
+let changes = 0, kept = 0
+const keep = (method, args, info) => store.set(`${OUTBOX}${Date.now()}-${String(++kept).padStart(6, '0')}-${tab}`, { method, args, info })
 /** info is what only this page needs, like the saved video itself. */
 function change(method, args, info) {
   changes++
@@ -79,7 +83,7 @@ function change(method, args, info) {
   const isSame = c => c.method === method && (method === 'settings' || c.args[0] === args[0])
   const same = outbox().filter(isSame), earlier = same.at(-1)
   if (method === 'settings' && earlier) args = [{ ...earlier.args[0], ...args[0] }]
-  store.set(`${OUTBOX}${Date.now()}-${String(changes).padStart(6, '0')}-${tab}`, { method, args, info })
+  keep(method, args, info)
   for (const c of same) store.remove(c.key)
   if (method !== 'settings') state.feedKey = ''           // the same topics now rank differently
   remember()
@@ -104,9 +108,9 @@ function send() {
 
 // Loading
 
-/** Changes when the feed on the server must have changed: new videos, other picks, tuning or channels, a new day. */
+/** Changes when the feed on the server must have changed: new videos, other picks, tuning or channels, a new day here. */
 const feedKey = () => JSON.stringify([state.settings.picks.map(id => { const t = topicOf(id); return [id, t?.at, t?.count] }),
-  state.settings.tuning, state.actions.channels, Math.floor(Date.now() / 86400000)])
+  state.settings.tuning, state.actions.channels, new Date().toDateString()])
 const topicOf = id => state.topics.find(t => t.id === id)
 const names = ids => ids.map(id => topicOf(id)?.name).filter(Boolean)
 

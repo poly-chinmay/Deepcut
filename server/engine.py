@@ -53,8 +53,8 @@ class Engine:
         return {**python_rank.rank(request), "engine": "Python"}
 
 
-def make_request(videos, n=60, now=None, ratings=None, watched=(), follow=(), block=(), tuning=None, per_channel=3):
+def make_request(videos, n=60, now=None, ratings=None, watched=(), follow=(), block=(), tuning=None, seen=None, per_channel=3):
     """videos: from Library.rank_input. The time is rounded to an hour, so an unchanged library gives an equal request."""
     now = int(time.time()) if now is None else int(now)
     return {"now": now - now % 3600, "n": n, "per_channel": per_channel, **videos, "ratings": ratings or {}, "watched": list(watched),
-            "follow": list(follow), "block": list(block), "tuning": tuning or {}}
+            "follow": list(follow), "block": list(block), "tuning": tuning or {}, "seen": seen or {}}

@@ -2,16 +2,17 @@
 
 The public methods of Library are the interface that the collector and the server use. Each is one transaction.
 """
-import contextlib, json, os, re, sqlite3, sys, threading, time, unicodedata
+import contextlib, datetime, json, os, re, sqlite3, sys, threading, time, unicodedata
 from pathlib import Path
 from rank import LIMITS               # how far each tuning value can go
 
-SCHEMA = 1
+SCHEMA = 2
 MAX_CUSTOM = 30
 CUSTOM_GROUP = "Your topics"
 DAY = 86400
 FIELDS = ("id", "title", "channel", "channel_id", "views", "secs", "published_at", "snippet")
 # How exact YouTube's "3 months ago" is. A smaller unit replaces an estimate made from a bigger one.
+REMEMBER = 30                        # days a video counts as shown; after that it may come back to the top
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
 
 SETTINGS = {"picks": [], "length": "any", "tuning": {}, "onboarded": False}
@@ -44,6 +45,11 @@ CREATE TABLE rules (channel TEXT PRIMARY KEY, rule TEXT NOT NULL, name TEXT);
 CREATE TABLE tests (n INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, record TEXT NOT NULL);
 CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+# Added in version 2. "started" holds videos that were opened but not finished, "shown" the days a video was on screen in the feed.
+STARTED_AND_SHOWN = """
+CREATE TABLE started (n INTEGER PRIMARY KEY AUTOINCREMENT, video TEXT UNIQUE NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE shown (video TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (video, day)) WITHOUT ROWID;
+"""
 FULL_TEXT = """
 CREATE VIRTUAL TABLE words USING fts5(title, channel, snippet, content='videos', content_rowid='n', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER words_add AFTER INSERT ON videos BEGIN
@@ -73,6 +79,10 @@ def is_number(x): return isinstance(x, (int, float)) and not isinstance(x, bool)
 def text_or_none(x, limit=300): return (clean(x, limit) or None) if isinstance(x, str) else None
 
 def whole(x): return max(0, int(x)) if is_number(x) else None
+
+def day_of(at):
+    """The number of the day on this computer's calendar."""
+    return datetime.date.fromtimestamp(at).toordinal()
 
 def marks(items): return ",".join("?" * len(items))
 
@@ -171,8 +181,9 @@ class Library:
             if bad != "ok": raise sqlite3.DatabaseError(bad)
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA: raise SystemExit("This library was made by a newer version of Deepcut. Update Deepcut to use it.")
-            if version < SCHEMA:
-                db.executescript(f"BEGIN;{TABLES}PRAGMA user_version = {SCHEMA};COMMIT;")
+            if version == 1: db.executescript(f"BEGIN;{STARTED_AND_SHOWN}PRAGMA user_version = {SCHEMA};COMMIT;")
+            if version < 1:
+                db.executescript(f"BEGIN;{TABLES}{STARTED_AND_SHOWN}PRAGMA user_version = {SCHEMA};COMMIT;")
                 try: db.executescript(f"BEGIN;{FULL_TEXT}COMMIT;")
                 except sqlite3.OperationalError:                    # this SQLite was built without full text search
                     if db.in_transaction: db.execute("ROLLBACK")
@@ -275,7 +286,7 @@ class Library:
     def drop_loose_videos(self):
         """Forget videos that no topic leads to any more, unless the user did something with them."""
         self.db.execute("""DELETE FROM videos WHERE id NOT IN (SELECT video FROM hits UNION SELECT video FROM ratings UNION SELECT video FROM saved
-            UNION SELECT video FROM watched) AND (channel_id IS NULL OR channel_id NOT IN (SELECT channel FROM links))""")
+            UNION SELECT video FROM watched UNION SELECT video FROM started) AND (channel_id IS NULL OR channel_id NOT IN (SELECT channel FROM links))""")
 
     # Topics
 
@@ -441,6 +452,7 @@ class Library:
             if good is None: db.execute("DELETE FROM ratings WHERE video = ?", (id,))
             elif topic is not None and (not isinstance(topic, str) or topic not in self.all_topics()): raise Refused(400, "That topic doesn't exist.")
             else: db.execute("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?)", (id, topic, good, int(time.time())))
+            if good is False: db.execute("DELETE FROM started WHERE video = ?", (id,))
 
     def mark(self, table, id, on):
         if not isinstance(on, bool): raise Refused(400, "This is either on or off.")
@@ -448,8 +460,20 @@ class Library:
             self.need_video(id)
             if on: db.execute(f"INSERT OR IGNORE INTO {table} (video, at) VALUES (?,?)", (id, int(time.time())))
             else: db.execute(f"DELETE FROM {table} WHERE video = ?", (id,))
+            if table == "watched" and on: db.execute("DELETE FROM started WHERE video = ?", (id,))
 
-    def watched(self, id, on): self.mark("watched", id, on)
+    def watched(self, id, on): self.mark("watched", id, on)     # finished, so no longer started
+    def started(self, id, on): self.mark("started", id, on)
+
+    def shown(self, ids, at):
+        """The feed had these videos on screen at this time. Ones that are gone by now are skipped."""
+        if not (isinstance(ids, list) and len(ids) <= 500 and all(isinstance(i, str) for i in ids) and is_number(at)): raise Refused(400, "That isn't a list of videos and a time.")
+        day = day_of(max(DAY, min(at, time.time())))
+        known = {v["id"] for v in self.videos([i for i in ids if clean(i) == i])}
+        with self.change() as db:
+            db.executemany("INSERT OR IGNORE INTO shown VALUES (?,?)", [(i, day) for i in sorted(known)])
+            db.execute("DELETE FROM shown WHERE day < ?", (day_of(time.time()) - REMEMBER,))
+
     def save(self, id, on): self.mark("saved", id, on)
 
     def set_channel(self, channel_id, rule):
@@ -469,14 +493,17 @@ class Library:
             saved = self.videos([r[0] for r in self.rows("SELECT video FROM saved ORDER BY n DESC")])
             return {"ratings": {v: bool(g) for v, g in self.rows("SELECT video, good FROM ratings ORDER BY at, rowid")}, "saved": self.with_topic(saved),
                     "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")],
+                    "started": self.with_topic(self.videos([r[0] for r in self.rows("SELECT video FROM started ORDER BY n DESC")])),
                     "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")}}
 
     def personal_input(self):
-        """{ratings, watched, follow, block, tuning}: the personal part of an engine request."""
+        """{ratings, watched, follow, block, tuning, seen}: the personal part of an engine request. Started videos are left out of
+        the feed like watched ones. Today doesn't count as seen, so the feed keeps its order for the day."""
         with self.lock:
             rules = self.rows("SELECT channel, rule FROM rules ORDER BY channel")
             return {"ratings": {r["id"]: {k: r[k] for k in ("good", "title", "channel", "secs")} for r in self.ratings()},
-                    "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")], "follow": [c for c, r in rules if r == "follow"],
+                    "watched": [r[0] for r in self.rows("SELECT video FROM (SELECT 1 AS k, n, video FROM watched UNION ALL SELECT 2, n, video FROM started) ORDER BY k, n")],
+                    "seen": dict(self.rows("SELECT video, count(*) FROM shown WHERE day < ?1 AND day >= ?1 - ?2 GROUP BY video ORDER BY video", day_of(time.time()), REMEMBER)), "follow": [c for c, r in rules if r == "follow"],
                     "block": [c for c, r in rules if r == "block"], "tuning": self.settings()["tuning"]}
 
     def ratings(self):
@@ -516,5 +543,5 @@ class Library:
         with self.lock:
             a = self.actions()
             return {"app": "Deepcut", "version": 2, "at": int(time.time()), "settings": self.settings(), "topics": [t for t in self.topics() if t["custom"]],
-                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "channels": a["channels"],
+                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"],
                     "tastetests": [t for t in self.tests() if t.get("answers")]}

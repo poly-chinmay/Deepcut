@@ -3,7 +3,8 @@
 rank(request) -> response, in the format of docs/architecture.md. Pure functions, and every part of a score is a
 plain number you can inspect:
 
-    score = sum of weight * part, the same for everyone, + taste, a small nudge from your ratings and follows
+    score = sum of weight * part, the same for everyone, + taste, a small nudge from your ratings and follows,
+            - seen, for the days your feed has shown it already
 
 Two habits keep both versions equal. Text is compared after fold(), which uses a fixed table instead of everything
 Unicode can do. Numbers are added one by one (Python's sum() changed in 3.12) and rounded half up by thousandths().
@@ -17,6 +18,7 @@ MIN_VIEWS = 200                            # under 200 is mostly untested upload
 MAX_SECS = 5 * 3600                        # no all-day streams or loops
 DEPTH_SECS, LONG_SECS = 8 * 60, 45 * 60    # depth grows from 0 to 1 between these lengths
 FOLLOW = .10
+SEEN, MOST_SEEN = .08, 10                   # taken off for each earlier day the feed showed a video, so the top does not stand still
 FOCUSED = .5                               # from this share of on-topic titles, a channel counts as being about the topic
 SAME_TITLE = .7                            # share of title words in common that counts as the same talk
 MOST_TASTE = 12
@@ -313,7 +315,7 @@ def feed(videos, topic, terms, weights, n, per_channel):
     for v, in_title in zip(videos, on):
         found = score(v, topic, in_title, matches, focus, weights) if v["shown"] else None
         if found:
-            scored.append((thousandths(found[0] + v["taste"][0]), v, found))
+            scored.append((thousandths(found[0] + v["taste"][0] - v["seen"]), v, found))
     scored.sort(key=lambda s: (-s[0], s[1]["id"]))
     out, titles, count = [], [], defaultdict(int)
     for total, v, (_, parts, reasons) in scored:
@@ -324,7 +326,7 @@ def feed(videos, topic, terms, weights, n, per_channel):
         titles.append(v["words"])
         count[v["owner"]] += 1
         out.append(dict(id=v["id"], score=total / 1000, parts={k: rounded(x, 2) for k, x in parts.items()},
-                        why=why(reasons, v["taste"][1]), taste=rounded(v["taste"][0])))
+                        why=why(reasons, v["taste"][1]), taste=rounded(v["taste"][0]), seen=rounded(v["seen"])))
     return out
 
 
@@ -337,6 +339,8 @@ def rank(request):
     weights = {k: min(float(LIMITS[k][1]), max(float(LIMITS[k][0]), get(tuning, k, float, float(x)))) for k, x in DEFAULTS.items()}
     ratings = get(request, "ratings", dict, {})
     watched, follow, block = (set(strings(request, k)) for k in ("watched", "follow", "block"))
+    days = get(request, "seen", dict, {})
+    days = {id: min(float(MOST_SEEN), max(0.0, need(days, id, float))) for id in days}
     votes, names = learn(ratings)
     peak = math.log10(weights["niche_views"])
 
@@ -352,7 +356,7 @@ def rank(request):
                           and weights["min_secs"] <= v["secs"] <= MAX_SECS
                           and not (rated and not rated.get("good")) and v["id"] not in watched and v["channel_id"] not in block)
         if v["shown"]:
-            v["general"] = general(v, now, peak)
+            v["general"], v["seen"] = general(v, now, peak), SEEN * days.get(v["id"], 0.0)
             nudge, reasons = taste(v, votes)
             if v["channel_id"] and v["channel_id"] in follow:
                 nudge, reasons = nudge + FOLLOW, reasons + [(FOLLOW, "from a channel you follow")]

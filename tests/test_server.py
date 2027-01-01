@@ -1,5 +1,5 @@
 """Server tests. No network: the collector is a stand-in. Run: python3 -m unittest tests/test_server.py"""
-import http.client, json, os, plistlib, signal, socket, sqlite3, stat, subprocess, sys, tempfile, threading, unittest
+import http.client, json, os, plistlib, signal, socket, sqlite3, stat, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -70,13 +70,13 @@ class Endpoints(ServerCase):
         self.assertEqual(set(state), {"version", "engine", "topics", "settings", "collector", "actions", "counts"})
         self.assertEqual((state["version"], state["engine"], state["counts"]), (2, "Python", {"videos": 52, "channels": 1}))
         self.assertEqual(state["topics"][0], {"id": "alpha", "name": "Alpha", "group": "Tests", "custom": False, "count": 52, "at": NOW})
-        self.assertEqual(state["actions"], {"ratings": {}, "saved": [], "watched": [], "channels": {}})
+        self.assertEqual(state["actions"], {"ratings": {}, "saved": [], "started": [], "watched": [], "channels": {}})
 
     def test_feed(self):
         data = self.get("feed?topics=alpha,beta,nope")
         self.assertEqual((set(data["feeds"]), data["feeds"]["beta"]), ({"alpha", "beta"}, []))
         card = data["feeds"]["alpha"][0]
-        self.assertEqual(set(card), {"id", "title", "channel", "channel_id", "views", "secs", "published_at", "snippet", "score", "parts", "why", "taste"})
+        self.assertEqual(set(card), {"id", "title", "channel", "channel_id", "views", "secs", "published_at", "snippet", "score", "parts", "why", "taste", "seen"})
         self.assertEqual(self.get("feed")["feeds"], {})
 
     def test_what_you_do_changes_the_feed_and_survives_a_restart(self):
@@ -95,6 +95,24 @@ class Endpoints(ServerCase):
         self.assertEqual([(v["id"], v["topic"]) for v in self.get("state")["actions"]["saved"]], [(seen["id"], "alpha")])
         self.post("rate", {"id": bad["id"], "topic": "alpha", "good": None})
         self.assertIn(bad["id"], [v["id"] for v in self.feed()])
+
+    def test_the_feed_moves_on_after_a_day(self):
+        first = self.feed()[0]["id"]
+        self.post("shown", {"ids": [first, "gone"], "at": time.time()})
+        self.assertEqual(self.feed()[0]["id"], first)                    # the same all day
+        self.post("shown", {"ids": [first], "at": time.time() - 86400})
+        later = self.feed()
+        self.assertNotEqual(later[0]["id"], first)
+        self.assertEqual([v["seen"] for v in later if v["id"] == first], [.08])
+        self.assertEqual(self.call("POST", "/api/shown", {"ids": "x", "at": 1})[0], 400)
+
+    def test_started(self):
+        first = self.feed()[0]["id"]
+        self.post("started", {"id": first, "on": True})
+        self.assertNotIn(first, [v["id"] for v in self.feed()])
+        self.assertEqual([(v["id"], v["topic"]) for v in self.get("state")["actions"]["started"]], [(first, "alpha")])
+        self.post("watched", {"id": first, "on": True})
+        self.assertEqual(self.get("state")["actions"]["started"], [])
 
     def test_taste_and_settings(self):
         for n in range(3): self.post("rate", {"id": f"chan{n}", "topic": "alpha", "good": True})

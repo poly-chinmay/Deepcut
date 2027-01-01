@@ -160,7 +160,7 @@ function start() {
   if (state.topics.length) draw()
   else { $('title').textContent = 'Deepcut'; $('view').replaceChildren(loading('Starting.')) }
   const { opened: video } = place.get()
-  if (video && isWatched(video.id)) askAfter(video)
+  if (video && isStarted(video.id)) askAfter(video)
   connect().then(() => { if (!state.topics.length) draw() })
 }
 start()
