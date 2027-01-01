@@ -2,17 +2,77 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>New tab</title>
+<title>Deepcut</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icons/48.png">
 <link rel="stylesheet" href="newtab.css">
 </head>
 <body>
-<header>
-  <h1>Your topics</h1>
-  <div id="topics" role="group" aria-label="Topics"></div>
-  <div id="bar"><p id="status" role="status"></p><button id="undo" hidden>Undo</button><button id="refresh">Get new videos</button></div>
+<a class="skip" href="#main">Skip to content</a>
+
+<header id="side">
+  <p class="brand">Deep<span>cut</span></p>
+
+  <nav id="nav" aria-label="Screens" hidden>
+    <button type="button" data-view="feed">Feed</button>
+    <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
+    <button type="button" data-view="topics">Topics</button>
+  </nav>
+
+  <fieldset id="length" hidden>
+    <legend>Length</legend>
+    <label><input type="radio" name="length" value="any"><span>Any</span></label>
+    <label><input type="radio" name="length" value="short"><span>Under 20 min</span></label>
+    <label><input type="radio" name="length" value="middle"><span>20 to 60 min</span></label>
+    <label><input type="radio" name="length" value="long"><span>Over an hour</span></label>
+  </fieldset>
+
+  <div id="refresh-box" hidden>
+    <button type="button" id="refresh" class="solid">Get new videos</button>
+    <p id="updated"></p>
+  </div>
+
+  <section id="offline" aria-label="Feed server" hidden>
+    <p>The feed server is off, so these are saved videos. To start it, run this in the project folder:</p>
+    <div>
+      <code id="command">python3 server/server.py</code>
+      <button type="button" id="copy">Copy</button>
+    </div>
+    <p>This page connects by itself.</p>
+  </section>
+
+  <p id="demo" hidden>This is a demo with saved videos. Your picks and ratings stay in this browser.</p>
 </header>
-<main id="grid"></main>
-<script src="newtab.js"></script>
+
+<main id="main" tabindex="-1">
+  <h1 id="title" tabindex="-1"></h1>
+  <p id="intro" hidden></p>
+  <form id="add" hidden>
+    <label for="name">Add your own topic</label>
+    <div>
+      <input id="name" autocomplete="off" maxlength="60" placeholder="For example, compiler design">
+      <button class="solid">Add topic</button>
+    </div>
+  </form>
+  <div id="view"></div>
+</main>
+
+<!-- Messages and progress sit here, over the page, so they never push the cards around. -->
+<div id="dock">
+  <div id="bar" class="sr">
+    <p id="note" role="status"></p>
+    <button type="button" id="show-new" hidden>Show them</button>
+    <button type="button" id="close-note" hidden>Close</button>
+    <div id="progress" role="progressbar" aria-label="Getting new videos" hidden><span id="progress-fill"></span></div>
+  </div>
+  <div id="go" hidden><button type="button" id="done" class="solid"></button></div>
+</div>
+
+<script src="store.js"></script>
+<script src="api.js"></script>
+<script src="deck.js"></script>
+<script src="cards.js"></script>
+<script src="topics.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
