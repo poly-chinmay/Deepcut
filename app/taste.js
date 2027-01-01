@@ -91,7 +91,7 @@ function tuningPart(defaults) {
 let previewBefore = []
 /** The top of the feed, and how far each video has moved since this screen opened. */
 function drawPreview(isFirst) {
-  const deck = mix(state.feeds, state.settings.picks, v => state.actions.ratings[v.id] !== false && !isWatched(v.id) && LENGTHS[state.settings.length].test(v.secs))
+  const deck = mix(state.feeds, state.settings.picks, v => state.actions.ratings[v.id] !== false && !isWatched(v.id) && !isStarted(v.id) && LENGTHS[state.settings.length].test(v.secs))
   if (isFirst) previewBefore = deck.map(v => v.id)
   if (!deck.length) return $('preview').replaceChildren(h('p', { class: 'about' }, state.settings.picks.length ? 'Nothing fits these settings.' : 'Pick topics to see your feed change here.'))
   $('preview').replaceChildren(h('h3', {}, 'First in your feed'), h('ol', {}, deck.slice(0, 7).map((v, i) => {

@@ -57,6 +57,21 @@ button:disabled, button[aria-disabled=true] { opacity: .55; cursor: default; }
 #main { padding: 28px var(--gap) 140px; container-type: inline-size; }
 h1 { font-size: clamp(26px, 4cqw, 40px); font-weight: 800; line-height: 1.08; letter-spacing: -.03em; margin-bottom: 24px; text-wrap: balance; }
 .intro { font-size: 19px; max-width: 58ch; margin: -12px 0 32px; color: var(--dim); text-wrap: pretty; }
+/* A first word in the demo, and videos that were opened but not finished */
+.hello { border: 2px solid var(--ink); padding: 18px 20px; margin-bottom: 32px; display: flex; flex-wrap: wrap; gap: 14px 32px; align-items: center; justify-content: space-between; }
+.hello p { max-width: 62ch; flex: 1 1 320px; text-wrap: pretty; }
+.hello .acts { margin: 0; }
+.shelf { border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); padding: 14px 0 18px; margin-bottom: 32px; }
+.shelf > h2 { margin-bottom: 14px; }
+.shelf ul { display: grid; gap: 20px 24px; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+.shelf li { display: grid; grid-template-columns: 128px 1fr; gap: 14px; align-items: start; }
+.shelf li > div { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.shelf .mins small { font-size: 12px; }
+.shelf h3 { font-size: 15px; line-height: 1.25; margin: 0 0 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.shelf h3 a { color: inherit; text-decoration: none; }
+.shelf h3 a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.shelf .acts > button { flex: 0 1 auto; min-height: 36px; padding: 4px 12px; }
+.shelf > button { margin-top: 16px; }
 #missing { margin: -12px 0 24px; color: var(--dim); max-width: 70ch; }
 .loading { color: var(--dim); font-size: 19px; animation: appear .2s .25s backwards; } /* not for an answer that comes at once */
 @keyframes appear { from { opacity: 0; } }

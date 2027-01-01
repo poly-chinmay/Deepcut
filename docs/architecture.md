@@ -67,8 +67,9 @@ Thread-safe. Every public method is one transaction. `:memory:` works for tests.
     rank_input(topic_ids) -> dict                         # the engine's `topics` and `videos`, see below
     get_kv(key, default) / set_kv(key, value)             # JSON values; the collector keeps its budget and rest here
     settings() / save_settings(dict)                      # picks, length, tuning, onboarded
+    started(id, on)  shown(ids, at)   # opened but not finished; on screen in the feed
     rate(id, topic, good)  watched(id, on)  save(id, on)  set_channel(channel_id, rule)   # rule: "follow"|"block"|null
-    actions() -> {ratings, saved, watched, channels}
+    actions() -> {ratings, saved, started, watched, channels}
     find(text, n=40) -> [video]                           # full text search over titles, channels and snippets, FTS5 with LIKE as fallback
     export() -> dict;  counts() -> dict
 
@@ -92,12 +93,13 @@ Request:
      videos:  [{id, title, channel, channel_id, views, secs, published_at, snippet,
                 hits: {topicId: {ranks: [0, 3], channel: true}}}],     # ranks: places in searches; channel: its channel is linked to the topic
      ratings: {videoId: {good, title, channel, secs}},
+     seen: {videoId: days},                                            # earlier days in the last 30 on which the feed showed it
      watched: [id], follow: [channelId], block: [channelId],
      tuning:  {match, found, niche, lasting, depth, hype, niche_views, min_secs, max_views}}     # all optional
 
 Response:
 
-    {feeds: {topicId: [{id, score, parts: {match, found, niche, lasting, depth, hype}, why: [...], taste}]},
+    {feeds: {topicId: [{id, score, parts: {match, found, niche, lasting, depth, hype}, why: [...], taste, seen}]},
      taste: {channels: [{name, effect, good, bad}], words: [...], lengths: [...]}}
 
 The score is the prototype's, with these changes:
@@ -106,6 +108,7 @@ The score is the prototype's, with these changes:
 - `match` is 1 for a title match, 0.35 for a snippet match, and 0.35 for an unmatched title on a linked channel with focus 0.5 or more. Otherwise the video is dropped.
 - `tuning` replaces single weights or limits. `niche_views` moves the peak from 8,000 views. Values are clamped to sane ranges.
 - Blocked channels and watched videos are left out. A followed channel adds 0.10 and the reason "from a channel you follow".
+- `seen` takes 0.08 off for each earlier day the feed had the video on screen, at most 0.80. Today never counts, so the order holds for the day. The server also sends started videos as `watched`.
 - `taste` in the response lists the strongest learned effects, at most 12 of each, for the Your taste screen.
 
 ## HTTP API (`server/server.py`, 127.0.0.1 only)
@@ -115,11 +118,12 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | Call | Body | Answer |
 |---|---|---|
 | `GET /api/state` | | `{version: 2, engine: "Blood"\|"Python", topics: [{id, name, group, custom, count, at}], settings, collector, actions, counts: {videos, channels}}` |
-| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste`; n = 60 per topic |
+| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen`; n = 60 per topic |
 | `GET /api/find?q=` | | `{videos: [video + topic]}` |
 | `GET /api/taste` | | `{taste, tuning, defaults, ratings: [{id, title, channel, good, topic}]}` |
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
-| `POST /api/save`, `/api/watched` | `{id, on}` | `{ok}` |
+| `POST /api/save`, `/api/started`, `/api/watched` | `{id, on}` | `{ok}`. Watched ends started |
+| `POST /api/shown` | `{ids, at}` | `{ok}`. Cards that were on screen for a second |
 | `POST /api/channel` | `{id, rule}` | `{ok}` |
 | `POST /api/settings` | any of `{picks, length, tuning, onboarded}` | `{settings}` |
 | `POST /api/topics` `{name}`, `DELETE /api/topics/<id>` | | `{topic}`, `{ok}` |
@@ -129,7 +133,7 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | `POST /api/tastetest/<id>` | `{answers: {videoId: true\|false}}` | `{result, overall}` |
 | `GET /api/tastetest` | | `{overall, sessions: [...]}` |
 
-`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], watched: [id], channels: {channelId: {rule, name}}}`.
+`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], started: [the same], watched: [id], channels: {channelId: {rule, name}}}`.
 
 ## Taste test
 

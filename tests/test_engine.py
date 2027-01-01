@@ -97,6 +97,7 @@ def generated(r):
                           ratings=lambda: {id: {"good": r.choice([True, False, None]), "title": text(r), "channel": r.choice(channels)[1], "secs": number(r, 0, 6000)}
                                            for id in some(ids + ["r1", "r2"], 20)},
                           watched=lambda: some(ids, 5), follow=lambda: some(["UC0", "UC1", "UCx", ""], 3), block=lambda: some(["UC2", "UC3", "UCy", ""], 2),
+                          seen=lambda: {id: r.choice([0, 1, 2, 3, 10, 11, -4, 2.5, 1e9]) for id in some(ids + ["r1"], 20)},
                           tuning=lambda: {k: r.choice([None, x, x * 2, -x, 0, 1e9, -1e9, x / 3]) for k, x in rank.DEFAULTS.items() if r.random() < .6}).items():
         if r.random() < .8: request[key] = make() if r.random() < .95 else None
     return request
@@ -136,7 +137,7 @@ class Engine(unittest.TestCase):
         self.assertGreater(sum(map(len, self.same(request)["feeds"].values())), 300)
         channels = sorted({v["channel_id"] for v in request["videos"] if v["channel_id"]})
         self.same({**request, "ratings": {}, "per_channel": 1})
-        self.same({**request, "follow": channels[::3], "block": channels[1::3], "watched": [v["id"] for v in request["videos"][::5]],
+        self.same({**request, "follow": channels[::3], "block": channels[1::3], "watched": [v["id"] for v in request["videos"][::5]], "seen": {v["id"]: n % 13 for n, v in enumerate(request["videos"][::3])},
                    "tuning": dict(match=.6, niche=.1, hype=-1, niche_views=900, min_secs=1200, max_views=1_000_000)})
 
     def test_edges(self):

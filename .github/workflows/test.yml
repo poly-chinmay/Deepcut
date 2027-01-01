@@ -18,6 +18,20 @@ jobs:
       - run: python -m unittest discover -s tests -v      # without Blood, so this also tests the Python fallback
       - run: python server/eval.py
 
+  computers:                                            # what the person runs is a Mac or Windows, not the Linux above
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s tests
+
   engine:
     runs-on: ubuntu-24.04
     steps:

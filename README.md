@@ -11,6 +11,8 @@ Thumbnails were blocked on the machine that took this picture, so it shows the p
 ## What it does
 
 - **Feed.** Videos from your topics in turn, each with the reason and the numbers behind it. Rate, hide or save them, and follow or hide whole channels.
+- **A new mix every day.** What your feed has already shown sinks a little each day, so other good videos get their turn.
+- **Continue watching.** A talk you opened waits at the top until you say you finished it.
 - **Find.** Search everything in the library, now more than 8,300 videos from over 220 channels.
 - **Topics.** 28 to choose from, or add your own. Deepcut then looks for videos and channels about it.
 - **Your taste.** See what your ratings taught it, take any of it back, and move sliders to change the ranking while a preview follows.
@@ -60,6 +62,7 @@ score = 0.35 match     topic in the title, or less for the description or a chan
       + 0.20 depth     grows from 8 to 45 minutes
       + 0.15 lasting   grows with age up to a year, 0 for news
       - 0.30 hype      clickbait words, hashtags, shouting
+      - seen           0.08 for each earlier day your feed showed it, so the top moves on
       + taste          at most 0.10 up or down from your ratings, and 0.10 for channels you follow
 ```
 
@@ -87,8 +90,8 @@ The taste test was built to answer this fairly. No results are in yet. It has it
 ## Tests
 
 ```
-python3 -m unittest discover -s tests     # 137 tests: collector, library, server, ranking, and Blood against Python
-node tests/app.e2e.js                     # 28 checks of the real extension in Chromium, needs Playwright
+python3 -m unittest discover -s tests     # 142 tests: collector, library, server, ranking, and Blood against Python
+node tests/app.e2e.js                     # 29 checks of the real extension in Chromium, needs Playwright
 ```
 
 GitHub Actions runs both, with and without Blood. `tools/build_demo.py` rebuilds the web demo, `tools/record_demo.js` the video and screenshots, and `tools/build_library.py` the saved library.
@@ -99,5 +102,5 @@ GitHub Actions runs both, with and without Blood. `tools/build_demo.py` rebuilds
 - Blood is early pre-alpha, so its version is pinned. It does no networking here.
 - About 1,400 older videos have no channel id yet, so their channels can't be followed or hidden.
 - It reads titles and descriptions, not the videos. A dull talk with a good title scores well.
-- Developed and tested on Linux. macOS, Windows and real thumbnails are untested.
+- Developed on Linux. It also runs on a Mac, and the Python tests run on macOS and Windows. The app itself has not been tried on Windows.
 - Topics and hype words are mostly English.

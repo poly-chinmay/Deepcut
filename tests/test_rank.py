@@ -133,6 +133,14 @@ class Channels(unittest.TestCase):
         big = self.channel("Glacier ice", "Glacier rock", views=10**7)
         self.assertEqual(ids(feed(*big, video("w", "A walk", ranks=[], linked=True, channel_id="UCgeo"))), ["w"])
 
+    def test_seen(self):
+        def both(days): return feed(video("a", "Glacier ice"), video("b", "Glacier rock"), seen={"a": days})
+        for days, lost in ((0, 0), (1, .08), (3, .24), (10, .8), (500, .8)):
+            got = {v["id"]: v for v in both(days)}
+            self.assertAlmostEqual(got["b"]["score"] - got["a"]["score"], lost)
+            self.assertEqual((got["a"]["seen"], got["b"]["seen"]), (lost, 0))
+        self.assertEqual(ids(both(1)), ["b", "a"])
+
     def test_follow(self):
         got = feed(video("a", "Glacier ice"), video("b", "Glacier rock"), follow=["UCb"])
         self.assertEqual(ids(got), ["b", "a"])

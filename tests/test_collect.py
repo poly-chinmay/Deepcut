@@ -1,5 +1,5 @@
 """Collector tests, with the real library, a made up clock and no network. Run: python3 -m unittest tests/test_collect.py"""
-import json, sys, threading, time, unittest, urllib.parse
+import os, json, sys, threading, time, unittest, urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -351,7 +351,7 @@ class Thread(CollectorCase):
             if len(naps) == 3: self.collector.ended.set()
         self.collector = collect.Collector(self.library, self.download, lambda: self.clock, sleep)
         self.library.settings = lambda: 1 / 0
-        noise, sys.stderr = sys.stderr, open("/dev/null", "w")
+        noise, sys.stderr = sys.stderr, open(os.devnull, "w")
         try:
             self.collector.start()
             self.collector.thread.join(5)

@@ -10,7 +10,11 @@ const demoApi = (() => {
   const refuse = (status, message) => { throw Object.assign(new Error(message), { status }) }
 
   const videos = new Map(library.videos.map(v => [v.id, v]))
-  const load = () => store.get('demo', isObject, { settings: { picks: [], length: 'any', tuning: {}, onboarded: false }, ratings: {}, saved: [], watched: [], channels: {}, custom: [], tests: [] })
+  // It opens on a full feed: a visitor should see what this does before being asked for anything.
+  const PICKS = ['ai-agents', 'databases', 'history-of-technology'].filter(id => library.topics.some(t => t.id === id))
+  const load = () => ({ settings: { picks: PICKS, length: 'any', tuning: {}, onboarded: PICKS.length > 0 }, ratings: {}, saved: [], started: [], shown: {}, watched: [], channels: {}, custom: [], tests: [],
+    ...store.get('demo', isObject, {}) })
+  const today = () => { const now = new Date(); return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000) }
   let me = load()
   addEventListener('storage', event => { if (event.key === 'deepcut.demo') me = load() })     // another tab changed it
   const keep = () => { store.set('demo', me); return { ok: true } }
@@ -40,7 +44,8 @@ const demoApi = (() => {
   const rated = () => Object.entries(me.ratings).filter(([id]) => videos.has(id))
   const personal = () => ({
     ratings: Object.fromEntries(rated().map(([id, r]) => { const { title, channel, secs } = videos.get(id); return [id, { good: r.good, title, channel, secs }] })),
-    watched: me.watched, tuning: me.settings.tuning,
+    watched: [...me.watched, ...me.started], tuning: me.settings.tuning,
+    seen: Object.fromEntries(Object.entries(me.shown).map(([id, days]) => [id, days.filter(day => day < today() && day >= today() - 30).length]).filter(([, n]) => n)),
     follow: Object.keys(me.channels).filter(id => me.channels[id].rule === 'follow'),
     block: Object.keys(me.channels).filter(id => me.channels[id].rule === 'block'),
   })
@@ -94,7 +99,7 @@ const demoApi = (() => {
     async state() {
       const topics = allTopics().map(t => ({ id: t.id, name: t.name, group: t.group, custom: Boolean(t.custom), count: t.count ?? hits.get(t.id).size, at: library.at ?? null }))
       return { version: 2, engine: 'Blood', topics, settings: me.settings, collector: null, counts: { videos: videos.size, channels: library.channels.length },
-        actions: { ratings: Object.fromEntries(rated().map(([id, r]) => [id, r.good])), saved: me.saved.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), watched: me.watched, channels: me.channels } }
+        actions: { ratings: Object.fromEntries(rated().map(([id, r]) => [id, r.good])), saved: me.saved.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), started: me.started.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), watched: me.watched, channels: me.channels } }
     },
     async feed(ids) {
       const { feeds } = await rank(allTopics().filter(t => ids.includes(t.id)), { mine: personal() })
@@ -109,9 +114,11 @@ const demoApi = (() => {
       const { taste } = await rank([], { mine: personal() })
       return { taste, tuning: me.settings.tuning, defaults: DEFAULTS, ratings: rated().reverse().map(([id, r]) => ({ id, title: videos.get(id).title, channel: videos.get(id).channel, ...r })) }
     },
-    async rate(id, good, topic) { delete me.ratings[id]; if (good !== null) me.ratings[id] = { good, topic }; return keep() },
+    async rate(id, good, topic) { delete me.ratings[id]; if (good !== null) me.ratings[id] = { good, topic }; if (good === false) me.started = me.started.filter(v => v !== id); return keep() },
+    async started(id, on) { me.started = [...(on ? [id] : []), ...me.started.filter(v => v !== id)]; return keep() },
+    async shown(ids) { for (const id of ids) me.shown[id] = [...new Set([...me.shown[id] ?? [], today()])].slice(-30); return keep() },
     async save(id, on) { me.saved = [...(on ? [id] : []), ...me.saved.filter(v => v !== id)]; return keep() },
-    async watched(id, on) { me.watched = [...me.watched.filter(v => v !== id), ...(on ? [id] : [])]; return keep() },
+    async watched(id, on) { if (on) me.started = me.started.filter(v => v !== id); me.watched = [...me.watched.filter(v => v !== id), ...(on ? [id] : [])]; return keep() },
     async channel(id, rule) { if (rule) me.channels[id] = { rule, name: library.channels.find(c => c.id === id)?.name ?? [...videos.values()].find(v => v.channel_id === id)?.channel }; else delete me.channels[id]; return keep() },
     async settings(changes) { Object.assign(me.settings, changes); keep(); return { settings: me.settings } },
     async addTopic(name) {
@@ -131,7 +138,7 @@ const demoApi = (() => {
       const topic = allTopics().find(t => t.id === id), open = me.tests.find(t => t.topic === id && !t.answers && t.videos.every(v => videos.has(v)))
       if (!topic) refuse(404, 'That topic doesn’t exist.')
       if (open) return publicTest(open)
-      const skip = new Set([...Object.keys(me.ratings), ...me.watched, ...me.tests.flatMap(t => t.videos)])
+      const skip = new Set([...Object.keys(me.ratings), ...me.watched, ...me.started, ...me.tests.flatMap(t => t.videos)])
       const { feeds } = await rank([topic], { n: SIDE, isCandidate: (v, h) => h.ranks.length && !skip.has(v) })
       const searches = library.searches.filter(s => s.topic === id).map(s => s.ids.filter(v => videos.has(v) && !skip.has(v))), youtube = []
       while (youtube.length < SIDE && searches.some(s => s.length)) for (const s of searches) {
