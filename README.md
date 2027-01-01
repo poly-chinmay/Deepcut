@@ -90,7 +90,7 @@ The taste test was built to answer this fairly. No results are in yet. It has it
 ## Tests
 
 ```
-python3 -m unittest discover -s tests     # 142 tests: collector, library, server, ranking, and Blood against Python
+python3 -m unittest discover -s tests     # 144 tests: collector, library, server, ranking, and Blood against Python
 node tests/app.e2e.js                     # 29 checks of the real extension in Chromium, needs Playwright
 ```
 
@@ -100,7 +100,7 @@ GitHub Actions runs both, with and without Blood. `tools/build_demo.py` rebuilds
 
 - Reading YouTube's pages automatically is against its terms of service, and it can block you or change its pages at any time. This is a personal project, not a service.
 - Blood is early pre-alpha, so its version is pinned. It does no networking here.
-- About 1,400 older videos have no channel id yet, so their channels can't be followed or hidden.
+- About 1,400 older videos came without a channel id. Deepcut goes by the channel's name for those, so two channels with the same name count as one until it learns their ids.
 - It reads titles and descriptions, not the videos. A dull talk with a good title scores well.
 - Developed on Linux. It also runs on a Mac, and the Python tests run on macOS and Windows. The app itself has not been tried on Windows.
 - Topics and hype words are mostly English.

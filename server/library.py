@@ -11,6 +11,11 @@ MAX_CUSTOM = 30
 CUSTOM_GROUP = "Your topics"
 DAY = 86400
 FIELDS = ("id", "title", "channel", "channel_id", "views", "secs", "published_at", "snippet")
+# About 1,400 older videos came without a channel id. Outside the videos table their channel goes by its name, so it can be
+# followed and hidden like any other. When YouTube gives the id, learn_channel() moves everything over.
+BY_NAME = "name:"
+CHANNEL = f"coalesce(videos.channel_id, '{BY_NAME}' || videos.channel)"
+COLUMNS = ", ".join(CHANNEL if f == "channel_id" else f"videos.{f}" for f in FIELDS)
 # How exact YouTube's "3 months ago" is. A smaller unit replaces an estimate made from a bigger one.
 REMEMBER = 30                        # days a video counts as shown; after that it may come back to the top
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
@@ -233,16 +238,28 @@ class Library:
             if not title: continue
             # Without age_unit it follows from the age, because YouTube always shows the largest unit that fits.
             unit = None if published is None else UNITS.get(v.get("age_unit")) or max((u for u in UNITS.values() if u <= at - published + 60), default=1)
+            channel_id, name = text_or_none(v.get("channel_id")) or channel[0], text_or_none(v.get("channel")) or text_or_none(channel[1])
+            if channel_id: self.learn_channel(v["id"], channel_id, name)
             self.db.execute("""INSERT INTO videos (id, title, channel, channel_id, views, secs, published_at, snippet, unit) VALUES (?,?,?,?,?,?,?,?,?)
                 ON CONFLICT (id) DO UPDATE SET title = excluded.title, channel = coalesce(excluded.channel, channel),
                 channel_id = coalesce(excluded.channel_id, channel_id), views = coalesce(excluded.views, views), secs = coalesce(excluded.secs, secs),
                 snippet = coalesce(excluded.snippet, snippet),
                 published_at = CASE WHEN unit IS NULL OR excluded.unit < unit THEN coalesce(excluded.published_at, published_at) ELSE published_at END,
                 unit = CASE WHEN unit IS NULL OR excluded.unit < unit THEN coalesce(excluded.unit, unit) ELSE unit END""",
-                (v["id"], title, text_or_none(v.get("channel")) or text_or_none(channel[1]), text_or_none(v.get("channel_id")) or channel[0],
+                (v["id"], title, name, channel_id,
                  whole(v.get("views")), whole(v.get("secs")), published, text_or_none(v.get("snippet"), 500), unit))
             ids.append(v["id"])
         return ids
+
+    def learn_channel(self, video, channel_id, name):
+        """A video we had without a channel id has one now: so has the rest of that channel, and what you said about it."""
+        old = self.db.execute("SELECT channel FROM videos WHERE id = ? AND channel_id IS NULL AND channel IS NOT NULL", (video,)).fetchone()
+        for known in {old and old[0], name} - {None}:
+            ruled = self.db.execute("SELECT 1 FROM rules WHERE channel = ?", (BY_NAME + known,)).fetchone()
+            if not ruled and not (old and known == old[0]): continue
+            self.db.execute("UPDATE videos SET channel_id = ? WHERE channel = ? AND channel_id IS NULL", (channel_id, known))
+            self.db.execute("INSERT OR IGNORE INTO rules SELECT ?, rule, name FROM rules WHERE channel = ?", (channel_id, BY_NAME + known))
+            self.db.execute("DELETE FROM rules WHERE channel = ?", (BY_NAME + known,))
 
     def put_search(self, topic_id, query, ids, at):
         if query not in self.all_topics().get(topic_id, {}).get("queries", ()): return False
@@ -408,7 +425,7 @@ class Library:
         found = {}
         for i in range(0, len(ids), 500):                           # older SQLite takes at most 999 values at once
             part = ids[i:i + 500]
-            for row in self.rows(f"SELECT {', '.join(FIELDS)} FROM videos WHERE id IN ({marks(part)})", *part): found[row[0]] = dict(zip(FIELDS, row))
+            for row in self.rows(f"SELECT {COLUMNS} FROM videos WHERE id IN ({marks(part)})", *part): found[row[0]] = dict(zip(FIELDS, row))
         return [found[i] for i in ids if i in found]
 
     def with_topic(self, videos):
@@ -480,11 +497,15 @@ class Library:
         if rule not in ("follow", "block", None): raise Refused(400, "A channel can be followed, blocked or neither.")
         with self.change() as db:
             if not isinstance(channel_id, str) or clean(channel_id) != channel_id: raise Refused(400, "That channel isn't valid.")
+            if channel_id.startswith(BY_NAME):                      # a page that was open for long may not know the id yet
+                ids = [r[0] for r in db.execute("SELECT DISTINCT channel_id FROM videos WHERE channel = ?", (channel_id[len(BY_NAME):],))]
+                if len(ids) == 1 and ids[0]: channel_id = ids[0]
             if rule is None:
                 db.execute("DELETE FROM rules WHERE channel = ?", (channel_id,))
                 return
             name = db.execute("""SELECT name FROM channels WHERE id = ?1 AND name IS NOT NULL UNION ALL
-                SELECT channel FROM videos WHERE channel_id = ?1 LIMIT 1""", (channel_id,)).fetchone()
+                SELECT channel FROM videos WHERE channel_id = ?1 UNION ALL
+                SELECT channel FROM videos WHERE ?2 || channel = ?1 AND channel_id IS NULL LIMIT 1""", (channel_id, BY_NAME)).fetchone()
             if not name: raise Refused(404, "That channel isn't in the library.")
             db.execute("INSERT OR REPLACE INTO rules VALUES (?,?,?)", (channel_id, rule, name[0]))
 
@@ -514,7 +535,7 @@ class Library:
     def find(self, text, n=40):
         """Videos with every word, best first, without blocked channels."""
         words = [w for w in re.findall(r"[^\W_]+", clean(text, 200)) if w] if isinstance(text, str) else []
-        columns, allowed = ", ".join(f"videos.{f}" for f in FIELDS), "coalesce(videos.channel_id, '') NOT IN (SELECT channel FROM rules WHERE rule = 'block')"
+        columns, allowed = COLUMNS, f"coalesce({CHANNEL}, '') NOT IN (SELECT channel FROM rules WHERE rule = 'block')"
         found = []
         if words and self.full_text:
             found = self.rows(f"""SELECT {columns} FROM words JOIN videos ON n = words.rowid WHERE words MATCH ? AND {allowed}

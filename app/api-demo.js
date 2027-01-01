@@ -9,7 +9,7 @@ const demoApi = (() => {
   const DEFAULTS = { match: .35, found: .25, niche: .25, lasting: .15, depth: .2, hype: -.3, niche_views: 8000, min_secs: 480, max_views: 100000 }   // as in server/rank.py
   const refuse = (status, message) => { throw Object.assign(new Error(message), { status }) }
 
-  const videos = new Map(library.videos.map(v => [v.id, v]))
+  const videos = new Map(library.videos.map(v => [v.id, { ...v, channel_id: v.channel_id ?? (v.channel ? 'name:' + v.channel : null) }]))     // as in server/library.py
   // It opens on a full feed: a visitor should see what this does before being asked for anything.
   const PICKS = ['ai-agents', 'databases', 'history-of-technology'].filter(id => library.topics.some(t => t.id === id))
   const load = () => ({ settings: { picks: PICKS, length: 'any', tuning: {}, onboarded: PICKS.length > 0 }, ratings: {}, saved: [], started: [], shown: {}, watched: [], channels: {}, custom: [], tests: [],

@@ -220,6 +220,28 @@ class Personal(LibraryCase):
         out = json.loads(json.dumps(lib.export()))
         self.assertEqual((len(out["ratings"]), len(out["saved"]), out["watched"][0]["id"]), (2, 2, "d"))
 
+    def test_a_channel_without_an_id_goes_by_its_name(self):
+        lib = self.lib
+        def old(id, **k): return video(id, channel="Old Talks", channel_id=None, **k)
+        lib.save_search("alpha", "alpha q0", [old("x"), old("y"), video("z", channel=None, channel_id=None)], NOW)
+        self.assertEqual([v["channel_id"] for v in lib.videos(["x", "y", "z"])], ["name:Old Talks"] * 2 + [None])
+        self.assertEqual({v["channel_id"] for v in lib.rank_input(["alpha"])["videos"]}, {"name:Old Talks", None})
+        lib.set_channel("name:Old Talks", "block")
+        self.assertEqual((lib.personal_input()["block"], lib.find("x talk")), (["name:Old Talks"], []))
+        self.refused(404, lib.set_channel, "name:Nobody", "follow")
+        lib.save_search("alpha", "alpha q0", [video("x", channel="Old Talks", channel_id="UC_old"), old("y")], NOW)        # YouTube tells its id
+        self.assertEqual([v["channel_id"] for v in lib.videos(["x", "y"])], ["UC_old"] * 2)
+        self.assertEqual(lib.actions()["channels"], {"UC_old": {"rule": "block", "name": "Old Talks"}})
+        lib.set_channel("name:Old Talks", None)                                # from a page that was still open
+        self.assertEqual(lib.actions()["channels"], {})
+
+    def test_a_rule_by_name_covers_new_videos_with_an_id(self):
+        self.lib.save_search("alpha", "alpha q0", [video("x", channel="Old Talks", channel_id=None)], NOW)
+        self.lib.set_channel("name:Old Talks", "follow")
+        self.lib.save_search("alpha", "alpha q1", [video("new", channel="Old Talks", channel_id="UC_old")], NOW)
+        self.assertEqual(self.lib.personal_input()["follow"], ["UC_old"])
+        self.assertEqual(self.lib.videos(["x"])[0]["channel_id"], "UC_old")
+
     def test_started_and_shown(self):
         lib, now = self.lib, time.time()
         for i in "abc": lib.started(i, True)

@@ -37,7 +37,7 @@ What the collector writes, and what the library stores. Missing values are `null
 YouTube stopped answering after about 40 searches in a row, so searching is the scarce part. One channel page lists about 30 videos with their lengths for one request. So channels are the main source, and search is only for finding new channels and videos.
 
 - **Channel page** `https://www.youtube.com/channel/<UC id>/videos?hl=en&gl=US`, or `/@handle/videos` the first time. Its data is in `ytInitialData` as `lockupViewModel` (older pages: `videoRenderer`).
-- **Search page**, as in the prototype. The parser now also reads the channel id.
+- **Search page**, as in the prototype. The parser now also reads the channel id. A video without one is given out with `channel_id: "name:<channel>"`, and rules on it move to the real id when a page gives it.
 - **Budget per rolling 24 hours:** 12 searches and 60 channel pages. One request at a time, 6 to 10 seconds apart. Kept in the library, so a restart doesn't reset it.
 - **A block** (captcha, consent page, 403, 429) stops everything for 6 hours, then 12, 24, at most 48. A successful page resets the next rest to 6. Nothing is retried during a rest, not even by a click.
 - **Order of work:** 1. picked topics with no videos; 2. topics the user asked to refresh; 3. channels that are due; 4. searches older than 14 days. A channel is due after 1 to 14 days, depending on how often it posts.
