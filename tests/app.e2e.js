@@ -1,11 +1,11 @@
-// End to end test of the new tab: node tests/app.e2e.js
-// Runs the real extension in Chromium against a small mock of the feed server.
+// End to end test of the app: node tests/app.e2e.js
+// Runs the real extension, the page on the local address and the web demo in Chromium, against tests/mock_server.js.
 // PORT=8790 uses another port, SHOTS=folder also saves screenshots.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
+const { makeMock, makeVideo, EVIL } = require('./mock_server.js')
 
 let playwright
 try { playwright = require('playwright') } catch { playwright = require('/opt/node-tools/node_modules/playwright') }
@@ -13,110 +13,33 @@ const { chromium } = playwright
 
 const PORT = Number(process.env.PORT || 8787)
 const SHOTS = process.env.SHOTS
-const SOURCE = path.join(__dirname, '..', 'extension')
+const APP = path.join(__dirname, '..', 'app')
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'deepcut-e2e-'))
+const mock = makeMock()
 
-// Fixture: three fields, six topics. Every topic has 8 videos of 12, 35 and 80 minutes, and one shared video.
-const EVIL = '<img src=x onerror="window.hacked=1"> & <b>bold</b>'
-const NAMES = [['ai-agents', 'AI agents', 'AI engineering'], ['llm-evals', 'LLM evals', 'AI engineering'], ['type-design', 'Type design', 'Design'],
-  ['motion', 'Motion design', 'Design'], ['compilers', 'Compilers', 'Programming'], ['databases', 'Database internals', 'Programming']]
-const video = (topic, n) => ({
-  id: n === 7 ? 'shared' : `${topic}-${n}`, title: topic === 'ai-agents' && n === 0 ? EVIL : `${topic} talk number ${n}`, channel: `Channel ${n}`,
-  views: n === 1 ? null : 1200 * (n + 1), published: n ? `${n}mo ago` : 'Streamed 2y ago', secs: [720, 2100, 4800][n % 3], score: 1 - n / 10,
-  why: ['topic is in the title', 'under 25,000 views', 'a year or more old'], parts: { match: 1, niche: 0.8, hype: 0 },
-})
-function fixture() {
-  const at = Math.floor(Date.now() / 1000) - 7200
-  return {
-    version: 1,
-    topics: NAMES.map(([id, name, group]) => ({ id, name, group, custom: false, at, count: 8 })),
-    feeds: Object.fromEntries(NAMES.map(([id]) => [id, { at, reader: 'Python', videos: [...Array(8).keys()].map(n => video(id, n)) }])),
-    candidates: {},
-  }
-}
-
-// Mock server
-const data = fixture()
-// Known to the server only, and never fetched
-data.topics.push({ id: 'jazz', name: 'Jazz', group: 'Music', custom: false, at: null, count: 0 })
-const mock = { ratings: {}, job: null, polls: 0, refreshed: [], added: 0, block: false, refused: [], server: null }
-
-function answer(req, res, body) {
-  const send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)) }
-  const origin = req.headers.origin
-  if (origin && !origin.startsWith('chrome-extension://') || req.method !== 'GET' && req.headers['x-feed'] !== '1') {
-    mock.refused.push(req.method + ' ' + req.url)
-    return send(403, { error: 'Not allowed.' })
-  }
-  const route = req.method + ' ' + req.url
-  if (route === 'GET /state') return send(200, { version: 1, topics: data.topics, job: mock.job })
-  if (route === 'GET /ratings') return send(200, { ratings: mock.ratings })
-  if (route === 'GET /feed') {
-    // A good rating moves that video to the front, as the real ranking could.
-    const feeds = Object.fromEntries(Object.entries(data.feeds).map(([id, feed]) => [id, { ...feed, videos: feed.videos
-      .filter(v => mock.ratings[v.id]?.good !== false)
-      .sort((a, b) => Number(mock.ratings[b.id]?.good === true) - Number(mock.ratings[a.id]?.good === true)) }]))
-    return send(200, { feeds })
-  }
-  if (route === 'GET /job') {
-    if (mock.job?.state === 'running') {
-      mock.polls++
-      mock.job.done = Math.min(mock.job.total, mock.job.done + 3)
-      if (mock.block && mock.job.done > 3) Object.assign(mock.job, { state: 'failed', message: 'YouTube asked for a check, so the update stopped.' })
-      else if (mock.job.done === mock.job.total) {
-        for (const id of mock.job.topics) data.feeds[id] = { at: Date.now() / 1000, reader: 'Python', videos: [{ ...video(id, 1), id: id + '-new', title: id + ' brand new' }, ...(data.feeds[id]?.videos ?? [])] }
-        Object.assign(mock.job, { state: 'done', message: 'Found new videos.' })
-      }
-    }
-    return send(200, { job: mock.job })
-  }
-  if (route === 'POST /refresh') {
-    if (mock.job?.state === 'running') return send(409, { error: 'An update is already running.' })
-    mock.refreshed.push(body.topics)
-    mock.job = { state: 'running', done: 0, total: 10, topics: body.topics, fresh: [], message: '' }
-    return send(202, { job: mock.job })
-  }
-  if (route === 'POST /topics') {
-    mock.added++
-    if (data.topics.some(t => t.name.toLowerCase() === body.name.toLowerCase())) return send(409, { error: 'You already have that topic.' })
-    const topic = { id: body.name.toLowerCase().replaceAll(' ', '-'), name: body.name, group: 'Custom', custom: true, at: null, count: 0 }
-    data.topics.push(topic)
-    return send(201, { topic })
-  }
-  if (req.method === 'DELETE' && req.url.startsWith('/topics/')) {
-    const id = req.url.slice(8)
-    data.topics = data.topics.filter(t => t.id !== id)
-    delete data.feeds[id]
-    return send(200, { ok: true })
-  }
-  if (route === 'POST /rate') {
-    const { id, ...rating } = body
-    if (rating.good === null) delete mock.ratings[id]
-    else mock.ratings[id] = rating
-    return send(200, { ok: true })
-  }
-  send(404, { error: 'Not found.' })
-}
-const startServer = () => new Promise((resolve, reject) => {
-  mock.server = http.createServer((req, res) => {
-    let text = ''
-    req.on('data', part => { text += part })
-    req.on('end', () => answer(req, res, text ? JSON.parse(text) : {}))
-  })
-  mock.server.once('error', reject).listen(PORT, '127.0.0.1', resolve)
-})
-const stopServer = () => new Promise(resolve => { mock.server.close(resolve); mock.server.closeAllConnections() })
-
-// A copy of the extension with the fixture as its saved feed
+/** The extension, on the test's port. */
 function copyExtension() {
   const dir = path.join(TMP, 'extension')
-  fs.cpSync(SOURCE, dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'saved-feed.json'), JSON.stringify(fixture()))
+  fs.cpSync(APP, dir, { recursive: true })
   for (const file of ['api.js', 'manifest.json']) {
     const full = path.join(dir, file)
     fs.writeFileSync(full, fs.readFileSync(full, 'utf8').replaceAll('127.0.0.1:8787', '127.0.0.1:' + PORT))
   }
   return dir
+}
+
+/** The demo as one file, as tools/build_demo.py makes it, with a small made-up library. */
+function demoPage() {
+  const read = file => fs.readFileSync(path.join(APP, file), 'utf8')
+  const topics = [{ id: 'ai', name: 'Agents', group: 'Tech', terms: ['agents'] }, { id: 'type', name: 'Type design', group: 'Design', terms: ['type'] }]
+  // Titles differ enough not to count as the same talk.
+  const words = 'amber birch cedar dune ember fjord grove heath inlet jetty knoll lagoon marsh north orchard prairie quarry ridge summit tundra'.split(' ')
+  const videos = topics.flatMap(t => words.map((w, n) => ({ ...makeVideo(t.id, t.name, n), id: `${t.id}-${n}`, title: n ? `${t.name} ${w} ${words[(n + 7) % 20]} lecture` : `${t.name} ${EVIL}`, channel: `Channel ${w}`, channel_id: 'UC' + w, views: 900 * (n + 1) })))
+  const searches = topics.flatMap(t => [0, 1].map(q => ({ topic: t.id, query: 'q' + q, at: 1, ids: videos.filter(v => v.id.startsWith(t.id + '-')).map(v => v.id).slice(q * 10, q * 10 + 10) })))
+  const library = JSON.stringify({ version: 2, at: 1798700000, topics, searches, videos, channels: words.map(w => ({ id: 'UC' + w, name: 'Channel ' + w, topics: [] })) }).replaceAll('<', '\\u003c')
+  const data = `<script>window.DEEPCUT_LIBRARY = ${library}; window.DEEPCUT_ENGINE = '${fs.readFileSync(path.join(APP, 'engine.wasm')).toString('base64')}'</script><script>${read('engine.js').replace('export ', '')}</script>`
+  return read('index.html').replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${read('app.css')}</style>`)
+    .replace('<script', () => data + '<script').replace(/<script src="([^"]+)"><\/script>/g, (_, file) => `<script>${read(file)}</script>`)
 }
 
 /** Runs in the page: every visible text whose colour is too close to what is behind it. */
@@ -153,26 +76,32 @@ async function main() {
     args: ['--disable-extensions-except=' + dir, '--load-extension=' + dir],
   })
   const problems = []
-  // Thumbnails and the stopped server fail on purpose; anything else is a bug.
   await context.route('https://i.ytimg.com/**', route => route.abort())
-  const openTab = async () => {
+  await context.route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>A video</title>' }))
+  const openPage = async address => {
     const page = await context.newPage()
     page.on('pageerror', error => problems.push(String(error)))
-    page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(message.text()) })
-    await page.goto('chrome://newtab')
-    await page.locator('h1:not(:empty)').waitFor()
+    // Thumbnails and the stopped server fail on purpose; anything else is a bug.
+    page.on('console', message => { if (['error', 'warning'].includes(message.type()) && !/Failed to load resource|That is broken|Error: (You already|Something went wrong in)/.test(message.text())) problems.push(message.text()) })
+    await page.goto(address)
     return page
   }
+  const openTab = async () => { const page = await openPage('chrome://newtab'); await page.locator('#view > :not(.loading)').first().waitFor(); return page }
   const titles = page => page.locator('.grid h2').allTextContents()
-  const button = (page, name) => page.getByRole('button', { name, exact: true })
+  const ids = page => page.locator('.grid article h2 a').evaluateAll(all => all.map(a => new URL(a.href).searchParams.get('v')))
+  const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' })
   const focused = page => page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent)
+  const go = (page, view) => page.locator(`#nav [data-view=${view}]`).click()
+  const wake = page => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const sent = (text, what = text) => until(() => mock.calls.includes(text), what)
   const shot = async (page, name) => {
     if (!SHOTS) return
     fs.mkdirSync(SHOTS, { recursive: true })
-    await page.evaluate(() => scrollTo(0, 0))
-    for (const width of [400, 1280]) for (const colorScheme of ['light', 'dark']) {
-      await page.setViewportSize({ width, height: 850 })
+    for (const width of [1440, 820, 390]) for (const colorScheme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height: 900 })
       await page.emulateMedia({ colorScheme })
+      await page.evaluate(() => scrollTo(0, 0))
+      await page.waitForTimeout(300)
       await page.screenshot({ path: path.join(SHOTS, `${name}-${width}-${colorScheme}.png`) })
     }
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -181,85 +110,113 @@ async function main() {
 
   let page = await openTab()
 
-  await step('first run with the server off: topics by field, at least one needed', async () => {
-    assert.equal(await page.locator('.group h2').count(), 3)
-    assert.equal(await page.locator('.pick').count(), 6)
+  await step('first run with the server off says how to start it', async () => {
+    await page.getByText('Deepcut is not running yet.').waitFor()
+    assert.match(await page.locator('#offline').innerText(), /start\.(sh|bat)/)
+    assert.ok(await page.locator('#nav').isHidden())
+    await shot(page, 'first-off')
+  })
+
+  await step('first run: topics appear by themselves, and at least one is needed', async () => {
+    await mock.start(PORT)
+    await wake(page)
+    await page.locator('.pick').first().waitFor()
+    assert.equal(await page.locator('.group h2').count(), 4)
     assert.ok(await page.locator('#done').isDisabled())
-    await page.locator('#offline').waitFor()
-    assert.match(await page.locator('#offline').textContent(), /python3 server\/server\.py/)
-    assert.ok(await page.locator('#add').isHidden())
-    await shot(page, 'first-run')
-  })
-
-  await step('picking by keyboard leads to an evenly mixed feed', async () => {
-    await button(page, 'AI agents').focus()
+    await button(page, /^AI agents/).focus()
     await page.keyboard.press('Space')
-    await button(page, 'Type design').focus()
-    await page.keyboard.press('Enter')
-    await page.locator('#done').focus()
-    await page.keyboard.press('Enter')
-    const topics = await page.locator('.topic').allTextContents()
-    assert.deepEqual(topics.slice(0, 4), ['AI agents', 'Type design', 'AI agents', 'Type design'])
-    assert.equal(topics.length, 15)                    // 8 + 8, the shared video once
+    assert.match(await focused(page), /^AI agents/, 'focus stays')
+    assert.equal(await button(page, /^AI agents/).getAttribute('aria-pressed'), 'true')
+    await button(page, /^Type design/).click()
+    await shot(page, 'first')
+    await page.locator('#done').click()
+    await page.locator('.grid').waitFor()
+    await until(() => mock.settings.onboarded && mock.settings.picks.length === 2, 'settings on the server')
   })
 
-  await step('data is shown as text, never as markup', async () => {
-    assert.equal((await titles(page))[0], EVIL)
+  await step('the feed mixes topics, and data is text, never markup', async () => {
+    assert.deepEqual((await page.locator('.topic').allTextContents()).slice(0, 4), ['AI agents', 'Type design', 'AI agents', 'Type design'])
+    await go(page, 'find')
+    await page.getByLabel('Search all videos').fill('onerror')
+    await page.getByText('1 video for').waitFor()
+    assert.deepEqual(await titles(page), [EVIL])
     assert.equal(await page.evaluate(() => window.hacked), undefined)
-    assert.match(await page.locator('.grid a').first().getAttribute('href'), /^https:\/\/www\.youtube\.com\/watch\?v=ai-agents-0$/)
-    const first = await page.locator('.grid li').first().innerText()
-    assert.match(first, /Channel 0, 1\.2K views, Streamed 2 years ago/)
-    assert.match(first, /It has under 25,000 views and is a year or more old\./)
+    await go(page, 'feed')
+    await shot(page, 'feed')
   })
 
   await step('hide keeps the other cards in place, moves focus to Undo, and can be undone', async () => {
-    const before = await titles(page)
-    const place = () => page.locator('.grid li').nth(4).evaluate(li => [li.offsetLeft, li.offsetTop, li.offsetWidth, li.offsetHeight])
-    const box = await place()
+    const before = await titles(page), id = (await ids(page))[2]
+    const where = () => page.locator('.grid li').nth(4).evaluate(li => [li.offsetLeft, li.offsetTop, li.offsetWidth, li.offsetHeight])
+    const box = await where()
     await button(page, 'Not for me: ' + before[2]).click()
     assert.match(await focused(page), /^Undo/)
-    assert.deepEqual(await place(), box)
+    assert.deepEqual(await where(), box)
+    await sent(`rate ${id} false`)
     await page.keyboard.press('Enter')
     assert.deepEqual(await titles(page), before)
-    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'A')
+    await sent(`rate ${id} null`)
   })
 
-  await step('ratings made offline are sent when the server comes back on focus', async () => {
-    await button(page, 'Not for me: type-design talk number 0').click()
-    await button(page, 'Good: ai-agents talk number 3').click()
-    assert.deepEqual(mock.ratings, {})
-    await startServer()
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await page.locator('#offline').waitFor({ state: 'hidden' })
-    assert.equal(mock.ratings['type-design-0'].good, false)
-    assert.equal(mock.ratings['ai-agents-3'].good, true)
-    assert.equal(mock.ratings['ai-agents-3'].topic, 'ai-agents')
+  await step('opening a video marks it watched; Back returns to the same place and asks', async () => {
+    const [, , title] = await titles(page), id = (await ids(page))[2]
+    await page.locator('.grid h2 a').nth(2).click()
+    await page.waitForURL(/youtube/)
+    await page.goBack()
+    await sent(`watched ${id} true`)          // kept in the outbox if the page was left too soon
+    await page.getByText('Marked as watched: ' + title).waitFor()
+    assert.equal((await titles(page))[2], title, 'the card is still there')
+    assert.ok(await page.locator('.grid li').nth(2).getByText('Watched', { exact: true }).isVisible())
+    await shot(page, 'watched')
+    await button(page, 'Not watched').click()
+    await sent(`watched ${id} false`)
+    assert.ok(await page.locator('.grid li').nth(2).getByText('Watched', { exact: true }).isHidden())
   })
 
-  await step('a changed order waits while the cards are in use', async () => {
-    await button(page, 'Show them').waitFor()
-    assert.equal((await titles(page))[0], EVIL)
-    await button(page, 'Show them').click()
-    assert.equal((await titles(page))[0], 'ai-agents talk number 3')
+  await step('a channel can be followed and hidden from a card, by keyboard too', async () => {
+    const [title] = await titles(page)
+    await button(page, 'More: ' + title).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    assert.equal(await focused(page), 'Mark as watched')
+    await shot(page, 'menu')
+    await page.keyboard.press('Escape')
+    assert.equal(await focused(page), 'More: ' + title)
+    const before = (await titles(page)).length
+    await page.keyboard.press('Enter')
+    await button(page, /^Hide Channel/).click()
+    const hidden = await page.locator('.slot').count()
+    assert.ok(hidden > 1, 'its other cards go too')
+    await until(() => Object.values(mock.channels).some(c => c.rule === 'block'), 'the rule to arrive')
+    await button(page, /^Undo/).first().click()
+    assert.equal((await titles(page)).length, before)
+    await until(() => !Object.keys(mock.channels).length, 'the rule to go')
+    await button(page, 'More: ' + title).click()
+    await button(page, /^Follow Channel/).click()
+    await until(() => Object.values(mock.channels).some(c => c.rule === 'follow'), 'the follow to arrive')
   })
 
-  await step('a rating shows in the order on the next load only', async () => {
-    const before = await titles(page)
-    await button(page, 'Good: type-design talk number 4').click()
-    await until(() => mock.ratings['type-design-4'], 'rating to arrive')
-    assert.deepEqual(await titles(page), before)
-    await until(() => page.evaluate(() => JSON.parse(localStorage.getItem('deepcut.cache')).feeds['type-design'].videos[0].id === 'type-design-4'), 'cache to update')
+  await step('new videos are offered when the cards are in use, and shown at once when not', async () => {
+    const before = await ids(page)
+    mock.addVideo('ai-agents', { id: 'fresh-1', title: 'Fresh one', views: 8000, secs: 4800 })
+    await wake(page)
+    await page.getByText(/new videos? for your feed/).waitFor()
+    assert.deepEqual(await ids(page), before)
+    await button(page, 'Show').click()
+    assert.ok((await ids(page)).includes('fresh-1'))
     await page.reload()
     await page.locator('.grid').waitFor()
-    assert.equal((await titles(page))[1], 'type-design talk number 4')
-    assert.equal(await button(page, 'Good: type-design talk number 4').getAttribute('aria-pressed'), 'true')
-    await shot(page, 'feed')
+    await page.mouse.move(5, 5)
+    mock.addVideo('ai-agents', { id: 'fresh-2', title: 'Fresh two', views: 8000, secs: 4800 })
+    await wake(page)
+    await until(async () => (await ids(page)).includes('fresh-2'), 'the newest video')
   })
 
   await step('the length filter works, and is remembered', async () => {
     await page.getByLabel('Over an hour').check()
     const clocks = await page.locator('.clock').allTextContents()
     assert.ok(clocks.length && clocks.every(c => c === '1:20:00'))
+    await until(() => mock.settings.length === 'long', 'length on the server')
     await page.reload()
     await page.locator('.grid').waitFor()
     assert.ok(await page.getByLabel('Over an hour').isChecked())
@@ -267,56 +224,80 @@ async function main() {
   })
 
   await step('saving, the saved list, and undo there', async () => {
-    await button(page, 'Save: ai-agents talk number 3').click()
-    await page.locator('#nav [data-view=saved]').click()
-    assert.deepEqual(await titles(page), ['ai-agents talk number 3'])
-    await button(page, 'Save: ai-agents talk number 3').click()
+    const [, title] = await titles(page)
+    await button(page, 'Save: ' + title).click()
+    await go(page, 'saved')
+    assert.deepEqual(await titles(page), [title])
+    await shot(page, 'saved')
+    await button(page, 'Save: ' + title).click()
     assert.match(await focused(page), /^Undo/)
     await page.keyboard.press('Enter')
-    assert.deepEqual(await titles(page), ['ai-agents talk number 3'])
+    assert.deepEqual(await titles(page), [title])
     assert.equal(await page.locator('#saved-count').textContent(), '1')
+    await until(() => mock.saved.length === 1, 'the saved video')
   })
 
-  await step('get new videos shows progress, then the new videos', async () => {
-    await page.locator('#nav [data-view=feed]').click()
-    await page.mouse.move(5, 5)
+  await step('find: results, nothing found, an error with Try again, and Back returns to the query', async () => {
+    await go(page, 'find')
+    await page.getByText('Search the whole library.').waitFor()
+    await page.getByLabel('Search all videos').fill('compilers talk')
+    await page.getByText('40 videos for').waitFor()
+    await shot(page, 'find')
+    await page.locator('.grid h2 a').first().click()
+    await page.waitForURL(/youtube/)
+    await page.goBack()
+    await page.getByText('40 videos for').waitFor()
+    await page.getByLabel('Search all videos').fill('zzz')
+    await page.getByText('Nothing for “zzz”.').waitFor()
+    mock.broken = 'find'
+    await page.getByLabel('Search all videos').fill('motion')
+    await page.getByText('That did not work.').waitFor()
+    mock.broken = ''
+    await button(page, 'Try again').click()
+    await page.getByText('40 videos for').waitFor()
+    await page.goBack()
+    assert.equal(await page.locator('#title').textContent(), 'Saved', 'Back moves between screens')
+  })
+
+  await step('the collector says what it does: idle, working, resting', async () => {
+    await go(page, 'feed')
+    await page.getByText('Up to date').waitFor()
     await button(page, 'Get new videos').click()
-    await until(async () => await page.locator('#progress').getAttribute('data-text') === '3 of 10 pages', 'progress')
-    await shot(page, 'progress')
-    await page.getByText('Found new videos.').waitFor()
-    assert.ok((await titles(page)).includes('ai-agents brand new'))
-    const polls = mock.polls
-    await page.waitForTimeout(1500)
-    assert.equal(mock.polls, polls, 'polling must stop with the job')
+    await page.getByText('Getting new videos', { exact: true }).waitFor()
+    await sent('collect ai-agents,type-design')
+    assert.ok(await button(page, 'Get new videos').isHidden())
+    Object.assign(mock.collector, { state: 'resting', message: '', resting_until: new Date().setHours(23, 59, 0, 0) / 1000 })
+    await wake(page)
+    await page.getByText(/^Resting until (11:59.PM|23:59)$/).waitFor()
+    await shot(page, 'resting')
   })
 
-  await step('a stopped job says why and keeps the feed', async () => {
-    mock.block = true
-    const before = await titles(page)
-    await button(page, 'Get new videos').click()
-    await page.getByText('YouTube asked for a check').waitFor()
-    assert.deepEqual(await titles(page), before)
-    mock.block = false
-  })
-
-  await step('adding a topic picks it and gets its videos; a duplicate is explained', async () => {
-    await page.locator('#nav [data-view=topics]').click()
+  await step('topics: a duplicate is explained, a new one is picked and says honestly when videos come', async () => {
+    await go(page, 'topics')
     await page.getByLabel('Add your own topic').fill('ai agents')
     await page.keyboard.press('Enter')
     await page.getByText('You already have that topic.').waitFor()
-    const added = mock.added
     await page.getByLabel('Add your own topic').fill('Sourdough')
-    await page.evaluate(() => { const form = document.getElementById('add'); form.requestSubmit(); form.requestSubmit() })
-    await page.getByText('Found new videos.').waitFor()
-    assert.equal(mock.added, added + 1, 'pressing Enter twice adds once')
-    assert.equal(await button(page, 'Sourdough').getAttribute('aria-pressed'), 'true')
+    await page.evaluate(() => { const add = document.querySelector('#add button'); add.click(); add.click() })
+    await page.getByText('Added Sourdough.').waitFor()
+    assert.equal(mock.calls.filter(c => c === 'topic Sourdough').length, 1, 'pressing Enter twice adds once')
+    assert.equal(await button(page, /^Sourdough/).getAttribute('aria-pressed'), 'true')
+    assert.match(await page.locator('.wait').innerText(), /YouTube asked for a break, so Deepcut goes on at/)
+    Object.assign(mock.collector, { state: 'idle', searches_left: 0 })
+    await wake(page)
+    await page.locator('.wait', { hasText: 'goes on tomorrow' }).waitFor()
+    mock.collector.searches_left = 5
+    await wake(page)
+    await page.locator('.wait', { hasText: 'some minutes' }).waitFor()
     await shot(page, 'topics')
+    mock.addVideo('custom-sourdough', { id: 'bread', title: 'Bread' })
+    await page.locator('.wait').waitFor({ state: 'detached', timeout: 15000 })      // the page asks by itself
     await page.locator('#done').click()
-    assert.ok((await titles(page)).includes('sourdough brand new'))
+    await page.getByRole('link', { name: 'Bread' }).waitFor()
   })
 
   await step('deleting a topic asks first, in the page', async () => {
-    await page.locator('#nav [data-view=topics]').click()
+    await go(page, 'topics')
     await button(page, 'Delete Sourdough').click()
     assert.equal(await focused(page), 'Keep')
     await page.keyboard.press('Enter')
@@ -324,259 +305,253 @@ async function main() {
     await page.keyboard.press('Enter')
     await button(page, 'Delete').click()
     await page.getByText('Deleted Sourdough.').waitFor()
-    assert.equal(await button(page, 'Sourdough').count(), 0)
-    assert.ok(!data.topics.some(t => t.id === 'sourdough'))
+    assert.equal(await button(page, /^Sourdough/).count(), 0)
     assert.equal(await page.evaluate(() => document.activeElement.id), 'name')
   })
 
-  await step('empty states: no topics, and nothing of a length', async () => {
-    for (const name of ['AI agents', 'Type design']) await button(page, name).click()
-    await page.locator('#nav [data-view=feed]').click()
+  await step('your taste: what was learned, and taking back a rating and a follow', async () => {
+    await go(page, 'feed')
+    const all = await ids(page)
+    for (const i of [0, 1]) await button(page, /^Good: /).nth(i).click()
+    await sent(`rate ${all[1]} true`)
+    await go(page, 'taste')
+    await page.getByText('45 minutes or longer').waitFor()
+    await button(page, /^Remove: /).first().click()
+    await sent(`rate ${all[1]} null`)
+    assert.match(await focused(page), /^Undo: /)
+    await page.keyboard.press('Enter')
+    await until(() => mock.ratings[all[1]], 'the rating to come back')
+    await button(page, /^Unfollow: /).click()
+    await until(() => !Object.keys(mock.channels).length, 'the follow to go')
+  })
+
+  await step('the sliders rank the preview again, and reset', async () => {
+    const preview = () => page.locator('#preview li').allInnerTexts()
+    const before = await preview()
+    await page.getByLabel('Shortest video').fill('60')
+    await until(async () => (await preview()).every(text => /^80/.test(text)), 'only long videos')
+    await until(() => mock.settings.tuning.min_secs === 3600, 'the shortest length')
+    await page.getByLabel('Hype penalty').focus()
+    await page.keyboard.press('ArrowRight')
+    await until(() => mock.settings.tuning.hype === -.35, 'a negative weight')
+    assert.equal(await page.getByLabel('Hype penalty').getAttribute('aria-valuetext'), 'Stronger')
+    await page.getByLabel('Best audience size').fill('4.7')
+    await page.getByText('About 50,000 views').waitFor()
+    await shot(page, 'taste')
+    await button(page, 'Back to the usual').click()
+    await until(() => !Object.keys(mock.settings.tuning).length, 'reset')
+    await until(async () => (await preview()).map(t => t.split('\n')[2]).join() === before.map(t => t.split('\n')[2]).join(), 'the old order')
+  })
+
+  await step('the taste test hides who picked what until the end', async () => {
+    await go(page, 'test')
+    await page.getByText('without being told which').waitFor()
+    await shot(page, 'test-intro')
+    await button(page, 'Compilers').click()
+    await page.locator('.finish').waitFor()
+    assert.equal(await page.locator('.grid li').count(), 9)
+    assert.doesNotMatch(await page.locator('#view').innerText(), /views|Deepcut|picked|\bmin\b/)
+    assert.equal(await page.locator('#view a').count(), 0)
+    await button(page, /^Would watch: /).first().click()
+    assert.ok(await button(page, '8 left to answer').isDisabled())
+    await go(page, 'feed'); await go(page, 'test')
+    assert.ok(await button(page, '8 left to answer').isVisible(), 'the answers are kept')
+    for (const node of (await button(page, /^Wouldn’t: /).all()).slice(1)) await node.click()
+    await shot(page, 'test')
+    await button(page, 'See whose picks you liked').click()
+    await page.getByText('It is too early to tell.', { exact: false }).waitFor()
+    assert.equal(await page.locator('#title').textContent(), 'This time you liked Deepcut’s picks more')
+    assert.deepEqual(await page.locator('.huge').allTextContents(), ['1 of 5', '0 of 5'])
+    await shot(page, 'test-result')
+  })
+
+  await step('a slow first answer and a broken screen are explained', async () => {
+    mock.broken = 'taste'
+    await go(page, 'taste')
+    await page.getByText('That did not work.').waitFor()
+    mock.broken = ''
+    mock.slow = 700
+    await button(page, 'Try again').click()
+    await page.getByText('Looking at your ratings.').waitFor()
+    await page.locator('#preview').waitFor()
+    mock.slow = 0
+  })
+
+  await step('with the server off the last feed stays, and actions are kept', async () => {
+    await go(page, 'feed')
+    const before = await ids(page)
+    await mock.stop()
+    await wake(page)
+    await page.locator('#offline').waitFor()
+    await page.reload()
+    await page.locator('.grid').waitFor()
+    assert.deepEqual(await ids(page), before)
+    mock.calls.length = 0
+    const list = await titles(page)
+    await button(page, 'Save: ' + list[3]).click()
+    await button(page, 'Not for me: ' + list[4]).click()
+    await button(page, 'Good: ' + list[5]).click()
+    await button(page, 'Good: ' + list[5]).click()
+    await shot(page, 'offline')
+    for (const view of ['find', 'taste', 'test']) { await go(page, view); await page.getByText('This needs the Deepcut server.').waitFor() }
+    await shot(page, 'off-screen')
+    await page.reload()
+    await page.getByText('This needs the Deepcut server.').waitFor()
+    await mock.start(PORT)
+    await page.locator('#offline').waitFor({ state: 'hidden', timeout: 20000 })            // connects by itself
+    await until(() => mock.calls.length >= 3, 'the kept actions')
+    assert.deepEqual(mock.calls, [`save ${before[3]} true`, `rate ${before[4]} false`, `rate ${before[5]} null`])
+    await page.getByText('Pick a topic to start').waitFor()
+  })
+
+  await step('empty states: no topics, nothing of a length, everything hidden', async () => {
+    await go(page, 'topics')
+    for (const name of [/^AI agents/, /^Type design/]) await button(page, name).click()
+    await go(page, 'feed')
     await page.getByText('No topics picked.').waitFor()
     await shot(page, 'empty')
     await button(page, 'Pick topics').click()
-    await button(page, 'Compilers').click()
+    mock.videos.motion = mock.videos.motion.slice(0, 2)
+    await button(page, /^Motion/).click()
     await page.locator('#done').click()
-    for (const title of await titles(page)) if (/number [258]$/.test(title)) await button(page, 'Not for me: ' + title).click()
+    await page.locator('.grid').waitFor()
     await page.getByLabel('Over an hour').check()
     await page.getByText('Nothing over an hour.').waitFor()
     await button(page, 'Show any length').click()
-    assert.ok((await titles(page)).length)
-  })
-
-  await step('hiding every card offers a way on', async () => {
     for (const title of await titles(page)) await button(page, 'Not for me: ' + title).click()
     await page.getByText('You have been through everything here.').waitFor()
-  })
-
-  await step('a picked topic without videos is fetched at once, and another tab follows', async () => {
-    await page.locator('#nav [data-view=topics]').click()
-    assert.equal(await page.locator('.pick small').count(), 1)
-    await button(page, 'Jazz no videos yet').click()
-    await button(page, 'Compilers').click()
-    await button(page, 'Database internals').click()
+    await go(page, 'topics')
+    await button(page, /^Jazz/).click()
+    await button(page, /^Motion/).click()
     await page.locator('#done').click()
-    await page.getByText('Getting videos for Jazz.').first().waitFor()
-    assert.deepEqual(mock.refreshed.at(-1), ['jazz'])
-    assert.ok(await page.locator('#missing').isVisible())
-    const other = await openTab()
-    await until(async () => /of 10 pages/.test(await other.locator('#progress').getAttribute('data-text')), 'progress in the other tab')
-    for (const tab of [page, other]) await until(async () => (await titles(tab)).includes('jazz brand new'), 'new videos')
-    assert.ok(await page.locator('#missing').isHidden())
-    await other.close()
+    await page.getByText('Your first videos are on their way.').waitFor()
   })
 
-  await step('a stopped update is not tried again until the user asks', async () => {
-    delete data.feeds.jazz
-    mock.block = true
-    await page.reload()
-    await page.getByText('No videos for Jazz right now.').waitFor()
-    const before = mock.refreshed.length
-    await button(page, 'Get videos').click()
-    await page.getByText('YouTube asked for a check').waitFor()
-    for (const view of ['saved', 'feed']) await page.locator(`#nav [data-view=${view}]`).click()
-    await page.waitForTimeout(300)
-    assert.equal(mock.refreshed.length, before + 1)
-    mock.block = false
-  })
-
-  await step('picks and updates from another tab reach this one', async () => {
-    const other = await openTab()
-    await other.locator('#nav [data-view=topics]').click()
-    await button(other, 'LLM evals').click()
-    await until(async () => (await page.locator('#title').textContent()).includes('LLM evals'), 'title to change')
-    await button(other, 'LLM evals').click()
-    await until(async () => !(await page.locator('#title').textContent()).includes('LLM evals'), 'title to change back')
-    // The server got new videos for another tab: coming back shows them.
-    data.feeds.databases = { ...data.feeds.databases, at: Date.now() / 1000 + 60, videos: [{ ...video('databases', 1), id: 'db-late', title: 'late arrival' }, ...data.feeds.databases.videos] }
-    await page.mouse.move(5, 5)
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await until(async () => (await titles(page)).includes('late arrival'), 'videos from the other tab')
-    await other.close()
-  })
-
-  await step('a server restarted during an update does not leave a stuck message', async () => {
-    await button(page, 'Get new videos').click()
-    await page.locator('#progress').waitFor()
-    mock.job = null
-    await page.getByText('The feed server was restarted').waitFor()
-    assert.ok(await page.locator('#progress').isHidden())
-  })
-
-  await step('a server that stops during an update ends the progress and the polling', async () => {
-    await button(page, 'Get new videos').click()
-    await page.locator('#progress').waitFor()
-    await stopServer()
-    await page.locator('#offline').waitFor()
-    assert.ok(await page.locator('#progress').isHidden())
-    await page.locator('#nav [data-view=topics]').click()
-    await button(page, 'Jazz').click()
-    await page.reload()
-    await page.locator('#offline').waitFor()
-    await page.locator('#nav [data-view=topics]').click()
-    assert.equal(await button(page, 'Jazz').count(), 0, 'a dead end is not offered')
-    await page.getByText('2 more topics need the feed server').waitFor()     // Jazz, and Compilers with every video hidden
-    mock.job = null
-    await startServer()
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await button(page, 'Jazz no videos yet').waitFor()
-  })
-
-  await step('odd videos: long, right to left, no views, old data, three digits', async () => {
-    const kept = data.feeds.databases
-    const old = Date.now() / 1000 - 400 * 86400
-    const odd = (id, rest) => ({ ...video('databases', 1), id, ...rest })
-    data.feeds.databases = { at: old, videos: [
-      odd('odd1', { title: 'W'.repeat(100), channel: 'C'.repeat(90), views: 0, published: '9d ago', secs: 6660 }),
-      odd('odd2', { title: 'مقدمة في قواعد البيانات', channel: 'قناة', views: 1, published: '11mo ago', why: ['topic is in the title'] }),
-      odd('odd3', { title: 'データベース入門', channel: '', views: null, published: '', why: ['shares "index" with videos you liked', 'from a channel you liked'] }),
-      odd('odd4', { secs: 6660, why: null, parts: null }), odd('odd5', { secs: 6660 })] }
-    await page.reload()
+  await step('odd videos: long, right to left, no views, no channel, three digits', async () => {
+    const odd = (id, rest) => ({ ...makeVideo('jazz', 'Jazz', 2), id, ...rest })
+    mock.videos.jazz = [odd('odd1', { title: 'W'.repeat(100), channel: 'C'.repeat(90), views: 0, secs: 6660, published_at: Date.now() / 1000 - 400 * 86400 }),
+      odd('odd2', { title: 'مقدمة في قواعد البيانات', channel: 'قناة', views: 1 }), odd('odd3', { title: 'データベース入門', channel: null, channel_id: null, views: 5, published_at: null }), odd('odd4', { secs: 6660 })]
+    await wake(page)
     await page.getByText('データベース入門').waitFor()
-    const text = async title => page.locator('.grid li', { hasText: title }).innerText()
-    assert.match(await text('WWW'), /, 0 views, 1 year ago/)
-    assert.match(await text('مقدمة'), /1 view, 2 years ago/)
-    assert.match(await text('مقدمة'), /It has a word for this topic in its title\./)
-    assert.match(await text('データ'), /It has "index" in its title, like videos you liked and is from a channel you liked\./)
+    assert.match(await page.locator('.grid li', { hasText: 'WWW' }).innerText(), /, 0 views, 1 year ago/)
     assert.equal(await page.getByText('مقدمة').evaluate(a => getComputedStyle(a).direction), 'rtl')
-    for (const width of [360, 640, 1280]) {
-      await page.setViewportSize({ width, height: 800 })
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways at ' + width)
-      assert.ok(await page.locator('.mins').evaluateAll(all => all.every(m => m.getBoundingClientRect().right <= m.parentElement.getBoundingClientRect().right)), 'minutes cut off at ' + width)
+    assert.ok(await page.locator('.mins').evaluateAll(all => all.every(m => m.getBoundingClientRect().right <= m.parentElement.getBoundingClientRect().right)), 'minutes cut off')
+  })
+
+  await step('no sideways scrolling from 360 to 1920 pixels, and contrast is at least 4.5 in both themes', async () => {
+    for (const view of ['feed', 'saved', 'find', 'topics', 'taste', 'test']) {
+      await go(page, view)
+      await page.waitForTimeout(400)
+      for (const width of [360, 600, 860, 1024, 1920]) {
+        await page.setViewportSize({ width, height: 800 })
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${view} at ${width}`)
+      }
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme })
+        assert.deepEqual(await page.evaluate(lowContrast), [], `${view}, ${colorScheme}`)
+      }
     }
-    data.feeds.databases = kept
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.setViewportSize({ width: 1280, height: 800 })
   })
 
   await step('keyboard focus is never under the message bar, also at 200% zoom', async () => {
     await page.setViewportSize({ width: 640, height: 400 })
-    await page.locator('#nav [data-view=topics]').click()
+    await go(page, 'topics')
     await page.getByLabel('Add your own topic').fill('x')
     await page.keyboard.press('Enter')
     await page.getByText('at least 2 letters').waitFor()
-    await page.getByRole('button', { name: 'Add topic' }).focus()
-    for (let i = 0; i < data.topics.length; i++) {
+    await button(page, 'Add topic').focus()
+    for (let i = 0; i < mock.topics.length; i++) {
       await page.keyboard.press('Tab')
       assert.ok(await page.evaluate(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('dock').getBoundingClientRect().top), await focused(page))
     }
     await page.setViewportSize({ width: 1280, height: 800 })
   })
 
-  await step('full storage still keeps picks', async () => {
+  await step('broken and full storage do no harm', async () => {
+    await page.evaluate(() => { for (const key of ['seen', 'outbox']) localStorage.setItem('deepcut.' + key, '{broken') })
+    await page.reload()
+    await page.locator('#nav').waitFor()
+    await page.evaluate(() => { localStorage.setItem('deepcut.seen', '{"topics":5,"feeds":[1],"settings":{"picks":7}}'); localStorage.setItem('deepcut.outbox', '[1,{"method":"toString","args":[]}]') })
+    await page.reload()
+    await page.locator('#nav').waitFor()
     await page.evaluate(() => {
       let size = 1 << 20
       while (size > 1) try { localStorage.setItem('fill' + Math.random(), 'x'.repeat(size)) } catch { size >>= 1 }
     })
-    await page.locator('#nav [data-view=topics]').click()
-    for (const name of ['AI agents', 'LLM evals', 'Motion design']) await button(page, name).click()
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('deepcut.picks')))
-    assert.ok(stored.includes('motion'))
-    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('fill')) localStorage.removeItem(key) })
-    for (const name of ['AI agents', 'LLM evals', 'Motion design']) await button(page, name).click()
+    await go(page, 'topics')
+    await button(page, /^Database/).click()
+    await until(() => mock.settings.picks.includes('databases'), 'a pick with full storage')
+    await page.evaluate(() => localStorage.clear())
   })
 
-  await step('text contrast is at least 4.5 in both themes', async () => {
-    for (const colorScheme of ['light', 'dark']) for (const view of ['feed', 'topics']) {
-      await page.emulateMedia({ colorScheme })
-      await page.locator(`#nav [data-view=${view}]`).click()
-      assert.deepEqual(await page.evaluate(lowContrast), [], `${view}, ${colorScheme}`)
-    }
-    await page.emulateMedia({ colorScheme: 'light' })
-  })
-
-  await step('the server stopping shows the quiet panel and keeps the feed', async () => {
-    await page.locator('#nav [data-view=topics]').click()
-    await button(page, 'Motion design').click()
-    await page.locator('#done').click()
-    const before = await titles(page)
-    await stopServer()
-    await button(page, 'Get new videos').click()
-    await page.locator('#offline').waitFor()
-    assert.deepEqual(await titles(page), before)
-    await shot(page, 'offline')
-  })
-
-  await step('the page reconnects by itself within 15 seconds', async () => {
-    await startServer()
-    await page.locator('#offline').waitFor({ state: 'hidden', timeout: 20000 })
-    await stopServer()
-  })
-
-  await step('no sideways scrolling from 360 to 1920 pixels', async () => {
-    for (const view of ['feed', 'saved', 'topics']) {
-      await page.locator(`#nav [data-view=${view}]`).click()
-      for (const width of [360, 600, 860, 1024, 1920]) {
-        await page.setViewportSize({ width, height: 800 })
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${view} at ${width}`)
-      }
-    }
-    await page.setViewportSize({ width: 1280, height: 800 })
-  })
-
-  await step('broken storage falls back to the first run', async () => {
-    await page.evaluate(() => {
-      for (const key of ['picks', 'saved', 'ratings', 'unsent', 'length', 'cache']) localStorage.setItem('deepcut.' + key, '{broken')
-    })
+  await step('what version 1 kept in the browser moves to the server once', async () => {
+    Object.assign(mock, { settings: { picks: [], length: 'any', tuning: {}, onboarded: false }, saved: [], ratings: {} })
+    await page.evaluate(video => {
+      localStorage.setItem('deepcut.picks', '["compilers","gone"]')
+      localStorage.setItem('deepcut.saved', JSON.stringify([video]))
+      localStorage.setItem('deepcut.ratings', '{"compilers-2":{"good":true,"topic":"compilers"}}')
+    }, makeVideo('compilers', 'Compilers', 1))
     await page.reload()
-    await page.locator('.pick').first().waitFor()
-    await page.evaluate(() => {
-      localStorage.setItem('deepcut.picks', '["motion","gone"]')
-      for (const key of ['saved', 'ratings', 'unsent', 'length', 'cache']) localStorage.setItem('deepcut.' + key, '[1]')
-    })
-    await page.reload()
-    await page.locator('.grid').waitFor()
-    assert.equal((await titles(page)).length, 8)
+    await until(() => mock.settings.onboarded, 'the move')
+    assert.deepEqual([mock.settings.picks, mock.saved, mock.ratings['compilers-2'].good], [['compilers'], ['compilers-1'], true])
+    assert.equal(await page.evaluate(() => localStorage.getItem('deepcut.picks')), null)
+    await page.close()
   })
 
-  await step('the web demo runs from saved data, without server features', async () => {
-    const web = http.createServer((req, res) => {
-      const file = path.join(dir, path.basename(req.url))
-      if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end()
-      const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' }
-      res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' }).end(fs.readFileSync(file))
-    })
-    await new Promise(resolve => web.listen(0, '127.0.0.1', resolve))
-    for (const inline of [false, true]) {
-      const demo = await context.newPage()
-      demo.on('pageerror', error => problems.push(String(error)))
-      const calls = []
-      demo.on('request', request => { if (request.url().includes(':' + PORT + '/')) calls.push(request.url()) })
-      if (inline) await demo.addInitScript(saved => { localStorage.clear(); window.DEEPCUT_DATA = saved }, { ...fixture(), topics: fixture().topics.slice(0, 2) })
-      await demo.goto(`http://127.0.0.1:${web.address().port}/newtab.html`)
-      await demo.locator('.pick').first().waitFor()
-      assert.equal(await demo.locator('.pick').count(), inline ? 2 : 6)
-      assert.match(await demo.locator('#demo').innerText(), /demo with saved videos/)
-      await button(demo, 'LLM evals').click()
-      await demo.locator('#done').click()
-      await button(demo, 'Not for me: llm-evals talk number 1').click()
-      for (const id of ['#offline', '#refresh-box', '#add']) assert.ok(await demo.locator(id).isHidden(), id)
-      await demo.locator('#nav [data-view=saved]').click()
-      await demo.locator('#nav [data-view=feed]').click()
-      assert.ok(!(await titles(demo)).includes('llm-evals talk number 1'))
-      assert.deepEqual(calls, [])
-      await demo.close()
-    }
-    // A sandboxed frame has no storage at all.
-    const host = await context.newPage()
-    host.on('pageerror', error => problems.push(String(error)))
-    await host.goto(`http://127.0.0.1:${web.address().port}/manifest.json`)
-    const inlined = fs.readFileSync(path.join(dir, 'newtab.html'), 'utf8').replace('<script src="store.js">', () =>
-      `<script>window.DEEPCUT_DATA = ${JSON.stringify({ ...fixture(), topics: [...fixture().topics, { id: 'jazz', name: 'Jazz', group: 'Music' }] }).replaceAll('<', '\\u003c')}</script><script src="store.js">`)
+  await step('the page on the local address works the same', async () => {
+    const local = await openPage(`http://127.0.0.1:${PORT}/`)
+    await local.locator('.grid').waitFor()
+    await button(local, /^Good: /).nth(3).click()
+    await until(() => Object.keys(mock.ratings).length === 2, 'a rating from the page')
+    await local.close()
+  })
+
+  await step('the demo runs in a sandboxed frame without storage, and never calls the server', async () => {
+    const host = await openPage(`http://127.0.0.1:${PORT}/manifest.json`), calls = []
+    host.on('request', request => { if (request.url().includes('/api/')) calls.push(request.url()) })
     await host.evaluate(html => {
-      const frame = document.createElement('iframe')
+      const frame = Object.assign(document.createElement('iframe'), { srcdoc: html, style: 'width:1200px;height:900px' })
       frame.setAttribute('sandbox', 'allow-scripts allow-popups')
-      frame.srcdoc = html
-      document.body.append(frame)
-    }, inlined)
-    const frame = host.frameLocator('iframe')
-    await frame.getByRole('button', { name: 'Compilers', exact: true }).click()
-    assert.equal(await frame.getByText('Jazz').count(), 0)
-    await frame.locator('#done').click()
-    await frame.getByRole('button', { name: 'Not for me: compilers talk number 1', exact: true }).click()
-    await frame.getByRole('button', { name: 'Save: compilers talk number 2', exact: true }).click()
-    await frame.locator('#nav [data-view=saved]').click()
-    assert.deepEqual(await frame.locator('.grid h2').allTextContents(), ['compilers talk number 2'])
+      document.body.replaceChildren(frame)
+    }, demoPage())
+    const demo = host.frameLocator('iframe')
+    await button(demo, /^Agents/).click()
+    await demo.locator('#done').click()
+    await demo.locator('.grid').waitFor()
+    assert.match(await demo.locator('#demo').innerText(), /saved videos/)
+    assert.ok(await demo.locator('#library').isHidden() && await demo.locator('#offline').isHidden())
+    assert.match((await titles(demo)).join(), /<img src=x/)
+    const [first, second] = await titles(demo)
+    await button(demo, 'Save: ' + first).click()
+    await button(demo, 'Not for me: ' + second).click()
+    await go(demo, 'saved')
+    assert.deepEqual(await titles(demo), [first])
+    await go(demo, 'feed')
+    await demo.locator('.grid').waitFor()
+    assert.ok(!(await titles(demo)).includes(second))
+    await go(demo, 'find')
+    await demo.getByLabel('Search all videos').fill('type cedar')
+    await demo.getByText(/2 videos for/).waitFor()
+    await go(demo, 'taste')
+    await demo.locator('#preview li').first().waitFor()
+    await demo.getByLabel('Shortest video').fill('60')
+    await demo.locator('#preview li', { hasText: '35 min' }).first().waitFor({ state: 'detached' })
+    await button(demo, 'Back to the usual').click()
+    await go(demo, 'topics')
+    await demo.getByLabel('Add your own topic').fill('lagoon')
+    await button(demo, 'Add topic').click()
+    await button(demo, /^lagoon [1-9]/).waitFor()
+    await go(demo, 'test')
+    await button(demo, 'Type design').click()
+    await demo.locator('.finish').waitFor()
+    for (const node of await button(demo, /^Would watch: /).all()) await node.click()
+    await button(demo, 'See whose picks you liked').click()
+    assert.deepEqual(await demo.locator('.huge').allTextContents(), ['5 of 5', '5 of 5'])
+    assert.equal(await demo.locator('#title').textContent(), 'This time it is a tie')
+    assert.deepEqual(calls, [])
     await host.close()
-    web.close()
   })
 
   assert.deepEqual(problems, [], 'page errors')

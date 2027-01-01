@@ -1,0 +1,146 @@
+// The API of docs/architecture.md with made-up videos, for working on the app: node tests/mock_server.js, then open the address.
+// The tests use makeMock() and change `mock` while it runs.
+const fs = require('node:fs')
+const http = require('node:http')
+const path = require('node:path')
+
+const APP = path.join(__dirname, '..', 'app')
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' }
+const now = () => Math.floor(Date.now() / 1000)
+const DEFAULTS = { match: .35, found: .25, niche: .25, lasting: .15, depth: .2, hype: -.3, niche_views: 8000, min_secs: 480, max_views: 100000 }
+
+const EVIL = '<img src=x onerror="window.hacked=1"> & <b>bold</b>'
+const TOPICS = [['ai-agents', 'AI agents', 'AI engineering'], ['llm-evals', 'LLM evals', 'AI engineering'], ['type-design', 'Type design', 'Design'],
+  ['motion', 'Motion design', 'Design'], ['compilers', 'Compilers', 'Programming'], ['databases', 'Database internals', 'Programming']]
+
+/** 40 videos per topic, of 12, 35 and 80 minutes, from 8 channels. Number 7 is the same video in every topic. */
+const makeVideo = (topic, name, n) => ({
+  id: n === 7 ? 'shared' : `${topic}-${n}`, title: topic === 'ai-agents' && n === 0 ? EVIL : `${name} talk number ${n}`,
+  channel: `Channel ${n % 8}`, channel_id: `UC${n % 8}`, views: n === 1 ? 1 : 1200 * (n + 1), secs: [720, 2100, 4800][n % 3],
+  published_at: now() - (n ? n * 31 : 740) * 86400, snippet: null })
+
+function makeMock() {
+  const mock = {
+    topics: TOPICS.map(([id, name, group]) => ({ id, name, group, custom: false, at: now() - 7200 })),
+    videos: Object.fromEntries(TOPICS.map(([id, name]) => [id, [...Array(40).keys()].map(n => makeVideo(id, name, n))])),
+    settings: { picks: [], length: 'any', tuning: {}, onboarded: false },
+    ratings: {}, saved: [], watched: [], channels: {}, tests: [],
+    collector: { state: 'idle', message: 'The next look for new videos is tonight.', resting_until: null, searches_left: 9, pages_left: 55, queued: 0, done: 4, last_at: now() - 7200 },
+    calls: [],             // every change the app asked for, like "rate ai-agents-1 true"
+    refused: [],           // requests that the real server would refuse
+    feeds: 0, slow: 0, broken: '',   // how often the feed was read, ms before each answer, and a path that fails
+    addVideo(topic, rest) {
+      mock.videos[topic].unshift({ ...makeVideo(topic, topic, 1), ...rest })
+      mock.topics.find(t => t.id === topic).at = now() + mock.videos[topic].length
+    },
+  }
+  mock.topics.push({ id: 'jazz', name: 'Jazz', group: 'Music', custom: false, at: null })
+  mock.videos.jazz = []
+  const all = () => mock.topics.flatMap(t => mock.videos[t.id].map(v => ({ ...v, topic: t.id })))
+  const byId = id => all().find(v => v.id === id)
+
+  /** Not the real ranking, but it reacts to ratings, follows, tuning and hidden things in the same direction. */
+  function rank(topic) {
+    const tuning = { ...DEFAULTS, ...mock.settings.tuning }
+    return mock.videos[topic].map((v, i) => {
+      const parts = { match: 1, found: 1 - i / 40, niche: Math.exp(-((Math.log10(v.views) - Math.log10(tuning.niche_views)) ** 2)), lasting: .5, depth: Math.min(1, Math.max(0, v.secs - 480) / 2220), hype: 0 }
+      const taste = (mock.ratings[v.id]?.good ? .1 : 0) + (mock.channels[v.channel_id]?.rule === 'follow' ? .1 : 0)
+      return { ...v, parts, taste, score: Object.entries(parts).reduce((sum, [k, x]) => sum + tuning[k] * x, taste), why: ['topic is in the title', 'under 25,000 views', i % 2 ? 'a year or more old' : 'found in 2 searches'] }
+    }).filter(v => v.secs >= tuning.min_secs && mock.ratings[v.id]?.good !== false && !mock.watched.includes(v.id) && mock.channels[v.channel_id]?.rule !== 'block')
+      .sort((a, b) => b.score - a.score).slice(0, 60)
+  }
+
+  const count = id => mock.videos[id].length
+  const on = (name, { id, on }) => { mock[name] = mock[name].filter(v => v !== id); if (on) mock[name][name === 'saved' ? 'unshift' : 'push'](id) }
+  const result = t => ({ id: t.id, topic: t.topic, name: mock.topics.find(x => x.id === t.topic).name, at: t.at,
+    ...Object.fromEntries(['deepcut', 'youtube'].map(s => [s, { would_watch: t.sides[s].filter(v => t.answers[v]).length, of: 5 }])),
+    videos: t.videos.map(v => ({ id: v.id, title: v.title, channel: v.channel, answer: t.answers[v.id], sources: Object.keys(t.sides).filter(s => t.sides[s].includes(v.id)) })) })
+  function overall() {
+    const done = mock.tests.filter(t => t.answers).map(result), rate = s => done.reduce((sum, r) => sum + r[s].would_watch, 0) / (5 * done.length)
+    if (!done.length) return { sessions: 0, needed: 8, message: 'You have not finished a taste test yet.' }
+    return { sessions: done.length, needed: 8, deepcut: rate('deepcut'), youtube: rate('youtube'), difference: rate('deepcut') - rate('youtube'), interval: done.length < 8 ? null : [-.04, .31], winner: null,
+      message: done.length < 8 ? `It is too early to tell. You have finished ${done.length} of the 8 tests it takes to say anything.` : 'No clear difference so far. What you see could be chance.' }
+  }
+
+  const routes = {
+    'GET state': () => ({ version: 2, engine: 'Blood', settings: mock.settings, collector: mock.collector, counts: { videos: all().length, channels: 8 },
+      topics: mock.topics.map(t => ({ ...t, count: count(t.id) })),
+      actions: { ratings: Object.fromEntries(Object.entries(mock.ratings).map(([id, r]) => [id, r.good])), saved: mock.saved.map(byId).filter(Boolean), watched: mock.watched, channels: mock.channels } }),
+    'GET feed': (_, query) => { mock.feeds++; return { at: now(), feeds: Object.fromEntries((query.get('topics') || '').split(',').filter(id => mock.videos[id]).map(id => [id, rank(id)])) } },
+    'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40) }),
+    'GET taste': () => {
+      const ratings = Object.entries(mock.ratings).map(([id, r]) => ({ ...byId(id), ...r })).reverse(), good = ratings.filter(r => r.good).length
+      return { defaults: DEFAULTS, tuning: mock.settings.tuning, ratings,
+        taste: ratings.length ? { channels: [{ name: 'Channel 3', effect: .6, good: 3, bad: 0 }, { name: 'Channel 5', effect: -.4, good: 1, bad: 3 }], words: [{ name: 'talk', effect: .3, good, bad: 1 }], lengths: [{ name: 'long', effect: .7, good: 5, bad: 0 }, { name: 'short', effect: -.5, good: 0, bad: 4 }] } : { channels: [], words: [], lengths: [] } }
+    },
+    'GET export': () => ({ app: 'Deepcut' }),
+    'GET tastetest': () => ({ overall: overall(), sessions: mock.tests.filter(t => t.answers).map(result).reverse() }),
+    'POST rate': b => { mock.calls.push(`rate ${b.id} ${b.good}`); if (b.good === null) delete mock.ratings[b.id]; else mock.ratings[b.id] = { good: b.good, topic: b.topic }; return { ok: true } },
+    'POST save': b => { mock.calls.push(`save ${b.id} ${b.on}`); on('saved', b); return { ok: true } },
+    'POST watched': b => { mock.calls.push(`watched ${b.id} ${b.on}`); on('watched', b); return { ok: true } },
+    'POST channel': b => { mock.calls.push(`channel ${b.id} ${b.rule}`); if (b.rule) mock.channels[b.id] = { rule: b.rule, name: all().find(v => v.channel_id === b.id).channel }; else delete mock.channels[b.id]; return { ok: true } },
+    'POST settings': b => { mock.calls.push('settings ' + Object.keys(b).join()); Object.assign(mock.settings, b); return { settings: mock.settings } },
+    'POST topics': b => {
+      mock.calls.push('topic ' + b.name)
+      if (mock.topics.some(t => t.name.toLowerCase() === b.name.toLowerCase())) return [409, { error: 'You already have that topic.' }]
+      const topic = { id: 'custom-' + b.name.toLowerCase().replaceAll(' ', '-'), name: b.name, group: 'Your topics', custom: true, at: null }
+      mock.topics.push(topic)
+      mock.videos[topic.id] = []
+      return [201, { topic }]
+    },
+    'POST collect': b => { mock.calls.push('collect ' + b.topics.join()); Object.assign(mock.collector, { state: 'working', message: 'Reading the newest videos of Channel 3.', queued: 2 }); return { collector: mock.collector } },
+    'POST tastetest': b => {
+      const open = mock.tests.find(t => t.topic === b.topic && !t.answers)
+      const pool = mock.videos[b.topic].slice(8, 17).sort((a, c) => a.id.localeCompare(c.id)).map(({ id, title, channel, channel_id, published_at, snippet }) => ({ id, title, channel, channel_id, published_at, snippet }))
+      const ids = pool.map(v => v.id), test = open ?? { id: 't' + mock.tests.length, topic: b.topic, at: now(), videos: pool, sides: { deepcut: ids.slice(0, 5), youtube: ids.slice(4) }, answers: null }
+      if (!open) mock.tests.push(test)
+      return [201, { id: test.id, topic: test.topic, videos: test.videos }]
+    },
+  }
+
+  function answer(req, res, text) {
+    const url = new URL(req.url, 'http://x'), send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)) }
+    if (!url.pathname.startsWith('/api/')) {
+      const file = path.join(APP, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname))
+      if (!file.startsWith(APP) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, { error: 'There is nothing at this address.' })
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' })
+      return res.end(fs.readFileSync(file))
+    }
+    const { origin, host } = req.headers
+    if ((origin && !origin.startsWith('chrome-extension://') && origin !== 'http://' + host) || (req.method !== 'GET' && req.headers['x-feed'] !== '1')) {
+      mock.refused.push(`${req.method} ${req.url}`)
+      return send(403, { error: 'Only Deepcut can use this server.' })
+    }
+    const [, , name, id] = url.pathname.split('/'), body = text ? JSON.parse(text) : {}
+    if (mock.broken === name) return send(500, { error: 'Something went wrong in the server. Details are in its window.' })
+    if (req.method === 'DELETE' && name === 'topics') {
+      mock.topics = mock.topics.filter(t => t.id !== id)
+      delete mock.videos[id]
+      mock.settings.picks = mock.settings.picks.filter(p => p !== id)
+      return send(200, { ok: true })
+    }
+    if (name === 'tastetest' && id) {
+      const test = mock.tests.find(t => t.id === id)
+      test.answers = body.answers
+      return send(200, { result: result(test), overall: overall() })
+    }
+    const said = routes[`${req.method} ${name}`]?.(body, url.searchParams) ?? [404, { error: 'There is nothing at this address.' }]
+    Array.isArray(said) ? send(...said) : send(200, said)
+  }
+
+  let server
+  mock.start = port => new Promise((resolve, reject) => {
+    server = http.createServer((req, res) => {
+      let text = ''
+      req.on('data', part => { text += part })
+      req.on('end', () => setTimeout(() => answer(req, res, text), mock.slow))
+    })
+    server.once('error', reject).listen(port, '127.0.0.1', () => resolve(server.address().port))
+  })
+  mock.stop = () => new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
+  return mock
+}
+
+module.exports = { makeMock, makeVideo, EVIL }
+
+if (require.main === module) makeMock().start(Number(process.env.PORT || 8787)).then(port => console.log(`The mock server is on http://127.0.0.1:${port}`))

@@ -1,0 +1,545 @@
+/// Ranks videos for each topic. Gives the same answer as server/rank.py, which explains the choices and has the
+/// reasons for the numbers. tests/test_engine.py compares the two.
+namespace engine
+
+const MIN_VIEWS: f64 = 200.0
+const MAX_SECS: f64 = 18000.0
+const DEPTH_SECS: f64 = 480.0
+const LONG_SECS: f64 = 2700.0
+const FOLLOW: f64 = 0.10
+const FOCUSED: f64 = 0.5
+const SAME_TITLE: f64 = 0.7
+const MOST_TASTE: u64 = 12
+
+// ---- the request. Missing and null are the same. Fields that aren't listed are ignored.
+
+@derive(std.Json)
+struct Hit { ranks: Option<Vec<f64>>, channel: Option<bool> }
+
+@derive(std.Json)
+struct Given {
+    id: Option<str>,
+    title: Option<str>,
+    channel: Option<str>,
+    channel_id: Option<str>,
+    views: Option<f64>,
+    secs: Option<f64>,
+    published_at: Option<f64>,
+    snippet: Option<str>,
+    hits: Option<Map<str, Hit>>,
+}
+
+@derive(std.Json)
+struct Topic { id: str, terms: Option<Vec<str>> }
+
+@derive(std.Json)
+struct Rating { good: Option<bool>, title: Option<str>, channel: Option<str>, secs: Option<f64> }
+
+@derive(std.Json)
+struct Tuning {
+    r#match: Option<f64>,
+    found: Option<f64>,
+    niche: Option<f64>,
+    lasting: Option<f64>,
+    depth: Option<f64>,
+    hype: Option<f64>,
+    niche_views: Option<f64>,
+    min_secs: Option<f64>,
+    max_views: Option<f64>,
+}
+
+@derive(std.Json)
+struct Request {
+    now: f64,
+    n: Option<f64>,
+    per_channel: Option<f64>,
+    topics: Vec<Topic>,
+    videos: Vec<Given>,
+    ratings: Option<Map<str, Rating>>,
+    watched: Option<Vec<str>>,
+    follow: Option<Vec<str>>,
+    block: Option<Vec<str>>,
+    tuning: Option<Tuning>,
+}
+
+// ---- the response
+
+@derive(std.Json, Copy)
+struct Parts { r#match: f64, found: f64, niche: f64, lasting: f64, depth: f64, hype: f64 }
+
+@derive(std.Json)
+struct Shown { id: str, score: f64, parts: Parts, why: Vec<str>, taste: f64 }
+
+@derive(std.Json)
+struct Learned { name: str, effect: f64, good: u64, bad: u64 }
+
+@derive(std.Json)
+struct Taste { channels: Vec<Learned>, words: Vec<Learned>, lengths: Vec<Learned> }
+
+@derive(std.Json)
+struct Response { feeds: Map<str, Vec<Shown>>, taste: Taste }
+
+// ---- numbers
+
+fn limit(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if x > high { high } else { x } }
+
+/// A number from the request, kept in the range where sums stay exact enough.
+fn number(x: Option<f64>, missing: f64) -> f64 { limit(x ?? missing, -1.0e15, 1.0e15) }
+
+fn larger(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+fn rounded(x: f64, scale: f64) -> f64 { std.f64.floor(x * scale + 0.5) / scale }
+
+fn thousandths(x: f64) -> f64 { std.f64.floor(x * 1000.0 + 0.5) }
+
+fn order(a: f64, b: f64) -> Ordering { if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+
+// ---- your taste
+
+/// What a rating can teach about: a channel, the telling words of a title, and a rough length. "" is none.
+struct Traits { channel: str, words: Vec<str>, length: str }
+
+fn all_digits(w: str) -> bool {
+    for i in 0..w.len() {
+        if !is_digit(w.byte(i)) { return false }
+    }
+    true
+}
+
+/// More than three characters.
+fn is_long(w: str) -> bool {
+    let n: u64 = 0
+    for i in 0..w.len() {
+        if w.is_char_boundary(i) { n += 1 }
+    }
+    n > 3
+}
+
+fn traits(channel: str, title_words: Vec<str>, secs: f64, common: Set<str>) -> Traits {
+    let told: Vec<str> = []
+    for i in 0..title_words.len() {
+        let w = title_words[i]
+        if is_long(w) && !all_digits(w) && !common.contains(w) { told.push(w.clone()) }
+    }
+    let length = if secs <= 0.0 { "" } else if secs < 1200.0 { "short" } else if secs < LONG_SECS { "medium" } else { "long" }
+    Traits { channel: channel.clone(), words: told, length: length }
+}
+
+/// Ratings of one channel, word or length.
+@derive(Copy)
+struct Votes { good: u64, bad: u64 }
+
+fn vote(mut votes: Map<str, Votes>, trait_name: str, good: bool) {
+    if trait_name.is_empty() { return }
+    let old = votes.lookup(trait_name) ?? Votes { good: 0, bad: 0 }
+    let now = if good { Votes { good: old.good + 1, bad: old.bad } } else { Votes { good: old.good, bad: old.bad + 1 } }
+    votes.insert(trait_name.clone(), now)
+}
+
+fn effect(v: Votes, doubt: f64) -> f64 { (v.good.to_f64() - v.bad.to_f64()) / ((v.good + v.bad).to_f64() + doubt) }
+
+/// Everything learned from the ratings.
+struct Mind {
+    channels: Map<str, Votes>,
+    words: Map<str, Votes>,
+    lengths: Map<str, Votes>,
+    /// Folded channel name to the name to show.
+    names: Map<str, str>,
+    /// What each rated video taught, to leave it out for that video itself.
+    own: Map<str, Traits>,
+    good: Map<str, bool>,
+}
+
+fn learn(ratings: Map<str, Rating>, common: Set<str>) -> Mind {
+    let m = Mind { channels: Map.new(), words: Map.new(), lengths: Map.new(), names: Map.new(), own: Map.new(), good: Map.new() }
+    for i in 0..ratings.len() {
+        let id = ratings.keys_view()[i]
+        let r = ratings.values_view()[i]
+        let shown = strip(r.channel ?? "")
+        let good = r.good ?? false
+        let t = traits(strip(fold(shown)), words(fold(r.title ?? "")), number(r.secs, 0.0), common)
+        vote(mut m.channels, t.channel, good)
+        vote(mut m.lengths, t.length, good)
+        for k in 0..t.words.len() { vote(mut m.words, t.words[k], good) }
+        let known = m.names.lookup(t.channel) ?? shown.clone()
+        m.names.insert(t.channel.clone(), if shown < known { shown.clone() } else { known })
+        m.own.insert(id.clone(), t)
+        m.good.insert(id.clone(), good)
+    }
+    m
+}
+
+/// The effect of one trait, without the video's own rating (`own` if that taught the same trait).
+fn effect_without(votes: Map<str, Votes>, trait_name: str, own: bool, own_good: bool, doubt: f64) -> f64 {
+    let v = votes.lookup(trait_name) ?? Votes { good: 0, bad: 0 }
+    if own {
+        v = if own_good { Votes { good: v.good - 1, bad: v.bad } } else { Votes { good: v.good, bad: v.bad - 1 } }
+    }
+    effect(v, doubt)
+}
+
+struct Reason { size: f64, text: str }
+
+/// Adds what the ratings say about a video to its nudge and its personal reasons.
+fn judge(mut v: Video, m: Mind, common: Set<str>) {
+    let t = traits(v.name, v.words, v.secs, common)
+    let own = m.own.get_view(v.id)
+    let own_good = m.good.lookup(v.id) ?? false
+    if !t.channel.is_empty() {
+        let same = if own is .Some(o) { o.channel == t.channel } else { false }
+        let e = effect_without(m.channels, t.channel, same, own_good, 2.0)
+        let nudge = 0.05 * e
+        v.nudge += nudge
+        if e > 0.0 { v.personal.push(Reason { size: nudge, text: "from a channel you liked" }) }
+    }
+    if !t.words.is_empty() {
+        let total: f64 = 0.0
+        let best: f64 = -2.0
+        let word: u64 = 0
+        for i in 0..t.words.len() {
+            let same = if own is .Some(o) { o.words.contains(t.words[i]) } else { false }
+            let e = effect_without(m.words, t.words[i], same, own_good, 3.0)
+            total += e
+            // The words are sorted, and the last of equals wins.
+            if e >= best {
+                best = e
+                word = i
+            }
+        }
+        let nudge = 0.025 * total / t.words.len().to_f64()
+        v.nudge += nudge
+        if best > 0.25 && nudge > 0.0 {
+            v.personal.push(Reason { size: nudge, text: "shares \"${t.words[word]}\" with videos you liked" })
+        }
+    }
+    if !t.length.is_empty() {
+        let same = if own is .Some(o) { o.length == t.length } else { false }
+        let e = effect_without(m.lengths, t.length, same, own_good, 5.0)
+        let nudge = 0.025 * e
+        v.nudge += nudge
+        if e > 0.25 && t.length != "long" { v.personal.push(Reason { size: nudge, text: "a length you often like" }) }
+    }
+}
+
+fn strongest(votes: Map<str, Votes>, doubt: f64, names: Map<str, str>) -> Vec<Learned> {
+    let out: Vec<Learned> = []
+    for i in 0..votes.len() {
+        let key = votes.keys_view()[i]
+        let v = votes.values_view()[i]
+        let e = rounded(effect(v, doubt), 100.0)
+        if e != 0.0 { out.push(Learned { name: names.lookup(key) ?? key.clone(), effect: e, good: v.good, bad: v.bad }) }
+    }
+    out.sort_by({ a, b =>
+        let by_size = order(std.f64.abs(b.effect), std.f64.abs(a.effect))
+        if by_size is .Equal { std.text.cmp(a.name, b.name) } else { by_size }
+    })
+    out.truncate(MOST_TASTE)
+    out
+}
+
+// ---- scoring
+
+struct Video {
+    id: str,
+    channel_id: str,
+    /// The folded channel name.
+    name: str,
+    folded: str,
+    snippet: str,
+    words: Vec<str>,
+    views: f64,
+    secs: f64,
+    hits: Map<str, Hit>,
+    /// False for a video that can't be in a feed. It still counts for its channel's focus.
+    shown: bool,
+    age: f64,
+    /// The parts that are the same in every topic. The other two are 0.
+    general: Parts,
+    nudge: f64,
+    personal: Vec<Reason>,
+}
+
+fn stronger(a: Reason, b: Reason) -> Ordering {
+    let by_size = order(thousandths(b.size), thousandths(a.size))
+    if by_size is .Equal { std.text.cmp(a.text, b.text) } else { by_size }
+}
+
+/// Up to four true reasons, strongest first. One place is kept for a personal reason when there is one.
+fn why(move reasons: Vec<Reason>, personal: Vec<Reason>) -> Vec<str> {
+    reasons.sort_by(stronger)
+    if !personal.is_empty() {
+        let best: u64 = 0
+        for i in 1..personal.len() {
+            if stronger(personal[i], personal[best]) is .Less { best = i }
+        }
+        reasons.truncate(3)
+        reasons.push(Reason { size: personal[best].size, text: personal[best].text.clone() })
+        reasons.sort_by(stronger)
+    }
+    reasons.truncate(4)
+    let out: Vec<str> = []
+    for i in 0..reasons.len() { out.push(reasons[i].text.clone()) }
+    out
+}
+
+fn same_title(a: Vec<str>, b: Vec<str>) -> bool {
+    let both: u64 = 0
+    let i: u64 = 0
+    let k: u64 = 0
+    // Part 1 and part 2 are different videos.
+    let numbers_a: u64 = 0
+    let numbers_b: u64 = 0
+    let numbers_both: u64 = 0
+    for x in 0..a.len() {
+        if all_digits(a[x]) { numbers_a += 1 }
+    }
+    for x in 0..b.len() {
+        if all_digits(b[x]) { numbers_b += 1 }
+    }
+    while i < a.len() && k < b.len() {
+        match std.text.cmp(a[i], b[k]) {
+            .Less => { i += 1 },
+            .Greater => { k += 1 },
+            .Equal => {
+                both += 1
+                if all_digits(a[i]) { numbers_both += 1 }
+                i += 1
+                k += 1
+            },
+        }
+    }
+    if numbers_a > 0 && numbers_b > 0 && (numbers_both < numbers_a || numbers_both < numbers_b) { return false }
+    both > 0 && both.to_f64() / (a.len() + b.len() - both).to_f64() > SAME_TITLE
+}
+
+/// How high a video was, in how many searches.
+fn searched(ranks: Vec<f64>) -> f64 {
+    let total: f64 = 0.0
+    for i in 0..ranks.len() { total += 1.0 / (1.0 + limit(ranks[i], 0.0, 1.0e15) / 5.0) }
+    limit(total / 1.5, 0.0, 1.0)
+}
+
+/// Share of a linked channel's videos whose title is on topic, for channels with 3 or more videos here.
+fn focus_of(videos: Vec<Video>, pool: Vec<u64>, topic: str, on: Vec<bool>) -> Map<str, f64> {
+    let count: Map<str, Votes> = Map.new()
+    for p in 0..pool.len() {
+        let v = videos[pool[p]]
+        if v.hits.get_view(topic) is .Some(hit) {
+            if hit.channel ?? false { vote(mut count, v.channel_id, on[p]) }
+        }
+    }
+    let out: Map<str, f64> = Map.new()
+    for i in 0..count.len() {
+        let c = count.values_view()[i]
+        let n = c.good + c.bad
+        if n >= 3 { out.insert(count.keys_view()[i].clone(), c.good.to_f64() / n.to_f64()) }
+    }
+    out
+}
+
+/// One video in one topic, before repeats are removed.
+struct Scored { video: u64, id: str, total: f64, parts: Parts, reasons: Vec<Reason> }
+
+/// None when the video is not about the topic.
+fn score(v: Video, at: u64, hit: Hit, in_title: bool, terms: Vec<Term>, focus: Map<str, f64>, w: Parts) -> Option<Scored> {
+    let about = if hit.channel ?? false { focus.lookup(v.channel_id) ?? 0.0 } else { 0.0 }
+    let p = v.general
+    let reason = "topic is in the title"
+    if in_title {
+        p.r#match = 1.0
+    } else if matches(terms, v.snippet) {
+        p.r#match = 0.35
+        reason = "topic is in the description"
+    } else if about >= FOCUSED {
+        p.r#match = 0.35
+        reason = "from a channel about this topic"
+    } else {
+        return .None
+    }
+    let empty: Vec<f64> = []
+    let ranks = hit.ranks ?? empty
+    let by_search = searched(ranks)
+    p.found = larger(by_search, about)
+
+    let reasons: Vec<Reason> = []
+    if about > by_search && about >= FOCUSED {
+        if p.r#match == 1.0 || reason == "topic is in the description" {
+            reasons.push(Reason { size: w.found * p.found, text: "from a channel about this topic" })
+        }
+    } else if ranks.len() > 1 {
+        reasons.push(Reason { size: w.found * p.found, text: "found in ${ranks.len()} searches" })
+    }
+    if v.secs >= LONG_SECS { reasons.push(Reason { size: w.depth * p.depth, text: "45 minutes or longer" }) }
+    if v.views < 25000.0 { reasons.push(Reason { size: w.niche * p.niche, text: "under 25,000 views" }) }
+    if v.age >= 365.0 { reasons.push(Reason { size: w.lasting * p.lasting, text: "a year or more old" }) }
+    let kept: Vec<Reason> = [Reason { size: w.r#match * p.r#match, text: reason }]
+    for i in 0..reasons.len() {
+        if thousandths(reasons[i].size) > 0.0 { kept.push(Reason { size: reasons[i].size, text: reasons[i].text.clone() }) }
+    }
+    let total = w.r#match * p.r#match + w.found * p.found + w.niche * p.niche + w.lasting * p.lasting + w.depth * p.depth + w.hype * p.hype
+    .Some(Scored { video: at, id: v.id.clone(), total: thousandths(total + v.nudge), parts: p, reasons: kept })
+}
+
+fn rounded_parts(p: Parts) -> Parts {
+    Parts {
+        r#match: rounded(p.r#match, 100.0),
+        found: rounded(p.found, 100.0),
+        niche: rounded(p.niche, 100.0),
+        lasting: rounded(p.lasting, 100.0),
+        depth: rounded(p.depth, 100.0),
+        hype: rounded(p.hype, 100.0),
+    }
+}
+
+/// The best videos of one topic, without repeats.
+fn feed(videos: Vec<Video>, topic: Topic, weights: Parts, n: f64, per_channel: f64) -> Vec<Shown> {
+    let terms = read_terms(topic.terms ?? [])
+    let pool: Vec<u64> = []
+    let on: Vec<bool> = []
+    for i in 0..videos.len() {
+        if videos[i].hits.contains(topic.id) {
+            pool.push(i)
+            on.push(matches(terms, videos[i].folded))
+        }
+    }
+    let focus = focus_of(videos, pool, topic.id, on)
+    let scored: Vec<Scored> = []
+    for p in 0..pool.len() {
+        let v = videos[pool[p]]
+        if !v.shown { continue }
+        if v.hits.get_view(topic.id) is .Some(hit) {
+            if score(v, pool[p], hit, on[p], terms, focus, weights) is .Some(s) { scored.push(s) }
+        }
+    }
+    scored.sort_by({ a, b =>
+        let by_score = order(b.total, a.total)
+        if by_score is .Equal { std.text.cmp(a.id, b.id) } else { by_score }
+    })
+    let out: Vec<Shown> = []
+    let taken: Vec<u64> = []
+    let count: Map<str, Votes> = Map.new()
+    for i in 0..scored.len() {
+        if out.len().to_f64() >= n { break }
+        let s = scored[i]
+        let v = videos[s.video]
+        let owner = if v.channel_id.is_empty() { v.name } else { v.channel_id }
+        let had = count.lookup(owner) ?? Votes { good: 0, bad: 0 }
+        if !owner.is_empty() && had.good.to_f64() >= per_channel { continue }
+        let repeat = false
+        for t in 0..taken.len() {
+            if same_title(v.words, videos[taken[t]].words) {
+                repeat = true
+                break
+            }
+        }
+        if repeat { continue }
+        taken.push(s.video)
+        vote(mut count, owner, true)
+        let reasons: Vec<Reason> = []
+        for r in 0..s.reasons.len() { reasons.push(Reason { size: s.reasons[r].size, text: s.reasons[r].text.clone() }) }
+        out.push(Shown {
+            id: v.id.clone(),
+            score: s.total / 1000.0,
+            parts: rounded_parts(s.parts),
+            why: why(move reasons, v.personal),
+            taste: rounded(v.nudge, 1000.0),
+        })
+    }
+    out
+}
+
+fn set_of(list: Option<Vec<str>>) -> Set<str> {
+    let out: Set<str> = Set.new()
+    if list is .Some(xs) {
+        for i in 0..xs.len() { out.insert(xs[i].clone()) }
+    }
+    out
+}
+
+fn answer(r: Request) -> Response {
+    let none = Tuning { r#match: .None, found: .None, niche: .None, lasting: .None, depth: .None, hype: .None, niche_views: .None, min_secs: .None, max_views: .None }
+    let t = r.tuning ?? none
+    let weights = Parts {
+        r#match: limit(t.r#match ?? 0.35, 0.0, 1.0),
+        found: limit(t.found ?? 0.25, 0.0, 1.0),
+        niche: limit(t.niche ?? 0.25, 0.0, 1.0),
+        lasting: limit(t.lasting ?? 0.15, 0.0, 1.0),
+        depth: limit(t.depth ?? 0.2, 0.0, 1.0),
+        hype: limit(t.hype ?? -0.3, -1.0, 0.0),
+    }
+    let peak = std.f64.log10(limit(t.niche_views ?? 8000.0, 200.0, 10000000.0))
+    let min_secs = limit(t.min_secs ?? 480.0, 0.0, MAX_SECS)
+    let max_views = limit(t.max_views ?? 100000.0, MIN_VIEWS, 1.0e12)
+    let watched = set_of(r.watched)
+    let follow = set_of(r.follow)
+    let block = set_of(r.block)
+    let common = set_of(.Some(engine.tables.COMMON.split("\n")))
+    let news = engine.tables.NEWS.split("\n")
+    let hype = engine.tables.HYPE.split("\n")
+    let no_ratings: Map<str, Rating> = Map.new()
+    let mind = learn(r.ratings ?? no_ratings, common)
+    let now = number(.Some(r.now), 0.0)
+
+    let videos: Vec<Video> = []
+    let seen: Set<str> = Set.new()
+    for i in 0..r.videos.len() {
+        let g = r.videos[i]
+        let id = (g.id ?? "").clone()
+        if id.is_empty() || !seen.insert(id.clone()) { continue }
+        let title = g.title ?? ""
+        let no_hits: Map<str, Hit> = Map.new()
+        let folded = fold(title)
+        let v = Video {
+            id: id,
+            channel_id: (g.channel_id ?? "").clone(),
+            name: strip(fold(g.channel ?? "")),
+            folded: folded,
+            snippet: fold(g.snippet ?? ""),
+            words: words(folded),
+            views: number(g.views, 0.0),
+            secs: number(g.secs, 0.0),
+            hits: (g.hits ?? no_hits).clone(),
+            shown: false,
+            age: 0.0,
+            general: Parts { r#match: 0.0, found: 0.0, niche: 0.0, lasting: 0.0, depth: 0.0, hype: 0.0 },
+            nudge: 0.0,
+            personal: [],
+        }
+        let disliked = !(mind.good.lookup(v.id) ?? true)
+        v.shown = !title.is_empty() && v.views >= MIN_VIEWS && v.views <= max_views && v.secs >= min_secs && v.secs <= MAX_SECS
+            && !disliked && !watched.contains(v.id) && !block.contains(v.channel_id)
+        if v.shown {
+            if g.published_at is .Some(at) { v.age = larger(0.0, now - number(.Some(at), 0.0)) / 86400.0 }
+            let off = std.f64.log10(v.views) - peak
+            v.general.niche = std.f64.exp(-(off * off) / (2.0 * (0.65 * 0.65)))
+            v.general.lasting = if count_phrases(news, v.folded) > 0 { 0.0 } else { limit(v.age / 365.0, 0.0, 1.0) }
+            v.general.depth = limit((v.secs - DEPTH_SECS) / (LONG_SECS - DEPTH_SECS), 0.0, 1.0)
+            v.general.hype = limit(0.5 * count_phrases(hype, v.folded).to_f64() + if shouting(title) { 0.5 } else { 0.0 }, 0.0, 1.0)
+            judge(mut v, mind, common)
+            if !v.channel_id.is_empty() && follow.contains(v.channel_id) {
+                v.nudge += FOLLOW
+                v.personal.push(Reason { size: FOLLOW, text: "from a channel you follow" })
+            }
+        }
+        videos.push(v)
+    }
+
+    let n = number(r.n, 60.0)
+    let per_channel = number(r.per_channel, 2.0)
+    let feeds: Map<str, Vec<Shown>> = Map.new()
+    for i in 0..r.topics.len() { feeds.insert(r.topics[i].id.clone(), feed(videos, r.topics[i], weights, n, per_channel)) }
+    let plain: Map<str, str> = Map.new()
+    Response {
+        feeds: feeds,
+        taste: Taste {
+            channels: strongest(mind.channels, 2.0, mind.names),
+            words: strongest(mind.words, 3.0, plain),
+            lengths: strongest(mind.lengths, 5.0, plain),
+        },
+    }
+}
+
+/// The answer to a request, both as JSON.
+pub fn rank_json(request: [u8]) -> str fails { std.json.Bad } {
+    std.json.encode(answer(std.json.decode_bytes<Request>(request)?))
+}

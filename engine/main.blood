@@ -1,0 +1,42 @@
+/// The program `deepcut-engine`: reads standard input, writes one JSON answer to standard output.
+/// Exits 1 if the input can't be used, 2 if the command is wrong. Then nothing is written to standard output.
+namespace engine
+
+const USAGE: str = "usage: deepcut-engine rank < request.json, or deepcut-engine parse search|channel < page.html"
+
+fn answer_to(args: Vec<str>, input: [u8]) -> Result<str, Unreadable> {
+    if args[0] == "rank" {
+        return match try rank_json(input) {
+            .Ok(text) => .Ok(text.clone()),
+            .Err(e) => .Err(Unreadable { why: "the request is not valid at byte ${e.at}, where it needs ${e.expected}" }),
+        }
+    }
+    try parse_page(input, args[1] == "channel")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let known = (args.len() == 1 && args[0] == "rank") || (args.len() == 2 && args[0] == "parse" && (args[1] == "search" || args[1] == "channel"))
+        if !known {
+            std.sys.Stdio.eprintln(USAGE)
+            return 2
+        }
+        let input = std.sys.Stdio.read_all_bytes(200_000_000) catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("Cannot read the input.")
+                return 1
+            },
+        }
+        match answer_to(args, input.view_of()) {
+            .Ok(text) => {
+                std.sys.Stdio.write_out(std.bytes.of_str(text)) catch { std.sys.IoError { .. } => return 1 }
+                0
+            },
+            .Err(e) => {
+                std.sys.Stdio.eprintln("Cannot read the input: ${e.why}")
+                1
+            },
+        }
+    }
+}

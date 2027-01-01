@@ -1,5 +1,6 @@
 Package {
-    name: "scraper"
-    version: "0.1.0"
-    entry: "scraper.main"
+    name: "engine"
+    version: "1.0.0"
+    entry: "engine.main"
+    ffi: Ffi { symbols: ["rank", "blood_alloc"] }
 }

@@ -1,0 +1,518 @@
+"""Everything Deepcut remembers, in one SQLite file: videos, where they were found, your topics, and what you told it.
+
+The public methods of Library are the interface that the collector and the server use. Each is one transaction.
+"""
+import contextlib, json, os, re, sqlite3, sys, threading, time, unicodedata
+from pathlib import Path
+from rank import LIMITS               # how far each tuning value can go
+
+SCHEMA = 1
+MAX_CUSTOM = 30
+CUSTOM_GROUP = "Your topics"
+DAY = 86400
+FIELDS = ("id", "title", "channel", "channel_id", "views", "secs", "published_at", "snippet")
+# How exact YouTube's "3 months ago" is. A smaller unit replaces an estimate made from a bigger one.
+UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
+
+SETTINGS = {"picks": [], "length": "any", "tuning": {}, "onboarded": False}
+LENGTHS = ("any", "short", "middle", "long")
+
+STOP_WORDS = set("""a an the and or of in on at to for from by with without about into over under is are be how what why
+when who which do does it its my your our this that as vs versus introduction intro basics guide tutorial best
+video videos course lecture lectures""".split())
+# Things people build, where "from scratch" finds good long videos.
+BUILDABLE = set("""ai ml llm llms api compiler compilers interpreter parser database databases kernel engine engines
+programming code coding software app apps web language languages model models network networks neural algorithm
+algorithms agent agents robot robots robotics electronics keyboard keyboards python rust javascript java go linux
+server servers game games""".split())
+
+TABLES = """
+CREATE TABLE videos (n INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, title TEXT NOT NULL, channel TEXT, channel_id TEXT,
+    views INTEGER, secs INTEGER, published_at INTEGER, snippet TEXT, unit REAL);
+CREATE INDEX videos_channel ON videos (channel_id);
+CREATE TABLE searches (n INTEGER PRIMARY KEY, topic TEXT NOT NULL, query TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE (topic, query));
+CREATE TABLE hits (search INTEGER NOT NULL, video TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (search, video)) WITHOUT ROWID;
+CREATE INDEX hits_video ON hits (video);
+CREATE TABLE channels (id TEXT PRIMARY KEY, name TEXT, handle TEXT, at INTEGER, next_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE links (topic TEXT NOT NULL, channel TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (topic, channel)) WITHOUT ROWID;
+CREATE INDEX links_channel ON links (channel);
+CREATE TABLE custom (n INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, topic TEXT NOT NULL);
+CREATE TABLE ratings (video TEXT PRIMARY KEY, topic TEXT, good INTEGER NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE saved (n INTEGER PRIMARY KEY AUTOINCREMENT, video TEXT UNIQUE NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE watched (n INTEGER PRIMARY KEY AUTOINCREMENT, video TEXT UNIQUE NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE rules (channel TEXT PRIMARY KEY, rule TEXT NOT NULL, name TEXT);
+CREATE TABLE tests (n INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, record TEXT NOT NULL);
+CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+FULL_TEXT = """
+CREATE VIRTUAL TABLE words USING fts5(title, channel, snippet, content='videos', content_rowid='n', tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER words_add AFTER INSERT ON videos BEGIN
+    INSERT INTO words(rowid, title, channel, snippet) VALUES (new.n, new.title, new.channel, new.snippet); END;
+CREATE TRIGGER words_drop AFTER DELETE ON videos BEGIN
+    INSERT INTO words(words, rowid, title, channel, snippet) VALUES ('delete', old.n, old.title, old.channel, old.snippet); END;
+CREATE TRIGGER words_change AFTER UPDATE OF title, channel, snippet ON videos BEGIN
+    INSERT INTO words(words, rowid, title, channel, snippet) VALUES ('delete', old.n, old.title, old.channel, old.snippet);
+    INSERT INTO words(rowid, title, channel, snippet) VALUES (new.n, new.title, new.channel, new.snippet); END;
+"""
+
+
+class Refused(Exception):
+    """A request we can't accept. Carries the HTTP status and a sentence for the user."""
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def clean(s, limit=300):
+    """One line of text without control characters or broken unicode, which could not be saved."""
+    s = "".join(c for c in s if c.isspace() or unicodedata.category(c) not in ("Cc", "Cs"))
+    return " ".join(unicodedata.normalize("NFC", s).split())[:limit].strip()
+
+def is_number(x): return isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e15     # so not NaN either
+
+def text_or_none(x, limit=300): return (clean(x, limit) or None) if isinstance(x, str) else None
+
+def whole(x): return max(0, int(x)) if is_number(x) else None
+
+def marks(items): return ",".join("?" * len(items))
+
+
+# Custom topics
+
+def both_forms(word):
+    """A word with its simple English singular or plural. An odd extra form is harmless: it matches nothing."""
+    if not re.fullmatch(r"[a-z]{3,}", word): return [word]
+    if word.endswith(("ss", "us", "is")): return [word]
+    if word.endswith("ies") and len(word) > 4: return [word, word[:-3] + "y"]
+    if word.endswith(("ches", "shes", "xes", "sses")): return [word, word[:-2], word[:-1]]
+    if word.endswith("s"): return [word, word[:-1]]
+    if word.endswith(("x", "ch", "sh")): return [word, word + "es"]
+    if re.search(r"[^aeiou]y$", word): return [word, word[:-1] + "ies"]
+    return [word, word + "s"]
+
+def name_words(name):
+    """Lowercase words. Splitting on spaces keeps scripts whose letters don't all match \\w, and names like c++."""
+    words = (w.strip(".,;:!?\"'()[]{}<>“”‘’«»&-–—/|*") for w in re.split(r"[\s/&,]+", name.lower()))
+    return [w for w in words if w]
+
+def make_terms(name):
+    phrase, words = name.lower(), name_words(name)
+    start = phrase[:len(phrase) - len(words[-1])] if words and phrase.endswith(words[-1]) else None
+    terms = [start + w for w in both_forms(words[-1])] if start is not None else [phrase]
+    telling = [both_forms(w) for w in words if w not in STOP_WORDS and not re.fullmatch(r"[a-z\d]", w)]
+    if len(telling) == 1: terms += telling[0]
+    elif telling: terms.append(" + ".join("|".join(forms) for forms in telling))   # all the words, in any order
+    return list(dict.fromkeys(terms))
+
+def make_queries(name):
+    """Three searches. More would use up too much of a day's budget; the channels they find bring the rest."""
+    last = "from scratch" if BUILDABLE & set(name_words(name)) else "full course"
+    return [f"{name} {e}" for e in ("lecture", last, "deep dive", "explained", "conference talk") if e not in name.lower()][:3]
+
+def make_id(name, taken):
+    plain = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode()
+    base = "custom-" + (re.sub(r"[^a-z0-9]+", "-", plain).strip("-") or "topic")
+    new, n = base, 2
+    while new in taken: new, n = f"{base}-{n}", n + 1
+    return new
+
+def topics_ok(d):
+    return isinstance(d, list) and all(isinstance(t, dict) and all(isinstance(t.get(k), str) for k in ("id", "name", "group"))
+        and all(isinstance(t.get(k), list) and all(isinstance(s, str) for s in t[k]) for k in ("queries", "terms")) for t in d)
+
+
+def next_visit(dates, at):
+    """When a channel is due again: about when it should have posted something new, in 1 to 14 days."""
+    newest = sorted((d for d in dates if d is not None), reverse=True)[:10]
+    days = (at - newest[-1]) / DAY / len(newest) if newest else 14      # silence since the last video counts too
+    return int(at + DAY * min(14, max(1, days)))
+
+
+class Library:
+    """Thread-safe. A method that changes things either saves all of its changes or none."""
+
+    def __init__(self, path, topics, channels, seed=None):
+        """topics: server/topics.json. channels: server/channels.json. seed: path of data/library.json, used only when empty."""
+        self.built_in, self.lock = topics, threading.RLock()
+        self.db = self.open_file(str(path))
+        with self.change() as db:
+            known = {t["id"]: t["queries"] for t in topics}
+            for n, topic, query in db.execute("SELECT n, topic, query FROM searches").fetchall():
+                if topic in known and query not in known[topic]: self.forget_search(n)        # reworded in a newer version
+            for topic, listed in (channels or {}).items():
+                for c in listed: self.link(topic, c.get("id") or c.get("handle"), c.get("name"), c.get("handle"), "curated")
+            empty = not db.execute("SELECT 1 FROM videos LIMIT 1").fetchone()
+        if seed and empty: self.import_seed(seed)
+
+    def close(self):
+        with self.lock: self.db.close()
+
+    # The file
+
+    def open_file(self, path):
+        """A damaged file is set aside with a new name, and an empty library is started."""
+        if path != ":memory:": Path(path).parent.mkdir(parents=True, exist_ok=True)
+        try: return self.connect(path)
+        except sqlite3.OperationalError: raise                      # such as a locked file or a full disk: not damaged
+        except sqlite3.DatabaseError as e:
+            aside = f"{path}.broken-{time.time_ns()}"
+            for end in ("", "-wal", "-shm"):
+                if os.path.exists(path + end): os.replace(path + end, aside + end)
+            print(f"The library could not be read ({e}). It was moved to {aside}, and Deepcut starts a new one.", file=sys.stderr)
+            return self.connect(path)
+
+    def connect(self, path):
+        db = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
+        try:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.execute("PRAGMA synchronous = NORMAL")
+            bad = db.execute("PRAGMA quick_check(1)").fetchone()[0]
+            if bad != "ok": raise sqlite3.DatabaseError(bad)
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA: raise SystemExit("This library was made by a newer version of Deepcut. Update Deepcut to use it.")
+            if version < SCHEMA:
+                db.executescript(f"BEGIN;{TABLES}PRAGMA user_version = {SCHEMA};COMMIT;")
+                try: db.executescript(f"BEGIN;{FULL_TEXT}COMMIT;")
+                except sqlite3.OperationalError:                    # this SQLite was built without full text search
+                    if db.in_transaction: db.execute("ROLLBACK")
+            self.full_text = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'words'").fetchone())
+            return db
+        except BaseException:
+            db.close()
+            raise
+
+    @contextlib.contextmanager
+    def change(self):
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try: yield self.db
+            except BaseException:
+                if self.db.in_transaction: self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
+
+    def rows(self, sql, *values):
+        with self.lock: return self.db.execute(sql, values).fetchall()
+
+    def import_seed(self, path):
+        """The library that comes with Deepcut, so the first screen is never empty. Trouble with it is not fatal."""
+        try:
+            seed = json.loads(Path(path).read_text("utf8"))
+            at, videos = int(seed["at"]), {v["id"]: v for v in seed["videos"]}
+            with self.change():
+                self.put_videos(videos.values(), at)
+                for s in seed["searches"]: self.put_search(s["topic"], s["query"], s["ids"], s.get("at") or at)
+                for c in seed["channels"]:
+                    self.put_channel(c["id"], c.get("name"), c.get("handle"), c.get("at"))
+                    for t in c["topics"]: self.link(t["id"], c["id"], c.get("name"), c.get("handle"), t["source"])
+                self.drop_loose_videos()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.DatabaseError) as e:
+            print("No saved videos to start from:", repr(e), file=sys.stderr)
+
+    # Writing videos. These run inside a change().
+
+    def put_videos(self, videos, at, channel=(None, None)):
+        """Add or update. Newer numbers win, and a missing value never erases one we have. Returns the ids, in order."""
+        ids = []
+        for v in videos:
+            if not isinstance(v.get("id"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", v["id"]): continue
+            title, published = text_or_none(v.get("title")), whole(v.get("published_at"))
+            if not title: continue
+            # Without age_unit it follows from the age, because YouTube always shows the largest unit that fits.
+            unit = None if published is None else UNITS.get(v.get("age_unit")) or max((u for u in UNITS.values() if u <= at - published + 60), default=1)
+            self.db.execute("""INSERT INTO videos (id, title, channel, channel_id, views, secs, published_at, snippet, unit) VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (id) DO UPDATE SET title = excluded.title, channel = coalesce(excluded.channel, channel),
+                channel_id = coalesce(excluded.channel_id, channel_id), views = coalesce(excluded.views, views), secs = coalesce(excluded.secs, secs),
+                snippet = coalesce(excluded.snippet, snippet),
+                published_at = CASE WHEN unit IS NULL OR excluded.unit < unit THEN coalesce(excluded.published_at, published_at) ELSE published_at END,
+                unit = CASE WHEN unit IS NULL OR excluded.unit < unit THEN coalesce(excluded.unit, unit) ELSE unit END""",
+                (v["id"], title, text_or_none(v.get("channel")) or text_or_none(channel[1]), text_or_none(v.get("channel_id")) or channel[0],
+                 whole(v.get("views")), whole(v.get("secs")), published, text_or_none(v.get("snippet"), 500), unit))
+            ids.append(v["id"])
+        return ids
+
+    def put_search(self, topic_id, query, ids, at):
+        if query not in self.all_topics().get(topic_id, {}).get("queries", ()): return False
+        self.db.execute("INSERT INTO searches (topic, query, at) VALUES (?,?,?) ON CONFLICT (topic, query) DO UPDATE SET at = excluded.at", (topic_id, query, int(at)))
+        n = self.db.execute("SELECT n FROM searches WHERE topic = ? AND query = ?", (topic_id, query)).fetchone()[0]
+        if ids:                                                     # finding nothing never replaces what was found before
+            self.db.execute("DELETE FROM hits WHERE search = ?", (n,))
+            self.db.executemany("INSERT OR IGNORE INTO hits SELECT ?, id, ? FROM videos WHERE id = ?", [(n, i, v) for i, v in enumerate(ids)])
+        return True
+
+    def put_channel(self, channel_id, name, handle, at):
+        """at is None for a channel whose page was not read yet."""
+        name, handle = text_or_none(name), text_or_none(handle)
+        if handle and handle != channel_id:                         # known only by its handle until now
+            for old in self.db.execute("SELECT id FROM channels WHERE id = ? COLLATE NOCASE", (handle,)).fetchall():
+                self.db.execute("INSERT OR IGNORE INTO links SELECT topic, ?, source FROM links WHERE channel = ?", (channel_id, old[0]))
+                self.db.execute("DELETE FROM links WHERE channel = ?", old)
+                self.db.execute("DELETE FROM channels WHERE id = ?", old)
+        dates = [r[0] for r in self.db.execute("SELECT published_at FROM videos WHERE channel_id = ?", (channel_id,))]
+        self.db.execute("""INSERT INTO channels (id, name, handle, at, next_at) VALUES (?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET
+            name = CASE WHEN excluded.at IS NULL THEN coalesce(name, excluded.name) ELSE coalesce(excluded.name, name) END,
+            handle = CASE WHEN excluded.at IS NULL THEN coalesce(handle, excluded.handle) ELSE coalesce(excluded.handle, handle) END,
+            at = coalesce(excluded.at, at),
+            next_at = CASE WHEN excluded.at IS NULL THEN next_at ELSE excluded.next_at END""",
+            (channel_id, name, handle, at and int(at), next_visit(dates, at) if at else 0))
+
+    def link(self, topic_id, channel_id, name, handle, source):
+        if not channel_id or topic_id not in self.all_topics(): return False
+        # A curated channel listed by its handle may be known by its id by now.
+        known = self.db.execute("SELECT id FROM channels WHERE handle = ? COLLATE NOCASE", (channel_id,)).fetchone()
+        channel_id = known[0] if known else self.get_kv(f"handle {channel_id.lower()}", channel_id)
+        self.put_channel(channel_id, name, handle, None)
+        self.db.execute("""INSERT INTO links VALUES (?,?,?) ON CONFLICT (topic, channel) DO UPDATE SET source = excluded.source
+            WHERE excluded.source = 'curated'""", (topic_id, channel_id, source))
+        return True
+
+    def forget_search(self, n):
+        self.db.execute("DELETE FROM hits WHERE search = ?", (n,))
+        self.db.execute("DELETE FROM searches WHERE n = ?", (n,))
+
+    def drop_loose_videos(self):
+        """Forget videos that no topic leads to any more, unless the user did something with them."""
+        self.db.execute("""DELETE FROM videos WHERE id NOT IN (SELECT video FROM hits UNION SELECT video FROM ratings UNION SELECT video FROM saved
+            UNION SELECT video FROM watched) AND (channel_id IS NULL OR channel_id NOT IN (SELECT channel FROM links))""")
+
+    # Topics
+
+    def all_topics(self):
+        custom = [json.loads(r[0]) for r in self.rows("SELECT topic FROM custom ORDER BY n")]
+        return {t["id"]: {**t, "custom": c} for listed, c in ((self.built_in, False), (custom, True)) for t in listed}
+
+    def topics(self):
+        """[{id, name, group, queries, terms, custom}]"""
+        return list(self.all_topics().values())
+
+    def topic_counts(self):
+        """{topicId: {count, at}}: videos the library has for a topic, and when YouTube was last read for it."""
+        found = {t: {"count": 0, "at": None} for t in self.all_topics()}
+        counted = self.rows("""SELECT topic, count(*) FROM (SELECT topic, video FROM hits JOIN searches ON n = search
+            UNION SELECT topic, id FROM links JOIN videos ON channel_id = links.channel) GROUP BY topic""")
+        read = self.rows("SELECT topic, max(at) FROM (SELECT topic, at FROM searches UNION ALL SELECT topic, at FROM links JOIN channels ON id = channel) GROUP BY topic")
+        for key, listed in (("count", counted), ("at", read)):
+            for topic, value in listed:
+                if topic in found: found[topic][key] = value
+        return found
+
+    def add_topic(self, name):
+        if not isinstance(name, str): raise Refused(400, "Give the topic a name.")
+        name = clean(name, 1000)
+        if not 2 <= len(name) <= 60 or not any(c.isalnum() for c in name): raise Refused(400, "Use a name of 2 to 60 characters.")
+        with self.change() as db:
+            topics = self.all_topics()
+            if name.casefold() in {t["name"].casefold() for t in topics.values()}: raise Refused(409, "You already have that topic.")
+            if sum(t["custom"] for t in topics.values()) >= MAX_CUSTOM: raise Refused(400, f"You can add up to {MAX_CUSTOM} topics. Delete one first.")
+            topic = {"id": make_id(name, topics), "name": name, "group": CUSTOM_GROUP, "queries": make_queries(name), "terms": make_terms(name)}
+            db.execute("INSERT INTO custom (id, topic) VALUES (?,?)", (topic["id"], json.dumps(topic)))
+            return {**topic, "custom": True}
+
+    def delete_topic(self, id):
+        """Its name's id can be used again later, so nothing may still point to it."""
+        with self.change() as db:
+            topic = self.all_topics().get(id)
+            if not topic: raise Refused(404, "That topic doesn't exist.")
+            if not topic["custom"]: raise Refused(400, "Only topics you added can be deleted.")
+            db.execute("DELETE FROM custom WHERE id = ?", (id,))
+            for n, in db.execute("SELECT n FROM searches WHERE topic = ?", (id,)).fetchall(): self.forget_search(n)
+            db.execute("DELETE FROM links WHERE topic = ?", (id,))
+            db.execute("DELETE FROM channels WHERE id NOT IN (SELECT channel FROM links)")
+            db.execute("UPDATE ratings SET topic = NULL WHERE topic = ?", (id,))
+            self.put("settings", {**self.settings(), "picks": [p for p in self.settings()["picks"] if p != id]})
+            self.drop_loose_videos()
+
+    # For the collector
+
+    def save_search(self, topic_id, query, videos, at):
+        """videos in YouTube's order. False, and nothing saved, if the topic is gone or doesn't have this query."""
+        with self.change():
+            if query not in self.all_topics().get(topic_id, {}).get("queries", ()): return False
+            self.put_search(topic_id, query, self.put_videos(videos, at), at)
+            self.drop_loose_videos()
+            return True
+
+    def save_channel(self, channel_id, name, handle, videos, at, asked=None):
+        """Also sets when the channel is due again. Videos that left its page are kept. asked is the @handle the page
+        was asked for, which can differ from the channel's handle of today."""
+        with self.change():
+            if asked and asked.startswith("@"):
+                self.put_channel(channel_id, name, asked, None)
+                self.put(f"handle {asked.lower()}", channel_id)     # channels.json keeps listing it this way
+            self.put_videos(videos, at, (channel_id, name))
+            self.put_channel(channel_id, name, handle, at)
+
+    def link_channel(self, topic_id, channel_id, name, handle, source):
+        """source is "curated" or "found". Finding a curated channel leaves it curated. False if the topic is gone."""
+        with self.change(): return self.link(topic_id, channel_id, name, handle, source)
+
+    def channels_for(self, topic_id):
+        """[{id, name, handle, source, fetched_at, next_at}], most overdue first. A channel that was never read has
+        fetched_at None and next_at 0. Its id is its @handle if that is all channels.json gives."""
+        return [dict(zip(("id", "name", "handle", "source", "fetched_at", "next_at"), r)) for r in self.rows(
+            "SELECT id, name, handle, source, at, next_at FROM links JOIN channels ON id = channel WHERE topic = ? ORDER BY next_at, source, id", topic_id)]
+
+    def searches_for(self, topic_id):
+        """[{query, fetched_at}] for every query of the topic. fetched_at is None if it was never made."""
+        done = dict(self.rows("SELECT query, at FROM searches WHERE topic = ?", topic_id))
+        return [{"query": q, "fetched_at": done.get(q)} for q in self.all_topics().get(topic_id, {}).get("queries", ())]
+
+    def put(self, key, value):
+        self.db.execute("INSERT INTO kv VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
+
+    def get_kv(self, key, default=None):
+        found = self.rows("SELECT value FROM kv WHERE key = ?", key)
+        return json.loads(found[0][0]) if found else default
+
+    def set_kv(self, key, value):
+        with self.change(): self.put(key, value)
+
+    # For the engine
+
+    def rank_input(self, topic_ids, searches_only=False):
+        """{topics, videos}, as the engine wants them. searches_only leaves out what only a channel page gave."""
+        with self.lock:
+            topics = self.all_topics()
+            ids = [t for t in dict.fromkeys(topic_ids) if t in topics]
+            videos = {}
+            def hit(video, topic): return videos.setdefault(video, {}).setdefault(topic, {"ranks": [], "channel": False})
+            for topic, video, rank in self.rows(f"SELECT topic, video, rank FROM searches JOIN hits ON search = n WHERE topic IN ({marks(ids)}) ORDER BY n", *ids):
+                hit(video, topic)["ranks"].append(rank)
+            if not searches_only:
+                for topic, video in self.rows(f"SELECT topic, id FROM links JOIN videos ON channel_id = links.channel WHERE topic IN ({marks(ids)})", *ids):
+                    hit(video, topic)["channel"] = True
+            return {"topics": [{"id": t, "terms": topics[t]["terms"]} for t in ids],
+                    "videos": [{**v, "hits": videos[v["id"]]} for v in self.videos(sorted(videos))]}
+
+    def search_order(self, topic_id):
+        """[[videoId, ...], ...]: each search of the topic in YouTube's order."""
+        lists = {}
+        for n, video in self.rows("SELECT n, video FROM searches JOIN hits ON search = n WHERE topic = ? ORDER BY n, rank", topic_id): lists.setdefault(n, []).append(video)
+        return list(lists.values())
+
+    def videos(self, ids):
+        """The videos we have, in the order asked."""
+        found = {}
+        for i in range(0, len(ids), 500):                           # older SQLite takes at most 999 values at once
+            part = ids[i:i + 500]
+            for row in self.rows(f"SELECT {', '.join(FIELDS)} FROM videos WHERE id IN ({marks(part)})", *part): found[row[0]] = dict(zip(FIELDS, row))
+        return [found[i] for i in ids if i in found]
+
+    def with_topic(self, videos):
+        """Adds the topic whose searches found a video most often, or that has its channel. None if there is none."""
+        topics = self.all_topics()
+        def topic(v):
+            found = self.rows("SELECT topic FROM hits JOIN searches ON n = search WHERE video = ? GROUP BY topic ORDER BY count(*) DESC, min(rank), topic", v["id"]) \
+                or self.rows("SELECT topic FROM links WHERE channel = ? ORDER BY source, topic", v["channel_id"])
+            return next((t for t, in found if t in topics), None)
+        return [{**v, "topic": topic(v)} for v in videos]
+
+    # What the user says
+
+    def settings(self):
+        """{picks, length, tuning, onboarded}"""
+        return {**SETTINGS, **self.get_kv("settings", {})}
+
+    def save_settings(self, changes):
+        """Each setting given replaces the old one. Tuning values are brought into their range, and null means the default."""
+        known, new = self.all_topics(), {}
+        for key, value in changes.items():
+            if key == "picks" and isinstance(value, list): new[key] = [t for t in dict.fromkeys(p for p in value if isinstance(p, str)) if t in known]
+            elif key == "length" and value in LENGTHS: new[key] = value
+            elif key == "onboarded" and isinstance(value, bool): new[key] = value
+            elif key == "tuning" and isinstance(value, dict) and all(k in LIMITS and (x is None or is_number(x)) for k, x in value.items()):
+                new[key] = {k: min(LIMITS[k][1], max(LIMITS[k][0], x)) for k, x in value.items() if x is not None}
+            else: raise Refused(400, f"The setting {clean(str(key), 40)} isn't valid.")
+        with self.change():
+            settings = {**self.settings(), **new}
+            self.put("settings", settings)
+            return settings
+
+    def need_video(self, id):
+        if not isinstance(id, str) or not self.rows("SELECT 1 FROM videos WHERE id = ?", clean(id)): raise Refused(404, "That video isn't in the library.")
+
+    def rate(self, id, topic, good):
+        """good is true, false, or null to take a rating back. topic may be null, for a video whose topic was deleted."""
+        if not (good is None or isinstance(good, bool)): raise Refused(400, "A rating is true, false or null.")
+        with self.change() as db:
+            self.need_video(id)
+            if good is None: db.execute("DELETE FROM ratings WHERE video = ?", (id,))
+            elif topic is not None and (not isinstance(topic, str) or topic not in self.all_topics()): raise Refused(400, "That topic doesn't exist.")
+            else: db.execute("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?)", (id, topic, good, int(time.time())))
+
+    def mark(self, table, id, on):
+        if not isinstance(on, bool): raise Refused(400, "This is either on or off.")
+        with self.change() as db:
+            self.need_video(id)
+            if on: db.execute(f"INSERT OR IGNORE INTO {table} (video, at) VALUES (?,?)", (id, int(time.time())))
+            else: db.execute(f"DELETE FROM {table} WHERE video = ?", (id,))
+
+    def watched(self, id, on): self.mark("watched", id, on)
+    def save(self, id, on): self.mark("saved", id, on)
+
+    def set_channel(self, channel_id, rule):
+        if rule not in ("follow", "block", None): raise Refused(400, "A channel can be followed, blocked or neither.")
+        with self.change() as db:
+            if not isinstance(channel_id, str): raise Refused(400, "That channel isn't valid.")
+            if rule is None:
+                db.execute("DELETE FROM rules WHERE channel = ?", (clean(channel_id),))
+                return
+            name = db.execute("""SELECT name FROM channels WHERE id = ?1 AND name IS NOT NULL UNION ALL
+                SELECT channel FROM videos WHERE channel_id = ?1 LIMIT 1""", (clean(channel_id),)).fetchone()
+            if not name: raise Refused(404, "That channel isn't in the library.")
+            db.execute("INSERT OR REPLACE INTO rules VALUES (?,?,?)", (channel_id, rule, name[0]))
+
+    def actions(self):
+        with self.lock:
+            saved = self.videos([r[0] for r in self.rows("SELECT video FROM saved ORDER BY n DESC")])
+            return {"ratings": {v: bool(g) for v, g in self.rows("SELECT video, good FROM ratings ORDER BY at, rowid")}, "saved": self.with_topic(saved),
+                    "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")],
+                    "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")}}
+
+    def personal_input(self):
+        """{ratings, watched, follow, block, tuning}: the personal part of an engine request."""
+        with self.lock:
+            rules = self.rows("SELECT channel, rule FROM rules ORDER BY channel")
+            return {"ratings": {r["id"]: {k: r[k] for k in ("good", "title", "channel", "secs")} for r in self.ratings()},
+                    "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")], "follow": [c for c, r in rules if r == "follow"],
+                    "block": [c for c, r in rules if r == "block"], "tuning": self.settings()["tuning"]}
+
+    def ratings(self):
+        """[{id, title, channel, secs, good, topic, at}], newest first."""
+        return [{**dict(zip(("id", "title", "channel", "secs", "good", "topic", "at"), r)), "good": bool(r[4])} for r in self.rows(
+            "SELECT id, title, channel, secs, good, topic, at FROM ratings JOIN videos ON id = video ORDER BY at DESC, ratings.rowid DESC")]
+
+    def find(self, text, n=40):
+        """Videos with every word, best first, without blocked channels."""
+        words = [w for w in re.findall(r"[^\W_]+", clean(text, 200)) if w] if isinstance(text, str) else []
+        columns, allowed = ", ".join(f"videos.{f}" for f in FIELDS), "coalesce(videos.channel_id, '') NOT IN (SELECT channel FROM rules WHERE rule = 'block')"
+        found = []
+        if words and self.full_text:
+            found = self.rows(f"""SELECT {columns} FROM words JOIN videos ON n = words.rowid WHERE words MATCH ? AND {allowed}
+                ORDER BY bm25(words, 5, 3, 1), n LIMIT ?""", " ".join(f'"{w}"*' for w in words), n)
+        if words and not found:                                     # also finds parts of words, for scripts without spaces
+            every = " AND ".join("(title LIKE ? OR channel LIKE ? OR snippet LIKE ?)" for _ in words)
+            found = self.rows(f"SELECT {columns} FROM videos WHERE {every} AND {allowed} ORDER BY title LIKE ? DESC, n LIMIT ?",
+                              *(f"%{w}%" for w in words for _ in range(3)), f"%{words[0]}%", n)
+        return [dict(zip(FIELDS, r)) for r in found]
+
+    # Taste tests, as tastetest.py makes them
+
+    def tests(self): return [json.loads(r[0]) for r in self.rows("SELECT record FROM tests ORDER BY n")]
+
+    def put_test(self, record):
+        with self.change() as db:
+            db.execute("INSERT INTO tests (id, record) VALUES (?,?) ON CONFLICT (id) DO UPDATE SET record = excluded.record", (record["id"], json.dumps(record)))
+
+    # The whole
+
+    def counts(self):
+        with self.lock: return {t: self.rows(f"SELECT count(*) FROM {t}")[0][0] for t in ("videos", "channels")}
+
+    def export(self):
+        """Everything personal. A taste test that isn't finished is left out, because it would tell the answers."""
+        with self.lock:
+            a = self.actions()
+            return {"app": "Deepcut", "version": 2, "at": int(time.time()), "settings": self.settings(), "topics": [t for t in self.topics() if t["custom"]],
+                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "channels": a["channels"],
+                    "tastetests": [t for t in self.tests() if t.get("answers")]}

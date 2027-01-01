@@ -1,198 +1,360 @@
-"""Rank scraped videos for one topic. Pure functions, and every part of a score is a plain number you can inspect.
+"""Rank videos for each topic. The reference for the Blood engine: engine/rank.blood must give the same answer.
 
-candidates(): score = sum of WEIGHTS * parts, the same for everyone.
-feed():       adds a small nudge learned from your ratings, then removes repeats and says why each video is there.
+rank(request) -> response, in the format of docs/architecture.md. Pure functions, and every part of a score is a
+plain number you can inspect:
+
+    score = sum of weight * part, the same for everyone, + taste, a small nudge from your ratings and follows
+
+Two habits keep both versions equal. Text is compared after fold(), which uses a fixed table instead of everything
+Unicode can do. Numbers are added one by one (Python's sum() changed in 3.12) and rounded half up by thousandths().
 """
 import math
 import re
 import unicodedata
 from collections import defaultdict
 
-MIN_VIEWS, MAX_VIEWS = 200, 100_000        # under 200 is mostly untested uploads, over 100k is not small
-MIN_SECS, MAX_SECS = 8 * 60, 5 * 3600      # no clips, no all-day streams or loops
-LONG_SECS = 45 * 60
-PER_CHANNEL = 2
-SAME_TITLE = 0.7                           # share of title words in common that counts as the same talk
+MIN_VIEWS = 200                            # under 200 is mostly untested uploads
+MAX_SECS = 5 * 3600                        # no all-day streams or loops
+DEPTH_SECS, LONG_SECS = 8 * 60, 45 * 60    # depth grows from 0 to 1 between these lengths
+FOLLOW = .10
+FOCUSED = .5                               # from this share of on-topic titles, a channel counts as being about the topic
+SAME_TITLE = .7                            # share of title words in common that counts as the same talk
+MOST_TASTE = 12
 
 # Set by hand. Depth was added after 14 of the 15 rated videos over 45 minutes were liked.
 WEIGHTS = dict(match=.35, found=.25, niche=.25, lasting=.15, depth=.2, hype=-.3)
+# What `tuning` can change, and how far. Over 100,000 views is not small, and under 8 minutes is a clip.
+DEFAULTS = dict(WEIGHTS, niche_views=8000, min_secs=8 * 60, max_views=100_000)
+LIMITS = dict(match=(0, 1), found=(0, 1), niche=(0, 1), lasting=(0, 1), depth=(0, 1), hype=(-1, 0),
+              niche_views=(200, 10_000_000), min_secs=(0, MAX_SECS), max_views=(MIN_VIEWS, 1e12))
 # The most each kind of taste can move a score. The full swing (2 * .10) stays under what a title match
 # is worth over a description match (.65 * .35 = .23), so taste alone never outranks being on topic.
-TASTE = dict(channel=.05, words=.025, length=.025)
+TASTE = dict(channels=.05, words=.025, lengths=.025)
 # Imaginary neutral ratings added to each average, so one or two real ratings move little.
-DOUBT = dict(channel=2, words=3, length=5)
+DOUBT = dict(channels=2, words=3, lengths=5)
 
-NEWS = re.compile(r"\b(news|just (dropped|released|launched|announced)|announces?|this week|weekly|rumou?rs?|leaked"
-                  r"|20\d\d (update|roadmap))\b", re.I)
-HYPE = re.compile(r"insane|shocking|game.?chang|\bdestroy(s|ed)?\b|\bis dead\b|mind.?blow|you won.?t believe|make money|\$\d"
-                  r"|\bsecrets?\b|\bfails?\b|\bnobody\b|highest.paying|\bup \d+%|say this|need to know|how to (pass|get it)"
-                  r"|\bin \d+ (minutes|mins?)\b|#[^\W\d]\w*|🔥|🤯|🚀", re.I)
-# Chinese, Japanese and Thai put no spaces between words, so those are compared letter by letter.
-WORD = re.compile(r"[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]|[^\W_\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]+")
+# Phrases, looked for in folded text. | is the edge of a word, N a digit, D a whole number, . any character,
+# ? any character or none, W a word that doesn't start with a digit.
+NEWS = ["|news|", "|just dropped|", "|just released|", "|just launched|", "|just announced|", "|announce|", "|announces|",
+        "|this week|", "|weekly|", "|rumor|", "|rumors|", "|rumour|", "|rumours|", "|leaked|", "|20NN update|", "|20NN roadmap|"]
+HYPE = ["insane", "shocking", "game?chang", "|destroy|", "|destroys|", "|destroyed|", "|is dead|", "mind?blow",
+        "you won?t believe", "make money", "$N", "|secret|", "|secrets|", "|fail|", "|fails|", "|nobody|", "highest.paying",
+        "|up D%", "say this", "need to know", "how to pass", "how to get it", "|in D minutes|", "|in D mins|", "|in D min|",
+        "#W", "🔥", "🤯", "🚀"]
 COMMON = set("about after also before best between does complete course episode every explained explaining first from full "
              "guide have here into introduction just lecture lesson like made make more most much need only over part "
              "really series should some talk than that their them then there these they this those through tutorial under "
              "using very video want well were what when where which while will with without work works your".split())
 
+# Everything that is not part of a word: spaces, punctuation, symbols, emoji. All other characters are, so the vowel
+# signs of Hindi don't cut a word in two.
+NOT_WORDS = [(0x0, 0x2f), (0x3a, 0x40), (0x5b, 0x5e), (0x60, 0x60), (0x7b, 0xa9), (0xab, 0xb4), (0xb6, 0xb9), (0xbb, 0xbf),
+             (0xd7, 0xd7), (0xf7, 0xf7), (0x2c2, 0x2df), (0x37e, 0x37e), (0x387, 0x387), (0x55a, 0x55f), (0x589, 0x589),
+             (0x5be, 0x5be), (0x5c0, 0x5c0), (0x5c3, 0x5c3), (0x5f3, 0x5f4), (0x600, 0x60f), (0x61b, 0x61f), (0x66a, 0x66d),
+             (0x6d4, 0x6d4), (0x964, 0x965), (0x2000, 0x2bff), (0x2e00, 0x2e7f), (0x3000, 0x3004), (0x3008, 0x3020),
+             (0x3030, 0x3030), (0xd800, 0xf8ff), (0xfe00, 0xfe6f), (0xff00, 0xff0f), (0xff1a, 0xff20), (0xff3b, 0xff40),
+             (0xff5b, 0xff65), (0xffe0, 0xffff), (0x1f000, 0x1fbff), (0xe0000, 0x10ffff)]
+NOT_WORD = "".join(f"\\U{a:08x}-\\U{b:08x}" for a, b in NOT_WORDS)
+# Chinese, Japanese and Thai put no spaces between words, so those are compared letter by letter.
+ALONE = "\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff"
+WORD = re.compile(f"[{ALONE}]|[^_{NOT_WORD}{ALONE}]+")
+LETTER = re.compile(f"[^0-9_{NOT_WORD}]")
+START, END = f"(?<![^{NOT_WORD}])", f"(?![^{NOT_WORD}])"
+SPACE = " \t\n\r\v\f"
 
-def fold(text):
-    """Lower case without accents, so "Dvorak" finds "Dvořák"."""
-    marks = unicodedata.normalize("NFKD", text or "")
+# The characters fold() changes: European scripts, width and letter variants such as 𝗯𝗼𝗹𝗱. Not ™, which would become "tm".
+FOLDED = [(0x41, 0x5a), (0xa0, 0x58f), (0x1d00, 0x211f), (0x2123, 0x24ff), (0x3000, 0x3000), (0xfb00, 0xfb17),
+          (0xff01, 0xff5e), (0x1d400, 0x1d7ff)]
+
+
+def fold_char(c):
+    marks = unicodedata.normalize("NFKD", c)
     return unicodedata.normalize("NFC", re.sub("[\u0300-\u036f]", "", marks)).casefold()
 
 
-def words(title):
-    return set(WORD.findall(fold(title)))
+FOLD = {c: to for a, b in FOLDED for c in range(a, b + 1) for to in [fold_char(chr(c))] if to != chr(c)}
 
+
+def fold(text):
+    """Lower case without accents, so "Dvorak" finds "Dvořák"."""
+    return text.lower() if text.isascii() else text.translate(FOLD)
+
+
+def thousandths(x):
+    return math.floor(x * 1000 + .5)
+
+
+def rounded(x, places=3):
+    return math.floor(x * 10 ** places + .5) / 10 ** places
+
+
+def add(numbers):
+    total = 0.0
+    for x in numbers:
+        total += x
+    return total
+
+
+def phrases(patterns):
+    def one(p):
+        sign = {"N": "[0-9]", "D": "[0-9]+", ".": r"[\s\S]", "?": r"[\s\S]?", "W": f"[^0-9{NOT_WORD}][^{NOT_WORD}]*"}
+        edge = lambda i: START if i == 0 else END
+        return "".join(edge(i) if c == "|" else sign.get(c) or re.escape(c) for i, c in enumerate(p))
+    return re.compile("|".join(map(one, patterns)))
+
+
+NEWS_RE, HYPE_RE = phrases(NEWS), phrases(HYPE)
+
+
+# ---- reading the request
+
+def get(obj, key, kind, default=None):
+    """obj[key], or the default when it is missing or null. Raises ValueError if it is something else."""
+    if not isinstance(obj, dict):
+        raise ValueError("The request has something else where an object should be.")
+    x = obj.get(key)
+    if x is None:
+        return default
+    if kind is float and isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e300:
+        return max(-1e15, min(1e15, float(x)))
+    if kind is float or not isinstance(x, kind):
+        raise ValueError(f'The request has a wrong value for "{key}".')
+    return x
+
+
+def need(obj, key, kind):
+    x = get(obj, key, kind)
+    if x is None:
+        raise ValueError(f'The request has no "{key}".')
+    return x
+
+
+def strings(obj, key):
+    found = get(obj, key, list, [])
+    if not all(isinstance(x, str) for x in found):
+        raise ValueError(f'The request has something else than text in "{key}".')
+    return found
+
+
+def read_video(v):
+    hits = {}
+    for topic, hit in get(v, "hits", dict, {}).items():
+        ranks = get(hit, "ranks", list, [])
+        hits[topic] = ([max(0.0, need({"rank": r}, "rank", float)) for r in ranks], get(hit, "channel", bool, False))
+    title, channel = get(v, "title", str, ""), get(v, "channel", str, "")
+    secs, channel_id = get(v, "secs", float, 0.0), get(v, "channel_id", str, "")
+    folded = fold(title)
+    name = fold(channel).strip(SPACE)
+    return dict(id=get(v, "id", str, ""), title=title, folded=folded, snippet=fold(get(v, "snippet", str, "")), secs=secs,
+                views=get(v, "views", float, 0.0), published_at=get(v, "published_at", float), hits=hits, channel_id=channel_id,
+                owner=channel_id or name, words=set(WORD.findall(folded)), name=name)
+
+
+# ---- what a video is about
 
 def term_pattern(term):
     """Whole words with an optional plural, or anywhere in scripts without upper case."""
-    spaced = any(c.upper() != c for c in term) or term.isascii()
-    return r"(?<!\w)" + re.escape(term) + r"(?:e?s)?(?!\w)" if spaced else re.escape(term)
+    spaced = term.isascii() or any(c.upper() != c for c in term)
+    return START + re.escape(term) + "(?:e?s)?" + END if spaced else re.escape(term)
 
 
 def matcher(terms):
-    """One pattern for all terms. A term like "vector|vectors + search" needs every part, in any order."""
-    found = []
-    for term in sorted({fold(t).strip() for t in terms} - {""}):
-        if " + " in term:
-            needed = ["|".join(term_pattern(w) for w in part.split("|") if w) for part in term.split(" + ")]
-            found.append(r"\A" + "".join(rf"(?=[\s\S]*(?:{n}))" for n in needed if n))
-        else:
-            found.append(term_pattern(term))
-    return re.compile("|".join(found)) if found else None
+    """text -> bool. "a|b" finds either one, and "a|b + c" needs every part, in any order."""
+    simple, joined = [], []
+    for term in terms:
+        needed = []
+        for part in fold(term).split(" + "):
+            options = [term_pattern(o) for o in (o.strip(SPACE) for o in part.split("|")) if o]
+            if options:
+                needed.append("|".join(options))
+        if len(needed) == 1:
+            simple += needed
+        elif needed:
+            joined.append([re.compile(n) for n in needed])
+    first = re.compile("|".join(simple)) if simple else None
+    return lambda text: bool(first and first.search(text)) or any(all(n.search(text) for n in t) for t in joined)
 
 
 def shouting(title):
-    upper = sum(c.isupper() for c in title)
-    return upper > 11 and upper > .5 * sum(c.isalpha() for c in title)     # 11 lets short acronym titles pass
+    upper = len([c for c in title if c.lower() != c])
+    return upper > 11 and upper > .5 * len(LETTER.findall(title))              # 11 lets short acronym titles pass
 
 
-def parts(video, pattern, ranks):
-    title, age = video["title"], video.get("age_days") or 0
-    match = 1 if pattern.search(fold(title)) else .35 if pattern.search(fold(video.get("snippet"))) else 0
-    size = math.log10(video["views"])
-    return dict(
-        match=match,
-        found=min(1, sum(1 / (1 + r / 5) for r in ranks) / 1.5),           # how high, in how many searches
-        niche=math.exp(-((size - 3.9) ** 2) / (2 * .65 ** 2)),             # best near 8k views, low for 200 or 100k
-        lasting=0 if NEWS.search(title) else min(1, max(0, age) / 365),
-        depth=min(1, max(0, video["secs"] - MIN_SECS) / (LONG_SECS - MIN_SECS)),
-        hype=min(1, .5 * len(HYPE.findall(title)) + .5 * shouting(title)),
-    )
+def general(video, now, peak):
+    """The parts that are the same in every topic."""
+    age = max(0.0, now - video["published_at"]) / 86400 if video["published_at"] is not None else 0.0
+    off = math.log10(video["views"]) - peak
+    return dict(niche=math.exp(-(off * off) / (2 * (.65 * .65))),
+                lasting=0.0 if NEWS_RE.search(video["folded"]) else min(1.0, age / 365),
+                depth=min(1.0, max(0.0, video["secs"] - DEPTH_SECS) / (LONG_SECS - DEPTH_SECS)),
+                hype=min(1.0, .5 * len(HYPE_RE.findall(video["folded"])) + (.5 if shouting(video["title"]) else 0)),
+                age=age)
 
 
-def candidates(rows, terms):
-    pattern = matcher(terms)
-    if not pattern:
-        return []
-    videos, ranks = {}, defaultdict(list)
-    for row in rows:
-        seen = set()
-        for rank, video in enumerate(row.get("videos") or []):
-            id = video.get("id")
-            if not id or id in seen:
-                continue
-            seen.add(id)
-            ranks[id].append(rank)
-            kept = videos.setdefault(id, {})
-            kept.update({k: x for k, x in video.items() if kept.get(k) in (None, "")})   # a later search can fill a gap
-    out = []
-    for id, video in videos.items():
-        if not video.get("title") or not MIN_VIEWS <= (video.get("views") or 0) <= MAX_VIEWS:
-            continue
-        if not MIN_SECS <= (video.get("secs") or 0) <= MAX_SECS:
-            continue
-        p = parts(video, pattern, ranks[id])
-        if p["match"]:
-            out.append({**video, "parts": {k: round(x, 2) for k, x in p.items()},
-                        "score": round(sum(WEIGHTS[k] * x for k, x in p.items()), 3), "searches": len(ranks[id])})
-    return sorted(out, key=lambda v: (-v["score"], v["id"]))
+def focus_of(videos, topic, on):
+    """{channelId: share of its videos whose title is on topic}, for linked channels with 3 or more videos here."""
+    count, good = defaultdict(int), defaultdict(int)
+    for v, yes in zip(videos, on):
+        if v["hits"][topic][1] and v["channel_id"]:
+            count[v["channel_id"]] += 1
+            good[v["channel_id"]] += yes
+    return {c: good[c] / n for c, n in count.items() if n >= 3}
 
 
-def traits(video):
+# ---- your taste
+
+def traits(name, words, secs):
     """What a rating can teach us about: its channel, the telling words of its title, and its rough length."""
-    secs = video.get("secs") or 0
-    size = "" if not secs else "short" if secs < 20 * 60 else "medium" if secs < LONG_SECS else "long"
-    told = {w for w in words(video.get("title")) if len(w) > 3 and not w.isdigit()} - COMMON
-    return dict(channel=[c for c in [fold(video.get("channel")).strip()] if c], words=sorted(told), length=[size] if size else [])
+    told = sorted(w for w in words if len(w) > 3 and not re.fullmatch("[0-9]+", w) and w not in COMMON)
+    size = [] if secs <= 0 else ["short"] if secs < 20 * 60 else ["medium"] if secs < LONG_SECS else ["long"]
+    return dict(channels=[name] if name else [], words=told, lengths=size)
 
 
 def learn(ratings):
-    """{(kind, trait): {videoId: 1 or -1}}"""
-    votes = defaultdict(dict)
-    for id, rating in ratings.items():
-        for kind, found in traits(rating).items():
+    """({kind: {trait: {videoId: 1 or -1}}}, {folded channel name: the name to show})"""
+    votes, names = {kind: defaultdict(dict) for kind in TASTE}, {}
+    for id, r in ratings.items():
+        channel = get(r, "channel", str, "").strip(SPACE)
+        name, good = fold(channel).strip(SPACE), get(r, "good", bool, False)
+        for kind, found in traits(name, set(WORD.findall(fold(get(r, "title", str, "")))), get(r, "secs", float, 0.0)).items():
             for trait in found:
-                votes[kind, trait][id] = 1 if rating.get("good") else -1
-    return votes
+                votes[kind][trait][id] = 1 if good else -1
+        names[name] = min(names.get(name, channel), channel)
+    return votes, names
+
+
+def effect(kind, votes):
+    return sum(votes) / (len(votes) + DOUBT[kind])
 
 
 def taste(video, votes):
     """(nudge, [(size, reason)]). A video's own rating is left out, so a like never counts as evidence for itself."""
-    total, reasons = 0, []
-    for kind, found in traits(video).items():
-        effects = []
-        for trait in found:
-            others = [x for id, x in votes.get((kind, trait), {}).items() if id != video["id"]]
-            effects.append((sum(others) / (len(others) + DOUBT[kind]), trait))
+    total, reasons = 0.0, []
+    for kind, found in traits(video["name"], video["words"], video["secs"]).items():
+        effects = [(effect(kind, [x for id, x in votes[kind].get(t, {}).items() if id != video["id"]]), t) for t in found]
         if not effects:
             continue
-        nudge = TASTE[kind] * sum(e for e, _ in effects) / len(effects)
+        nudge = TASTE[kind] * add(e for e, _ in effects) / len(effects)
         total += nudge
         best, trait = max(effects)
-        if kind == "channel" and best > 0:
+        if kind == "channels" and best > 0:
             reasons.append((nudge, "from a channel you liked"))
-        elif kind == "words" and best > .25 and nudge > 0:                   # one like is not enough
+        elif kind == "words" and best > .25 and nudge > 0:                     # one like is not enough
             reasons.append((nudge, 'shares "%s" with videos you liked' % trait))
-        elif kind == "length" and best > .25 and trait != "long":             # long videos already say "45 minutes or longer"
+        elif kind == "lengths" and best > .25 and trait != "long":             # long videos already say "45 minutes or longer"
             reasons.append((nudge, "a length you often like"))
     return total, reasons
 
 
-def why(video, personal):
+def learned(votes, names):
+    """The strongest effects of each kind, for the Your taste screen. An effect goes from -1 to 1."""
+    out = {}
+    for kind, found in votes.items():
+        rows = [dict(name=names[t] if kind == "channels" else t, effect=rounded(effect(kind, v.values()), 2),
+                     good=sum(x > 0 for x in v.values()), bad=sum(x < 0 for x in v.values())) for t, v in found.items()]
+        rows = sorted((r for r in rows if r["effect"]), key=lambda r: (-abs(r["effect"]), r["name"]))
+        out[kind] = rows[:MOST_TASTE]
+    return out
+
+
+# ---- putting it together
+
+def why(reasons, personal):
     """Up to four true reasons, strongest first. One place is kept for a personal reason when there is one."""
-    p = video["parts"]
-    size = lambda k: WEIGHTS[k] * p[k]
-    reasons = [(size("match"), "topic is in the title" if p["match"] == 1 else "topic is in the description")]
-    if video["secs"] >= LONG_SECS:
-        reasons.append((size("depth"), "45 minutes or longer"))
-    if video["views"] < 25_000:
-        reasons.append((size("niche"), "under 25,000 views"))
-    if (video.get("age_days") or 0) >= 365 and p["lasting"]:
-        reasons.append((size("lasting"), "a year or more old"))
-    if video.get("searches", 1) > 1:
-        reasons.append((size("found"), "found in %d searches" % video["searches"]))
-    order = lambda r: (-r[0], r[1])
+    order = lambda r: (-thousandths(r[0]), r[1])
     personal = sorted(personal, key=order)[:1]
     return [text for _, text in sorted(sorted(reasons, key=order)[:4 - len(personal)] + personal, key=order)]
 
 
 def same_title(a, b):
-    numbers = [{w for w in x if w.isdigit()} for x in (a, b)]
+    numbers = [{w for w in x if re.fullmatch("[0-9]+", w)} for x in (a, b)]
     if all(numbers) and numbers[0] != numbers[1]:
-        return False                                                         # part 1 and part 2 are different videos
+        return False                                                           # part 1 and part 2 are different videos
     return bool(a and b) and len(a & b) / len(a | b) > SAME_TITLE
 
 
-def feed(candidates, ratings, n=24):
-    votes = learn(ratings)
+def score(video, topic, in_title, matches, focus, weights):
+    """(score, parts, reasons) before taste, or None when the video is not about the topic."""
+    ranks, linked = video["hits"][topic]
+    about = focus.get(video["channel_id"], 0.0) if linked else 0.0
+    if in_title:
+        match, reason = 1.0, "topic is in the title"
+    elif matches(video["snippet"]):
+        match, reason = .35, "topic is in the description"
+    elif about >= FOCUSED:
+        match, reason = .35, "from a channel about this topic"
+    else:
+        return None
+    searched = min(1.0, add(1 / (1 + r / 5) for r in ranks) / 1.5)             # how high, in how many searches
+    general = video["general"]
+    parts = dict(match=match, found=max(searched, about), **{k: general[k] for k in ("niche", "lasting", "depth", "hype")})
+    size = {k: weights[k] * parts[k] for k in WEIGHTS}
+    others = []
+    if about > searched and about >= FOCUSED:
+        others.append((size["found"], "from a channel about this topic"))
+    elif len(ranks) > 1:
+        others.append((size["found"], "found in %d searches" % len(ranks)))
+    if video["secs"] >= LONG_SECS:
+        others.append((size["depth"], "45 minutes or longer"))
+    if video["views"] < 25_000:
+        others.append((size["niche"], "under 25,000 views"))
+    if general["age"] >= 365:
+        others.append((size["lasting"], "a year or more old"))
+    return add(size.values()), parts, [(size["match"], reason)] + [r for r in others if thousandths(r[0]) > 0 and r[1] != reason]
+
+
+def feed(videos, topic, terms, weights, n, per_channel):
+    """The best videos of one topic, without repeats."""
+    matches = matcher(terms)
+    videos = [v for v in videos if topic in v["hits"]]
+    on = [matches(v["folded"]) for v in videos]
+    focus = focus_of(videos, topic, on)
     scored = []
-    for video in candidates:
-        if video["id"] in ratings and not ratings[video["id"]].get("good"):
-            continue
-        nudge, reasons = taste(video, votes)
-        scored.append((round(video["score"] + nudge, 3), video, reasons))
+    for v, in_title in zip(videos, on):
+        found = score(v, topic, in_title, matches, focus, weights) if v["shown"] else None
+        if found:
+            scored.append((thousandths(found[0] + v["taste"][0]), v, found))
     scored.sort(key=lambda s: (-s[0], s[1]["id"]))
-    out, titles, per_channel = [], [], defaultdict(int)
-    for score, video, reasons in scored:
+    out, titles, count = [], [], defaultdict(int)
+    for total, v, (_, parts, reasons) in scored:
         if len(out) >= n:
             break
-        title, channel = words(video["title"]), fold(video.get("channel")).strip()
-        if channel and per_channel[channel] >= PER_CHANNEL or any(same_title(title, t) for t in titles):
+        if v["owner"] and count[v["owner"]] >= per_channel or any(same_title(v["words"], t) for t in titles):
             continue
-        titles.append(title)
-        per_channel[channel] += 1
-        out.append({**{k: video.get(k) for k in ("id", "title", "channel", "views", "published", "secs")},
-                    "score": score, "why": why(video, reasons), "parts": video["parts"]})
+        titles.append(v["words"])
+        count[v["owner"]] += 1
+        out.append(dict(id=v["id"], score=total / 1000, parts={k: rounded(x, 2) for k, x in parts.items()},
+                        why=why(reasons, v["taste"][1]), taste=rounded(v["taste"][0])))
     return out
+
+
+def rank(request):
+    """The answer to one request. Raises ValueError with a sentence if the request is malformed."""
+    now = need(request, "now", float)
+    n, per_channel = get(request, "n", float, 60.0), get(request, "per_channel", float, 2.0)
+    topics = [(need(t, "id", str), strings(t, "terms")) for t in need(request, "topics", list)]
+    tuning = get(request, "tuning", dict, {})
+    weights = {k: min(float(LIMITS[k][1]), max(float(LIMITS[k][0]), get(tuning, k, float, float(x)))) for k, x in DEFAULTS.items()}
+    ratings = get(request, "ratings", dict, {})
+    watched, follow, block = (set(strings(request, k)) for k in ("watched", "follow", "block"))
+    votes, names = learn(ratings)
+    peak = math.log10(weights["niche_views"])
+
+    videos, seen = [], set()
+    for v in map(read_video, need(request, "videos", list)):
+        if not v["id"] or v["id"] in seen:
+            continue
+        seen.add(v["id"])
+        videos.append(v)
+        rated = ratings.get(v["id"])
+        # A video that isn't shown still counts for its channel's focus.
+        v["shown"] = bool(v["title"] and MIN_VIEWS <= v["views"] <= weights["max_views"]
+                          and weights["min_secs"] <= v["secs"] <= MAX_SECS
+                          and not (rated and not rated.get("good")) and v["id"] not in watched and v["channel_id"] not in block)
+        if v["shown"]:
+            v["general"] = general(v, now, peak)
+            nudge, reasons = taste(v, votes)
+            if v["channel_id"] and v["channel_id"] in follow:
+                nudge, reasons = nudge + FOLLOW, reasons + [(FOLLOW, "from a channel you follow")]
+            v["taste"] = nudge, reasons
+    return dict(feeds={id: feed(videos, id, terms, weights, n, per_channel) for id, terms in topics}, taste=learned(votes, names))

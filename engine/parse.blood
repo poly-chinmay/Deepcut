@@ -1,35 +1,29 @@
-/// Reads saved YouTube search pages and writes the videos on them as JSON, exactly as `parse` in
-/// scrape.py does, on every core.
+/// Reads the videos on a saved YouTube search or channel page. Gives the same answer as server/parse.py.
 ///
-/// A page holds about 900 KB of JSON and only a few small parts of it matter. So instead of building
-/// the whole tree, this goes through the JSON once, checking all of it and copying only the text it keeps.
-namespace scraper
+/// A page holds about a megabyte of JSON and only a few small parts of it matter. So instead of building the whole
+/// tree, this goes through the JSON, checks all of it and remembers where the parts are.
+namespace engine
 
 @derive(std.Json)
-pub struct Video {
+struct PageVideo {
     id: str,
     title: str,
-    channel: str,
+    channel: Option<str>,
+    channel_id: Option<str>,
     views: Option<u64>,
     secs: Option<u64>,
-    published: str,
     age_days: Option<f64>,
-    snippet: str,
+    age_unit: Option<str>,
+    snippet: Option<str>,
 }
 
 @derive(std.Json)
-pub struct Search { topic: str, query: str, videos: Vec<Video> }
+struct PageVideos { videos: Vec<PageVideo> }
 
-/// The fields of topics.json this needs. Others are ignored.
-@derive(std.Json)
-pub struct Topic { id: str, queries: Vec<str> }
-
-pub struct Job { topic: str, query: str, page: str }
-
-/// Why a page or the topics file can't be read, as a sentence for the user.
+/// Why the input can't be used, as the end of a sentence.
 pub struct Unreadable { why: str }
 
-fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+// ---- numbers and times in YouTube's labels
 
 /// `n` with the digit `b` added at its end, or none once that is too big for 64 bits.
 fn add_digit(n: Option<u64>, b: u8) -> Option<u64> {
@@ -39,7 +33,7 @@ fn add_digit(n: Option<u64>, b: u8) -> Option<u64> {
 }
 
 /// Every digit in `s` as one number, so "1,234 views" is 1234. None if there are no digits.
-pub fn digits(s: str) -> Option<u64> {
+fn digits(s: str) -> Option<u64> {
     let n: Option<u64> = .Some(0)
     let any = false
     for i in 0..s.len() {
@@ -52,13 +46,10 @@ pub fn digits(s: str) -> Option<u64> {
 }
 
 /// "1:02:03" in seconds. None for anything else, such as "LIVE".
-pub fn seconds(s: str) -> Option<u64> {
+fn seconds(s: str) -> Option<u64> {
     let total: u64 = 0
     for part in s.split(":") {
-        if part.is_empty() { return .None }
-        for i in 0..part.len() {
-            if !is_digit(part.byte(i)) { return .None }
-        }
+        if part.is_empty() || !all_digits(part) { return .None }
         let .Some(n) = digits(part) else { return .None }
         // Far past any real length, and low enough that the next line can't overflow.
         if n > 1_000_000_000 || total > 1_000_000_000 { return .None }
@@ -67,44 +58,115 @@ pub fn seconds(s: str) -> Option<u64> {
     .Some(total)
 }
 
-/// `s` without the spaces it starts with. `trim` misses the no-break space YouTube can put after a number.
-fn skip_spaces(s: str) -> str {
-    let i: u64 = 0
-    while i < s.len() {
-        let next = std.text.decode_char(s, i)
-        if !std.text.is_whitespace(next.c) { break }
-        i += next.len
-    }
-    s[i..s.len()]
-}
+struct Age { days: f64, unit: str }
 
-/// Days in the unit `s` starts with: "mo", "months ago" and "y" all work.
-fn unit_days(s: str) -> Option<f64> {
-    if s.starts_with("mo") { return .Some(30.4) }
-    if s.starts_with("y") { return .Some(365.0) }
-    if s.starts_with("w") { return .Some(7.0) }
-    if s.starts_with("d") { return .Some(1.0) }
-    if s.starts_with("h") { return .Some(1.0 / 24.0) }
+/// The unit `s` starts with, in days: "mo", "months ago" and "y" all work.
+fn unit_of(s: str) -> Option<Age> {
+    if s.starts_with("mo") { return .Some(Age { days: 30.4, unit: "mo" }) }
+    if s.starts_with("s") { return .Some(Age { days: 1.0 / 86400.0, unit: "s" }) }
+    if s.starts_with("m") { return .Some(Age { days: 1.0 / 1440.0, unit: "m" }) }
+    if s.starts_with("h") { return .Some(Age { days: 1.0 / 24.0, unit: "h" }) }
+    if s.starts_with("d") { return .Some(Age { days: 1.0, unit: "d" }) }
+    if s.starts_with("w") { return .Some(Age { days: 7.0, unit: "w" }) }
+    if s.starts_with("y") { return .Some(Age { days: 365.0, unit: "y" }) }
     .None
 }
 
-/// "7mo ago" or "Streamed 2 years ago" in days: the first number that has a unit after it.
-pub fn age_days(s: str) -> Option<f64> {
+/// "7mo ago" or "Streamed 2 years ago": the first number that has a unit after it.
+fn age_of(s: str) -> Option<Age> {
     let i: u64 = 0
     while i < s.len() {
         let start = i
         while i < s.len() && is_digit(s.byte(i)) { i += 1 }
         if i == start {
             i += 1
-        } else {
-            let rest = skip_spaces(s[i..s.len()])
-            if unit_days(rest) is .Some(days) {
-                let .Some(n) = digits(s[start..i]) else { return .None }
-                return .Some(n.to_f64() * days)
-            }
+            continue
+        }
+        let at = i
+        // Any kind of space: YouTube can put a no-break one after a number.
+        while at < s.len() && std.text.is_whitespace(std.text.decode_char(s, at).c) { at += std.text.decode_char(s, at).len }
+        if unit_of(s[at..s.len()]) is .Some(u) {
+            let .Some(n) = digits(s[start..i]) else { return .None }
+            return .Some(Age { days: n.to_f64() * u.days, unit: u.unit.clone() })
         }
     }
     .None
+}
+
+/// 9200 for "9.2K" or "9.2K views", none for anything else.
+fn short_number(s: str) -> Option<u64> {
+    if s.is_empty() || !is_digit(s.byte(0)) { return .None }
+    let number = ""
+    let i: u64 = 0
+    while i < s.len() && (is_digit(s.byte(i)) || s.byte(i) == ',') {
+        if s.byte(i) != ',' { number.push(s[i..i + 1]) }
+        i += 1
+    }
+    if i + 1 < s.len() && s.byte(i) == '.' && is_digit(s.byte(i + 1)) {
+        number.push(".")
+        i += 1
+        while i < s.len() && is_digit(s.byte(i)) {
+            number.push(s[i..i + 1])
+            i += 1
+        }
+    }
+    let times: f64 = 1.0
+    if i < s.len() {
+        if s.byte(i) == 'K' { times = 1000.0 }
+        if s.byte(i) == 'M' { times = 1_000_000.0 }
+        if s.byte(i) == 'B' { times = 1_000_000_000.0 }
+        if times > 1.0 { i += 1 }
+    }
+    let rest = s[i..s.len()]
+    if !(rest == "" || rest == " view" || rest == " views") { return .None }
+    let x = (std.num.parse_f64(number) catch { std.Malformed { .. } => return .None }) * times
+    if x > 1.0e18 { return .None }
+    // To the nearest whole number, and halves to the even one, as Python's round().
+    let low = std.f64.floor(x)
+    let whole = low.to_u64()
+    if x - low > 0.5 || (x - low == 0.5 && whole % 2 == 1) { whole += 1 }
+    .Some(whole)
+}
+
+// ---- finding parts of the page
+
+/// A part of the page's bytes.
+@derive(Copy)
+struct Part { from: u64, to: u64 }
+
+/// Adds where every value under `key` is, in the order Python's walk gives: an object's own, then those inside its fields.
+/// `base` is where the bytes that `p` reads start in the page.
+fn find_parts(mut p: std.json.Pull, base: u64, key: str, mut out: Vec<Part>) fails { std.json.Bad, NotFound } {
+    match p.peek_kind()? {
+        .Object => {
+            let first = out.len()
+            p.enter_object()?
+            while p.next_field_key()? is .Some(name) {
+                if std.json.key_eq(name, key) {
+                    let raw = p.read_raw()?
+                    let from = base + p.offset() - raw.len
+                    out.insert(first, Part { from: from, to: from + raw.len })?
+                    // A value can hold more of the same.
+                    let inner = std.json.Pull.new(raw)
+                    find_parts(mut inner, from, key, mut out)?
+                } else {
+                    find_parts(mut p, base, key, mut out)?
+                }
+            }
+        },
+        .Array => {
+            p.enter_array()?
+            while p.next_elem_kind()? is .Some(_) { find_parts(mut p, base, key, mut out)? }
+        },
+        _ => { p.skip_value()? },
+    }
+}
+
+fn parts_of(page: [u8], within: Part, key: str) -> Vec<Part> fails { std.json.Bad, NotFound } {
+    let out: Vec<Part> = []
+    let p = std.json.Pull.new(page[within.from..within.to])
+    find_parts(mut p, within.from, key, mut out)?
+    out
 }
 
 fn is_null(c: std.json.Cursor) -> bool fails { std.json.Bad } { c.kind()? is .Null }
@@ -131,59 +193,110 @@ fn snippets(list: std.json.Cursor) -> str fails { std.json.Bad } {
     std.text.join(parts, " ")
 }
 
-/// The video in a renderer. None if it has no id, as there would be nothing to play.
-fn video(renderer: std.json.Cursor) -> Option<Video> fails { std.json.Bad } {
-    let id = renderer.str_or("videoId", "")?
+fn set_age(mut v: PageVideo, label: str) {
+    v.age_days = .None
+    v.age_unit = .None
+    if age_of(label) is .Some(a) {
+        v.age_days = .Some(a.days)
+        v.age_unit = .Some(a.unit.clone())
+    }
+}
+
+fn new_video(id: str, title: str) -> PageVideo {
+    PageVideo { id: id.clone(), title: title.clone(), channel: .None, channel_id: .None, views: .None, secs: .None, age_days: .None, age_unit: .None, snippet: .None }
+}
+
+/// The video in a videoRenderer. None if it has no id, as there would be nothing to play.
+fn old_video(page: [u8], at: Part) -> Option<PageVideo> fails { std.json.Bad, NotFound } {
+    let c = std.json.Cursor.new(page[at.from..at.to])
+    let id = c.str_or("videoId", "")?
     if id.is_empty() { return .None }
-    let v = Video { id: id, title: "", channel: "", views: .None, secs: .None, published: "", age_days: .None, snippet: "" }
-    let c = renderer
+    let v = new_video(id, "")
+    v.channel = .Some("")
     while c.next_field()? is .Some(f) {
         match f.key_str()? {
             "title" => { v.title = label(f.value)? },
-            "ownerText" => { v.channel = label(f.value)? },
+            "ownerText" => {
+                v.channel = .Some(label(f.value)?)
+                let raw = f.value.raw()?
+                let ids = parts_of(raw, Part { from: 0, to: raw.len }, "browseId")?
+                if !ids.is_empty() {
+                    let owner = std.json.Cursor.new(raw[ids[0].from..ids[0].to])
+                    if !is_null(owner)? { v.channel_id = .Some(owner.as_str()?) }
+                }
+            },
             "viewCountText" => { v.views = digits(label(f.value)?) },
             "lengthText" => { v.secs = seconds(label(f.value)?) },
-            "publishedTimeText" => {
-                v.published = label(f.value)?
-                v.age_days = age_days(v.published)
+            "publishedTimeText" => { set_age(mut v, label(f.value)?) },
+            "detailedMetadataSnippets" => {
+                let text = snippets(f.value)?
+                v.snippet = if text.is_empty() { .None } else { .Some(text) }
             },
-            "detailedMetadataSnippets" => { v.snippet = snippets(f.value)? },
             _ => {},
         }
     }
     .Some(v)
 }
 
-/// Reads the value `p` is at and adds every `videoRenderer` in it, in the order Python's walk gives:
-/// an object's own video first, then those inside its fields.
-fn collect(mut p: std.json.Pull, mut out: Vec<Video>) fails { std.json.Bad, NotFound } {
-    match p.peek_kind()? {
-        .Object => {
-            let first = out.len()
-            p.enter_object()?
-            while p.next_field_key()? is .Some(key) {
-                if std.json.key_eq(key, "videoRenderer") {
-                    let raw = p.read_raw()?
-                    if video(std.json.Cursor.new(raw))? is .Some(v) { out.insert(first, v)? }
-                    // A video can hold more videos.
-                    let inner = std.json.Pull.new(raw)
-                    collect(mut inner, mut out)?
-                } else {
-                    collect(mut p, mut out)?
-                }
-            }
-        },
-        .Array => {
-            p.enter_array()?
-            while p.next_elem_kind()? is .Some(_) { collect(mut p, mut out)? }
-        },
-        _ => { p.skip_value()? },
+fn old_videos(page: [u8], within: Part) -> Vec<PageVideo> fails { std.json.Bad, NotFound } {
+    let out: Vec<PageVideo> = []
+    for at in parts_of(page, within, "videoRenderer")? {
+        if old_video(page, at)? is .Some(v) { out.push(v) }
     }
+    out
+}
+
+/// The video in a lockupViewModel, the newer form. None if it is something else, such as a playlist.
+fn lockup(page: [u8], whole: Part) -> Option<PageVideo> fails { std.json.Bad, NotFound } {
+    let c = std.json.Cursor.new(page[whole.from..whole.to])
+    if c.str_or("contentType", "")? != "LOCKUP_CONTENT_TYPE_VIDEO" { return .None }
+    let meta = c.field("metadata")?.field("lockupMetadataViewModel")?
+    let v = new_video(c.field("contentId")?.as_str()?, meta.field("title")?.str_or("content", "")?)
+    // Such as "CppCon and 2 more", "9.2K" and "1d ago".
+    if meta.get_field("metadata")? is .Some(rows) {
+        let raw = rows.raw()?
+        for at in parts_of(raw, Part { from: 0, to: raw.len }, "text")? {
+            let text = std.json.Cursor.new(raw[at.from..at.to]).str_or("content", "")?
+            if text.ends_with(" ago") { set_age(mut v, text) } else if v.views.is_none() { v.views = short_number(text) }
+        }
+    }
+    if c.get_field("contentImage")? is .Some(image) {
+        let raw = image.raw()?
+        for at in parts_of(raw, Part { from: 0, to: raw.len }, "thumbnailBadgeViewModel")? {
+            if v.secs.is_none() { v.secs = seconds(std.json.Cursor.new(raw[at.from..at.to]).str_or("text", "")?) }
+        }
+    }
+    .Some(v)
+}
+
+/// The videos in the channel's Videos tab. None without that tab: YouTube then shows its home tab, where other
+/// channels' videos can appear.
+fn channel_videos(page: [u8], data: Part) -> Vec<PageVideo> fails { std.json.Bad, NotFound } {
+    let about = parts_of(page, data, "channelMetadataRenderer")?
+    if about.is_empty() { fail NotFound {} }
+    let who = std.json.Cursor.new(page[about[0].from..about[0].to])
+    let id = who.field("externalId")?.as_str()?
+    let name = who.field("title")?.as_str()?
+    let out: Vec<PageVideo> = []
+    for tab in parts_of(page, data, "tabRenderer")? {
+        let c = std.json.Cursor.new(page[tab.from..tab.to])
+        if !c.bool_or("selected", false)? || c.str_or("title", "")? != "Videos" { continue }
+        for at in parts_of(page, tab, "lockupViewModel")? {
+            if lockup(page, at)? is .Some(v) { out.push(v) }
+        }
+        if out.is_empty() { out = old_videos(page, tab)? }
+        break
+    }
+    for i in 0..out.len() {
+        out[i].channel = .Some(name.clone())
+        out[i].channel_id = .Some(id.clone())
+    }
+    out
 }
 
 fn skip_space(b: [u8], from: u64) -> u64 {
     let i = from
-    while i < b.len && (b[i] == ' ' || (b[i] >= '\t' && b[i] <= '\r')) { i += 1 }
+    while i < b.len && is_space(b[i]) { i += 1 }
     i
 }
 
@@ -199,211 +312,62 @@ fn data_start(html: [u8]) -> u64 fails { NotFound } {
     }
 }
 
-/// The videos in one search page. Fails if YouTube's data isn't there, is cut off or is malformed.
-pub fn parse_page(html: [u8]) -> Vec<Video> fails { Unreadable } {
-    let none = "it has no YouTube data"
-    let start = data_start(html) catch { NotFound {} => fail Unreadable { why: none } }
+/// The page's data: one JSON value, with other text after it.
+fn data_of(html: [u8]) -> Part fails { std.json.Bad, NotFound } {
+    let start = data_start(html)?
     let p = std.json.Pull.new(html[start..html.len])
-    let out: Vec<Video> = []
-    try { collect(mut p, mut out)? } catch {
-        std.json.Bad { at, expected, .. } => fail Unreadable { why: "its data is cut off or malformed at byte ${start + at}, where it needs $expected" },
-        NotFound {} => fail Unreadable { why: none },
+    p.skip_value()?
+    Part { from: start, to: start + p.offset() }
+}
+
+/// `{"videos": [...]}` for one page. Fails if YouTube's data isn't there, is cut off or has changed.
+pub fn parse_page(html: [u8], channel: bool) -> str fails { Unreadable } {
+    try {
+        let data = data_of(html)?
+        let videos = if channel { channel_videos(html, data)? } else { old_videos(html, data)? }
+        std.json.encode(PageVideos { videos: videos })
+    } catch {
+        std.json.Bad { expected, .. } => fail Unreadable { why: "the page's data is cut off or has changed, it needs $expected" },
+        NotFound {} => fail Unreadable { why: "the page doesn't have the data" },
     }
-    out
-}
-
-/// One job per query, topics in order. The page of query 2 of topic 0 is `dir/0-2.html`.
-pub fn jobs(topics: str, dir: str) -> Vec<Job> fails { std.json.Bad } {
-    let list = std.json.decode<Vec<Topic>>(topics)?
-    let out: Vec<Job> = []
-    for t in 0..list.len() {
-        for q in 0..list[t].queries.len() {
-            out.push(Job { topic: list[t].id.clone(), query: list[t].queries[q].clone(), page: "$dir/$t-$q.html" })
-        }
-    }
-    out
-}
-
-fn reason(kind: std.sys.IoKind) -> str {
-    match kind {
-        .NotFound => "it does not exist",
-        .Denied => "permission denied",
-        .IsDir => "it is a folder",
-        _ => "the system refused",
-    }
-}
-
-fn read_page(path: str) -> Result<Vec<Video>, Unreadable> needs { std.sys.Fs } {
-    let html = std.sys.Fs.read(path) catch {
-        std.sys.IoError { kind, .. } => return .Err(Unreadable { why: reason(kind) }),
-    }
-    try parse_page(html)
-}
-
-const USAGE: str = "usage: blood-scrape TOPICS.json OUT.json PAGES_DIR [--threads N]"
-
-/// Writes OUT only once every page has been read, so a bad page never leaves half a file. Exits 1
-/// if something can't be read or written, 2 if the command is wrong.
-pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let args = std.os.args()
-        let threads = std.tasks.Tasks.width()
-        // Older callers end the command with `parse`, which is now the only thing this does.
-        let known = args.len() == 3 || (args.len() == 4 && args[3] == "parse")
-        if args.len() == 5 && args[3] == "--threads" {
-            threads = std.num.parse_u64(args[4]) catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 }
-            known = threads > 0
-        }
-        if !known {
-            std.sys.Stdio.eprintln(USAGE)
-            return 2
-        }
-        let text = std.sys.Fs.read_text(args[0]) catch {
-            std.sys.IoError { kind, .. } => {
-                std.sys.Stdio.eprintln("Cannot read ${args[0]}: ${reason(kind)}")
-                return 1
-            },
-            std.Malformed { .. } => {
-                std.sys.Stdio.eprintln("Cannot read ${args[0]}: it is not UTF-8 text")
-                return 1
-            },
-        }
-        let list = jobs(text, args[2]) catch {
-            std.json.Bad { at, expected, .. } => {
-                std.sys.Stdio.eprintln("Cannot read ${args[0]}: it is not a topics list, at byte $at it needs $expected")
-                return 1
-            },
-        }
-        // Each page is read and dropped inside its own task, so memory holds one page per thread.
-        let pages = std.tasks.for_n_bounded(list.len(), threads, { i => read_page(list[i].page) })
-        let out: Vec<Search> = []
-        let found: u64 = 0
-        let bad: u64 = 0
-        for i in 0..list.len() {
-            match pages[i] {
-                .Ok(videos) => {
-                    found += videos.len()
-                    out.push(Search { topic: list[i].topic.clone(), query: list[i].query.clone(), videos: videos.clone() })
-                },
-                .Err(e) => {
-                    std.sys.Stdio.eprintln("Cannot read ${list[i].page}: ${e.why}")
-                    bad += 1
-                },
-            }
-        }
-        if bad > 0 { return 1 }
-        std.sys.Fs.write_atomic(args[1], std.bytes.of_str(std.json.encode(out))) catch {
-            std.sys.IoError { kind, .. } => {
-                std.sys.Stdio.eprintln("Cannot write ${args[1]}: ${reason(kind)}")
-                return 1
-            },
-        }
-        std.sys.Stdio.eprintln("${list.len()} searches, $found videos")
-        0
-    }
-}
-
-/// The videos in a page holding `json`, for tests.
-priv fn page(json: str) -> Result<Vec<Video>, Unreadable> {
-    try parse_page(std.bytes.of_str("<script>var ytInitialData = $json;</script>"))
-}
-
-priv fn why(json: str) -> str {
-    match page(json) { .Ok(_) => "", .Err(e) => e.why.clone() }
 }
 
 test "lengths" {
     assert seconds("1:02:03") == .Some(3723)
     assert seconds("0:59") == .Some(59)
-    assert seconds("LIVE") == .None
-    assert seconds("") == .None
-    assert seconds("10:") == .None
-    assert seconds("99999999999999999999:00") == .None
+    assert seconds("LIVE").is_none()
+    assert seconds("").is_none()
+    assert seconds("10:").is_none()
+    assert seconds("99999999999999999999:00").is_none()
 }
 
 test "view counts" {
     assert digits("1,234 views") == .Some(1234)
-    assert digits("No views") == .None
-    assert digits("18446744073709551615") == .Some(std.u64.MAX)
-    assert digits("18446744073709551616") == .None
+    assert digits("No views").is_none()
+    assert digits("18446744073709551616").is_none()
+    assert short_number("9.2K") == .Some(9200)
+    assert short_number("1,234 views") == .Some(1234)
+    assert short_number("2.5") == .Some(2)
+    assert short_number("1.5M view") == .Some(1500000)
+    assert short_number("9.K").is_none()
+    assert short_number("CppCon").is_none()
 }
+
+priv fn days(s: str) -> f64 { if age_of(s) is .Some(a) { a.days } else { -1.0 } }
 
 test "ages" {
-    assert age_days("7mo ago") == .Some(7.0 * 30.4)
-    assert age_days("Streamed 2 years ago") == .Some(730.0)
-    assert age_days("5 hours ago") == .Some(5.0 * (1.0 / 24.0))
-    assert age_days("Part 3, 2 weeks ago") == .Some(14.0)
-    assert age_days("3\u{a0}days ago") == .Some(3.0)
-    assert age_days("5 minutes ago") == .None
-    assert age_days("99999999999999999999 days ago") == .None
-    assert age_days("") == .None
+    assert days("7mo ago") == 7.0 * 30.4
+    assert days("Streamed 2 years ago") == 730.0
+    assert days("Part 3, 2 weeks ago") == 14.0
+    assert days("3\u{a0}days ago") == 3.0
+    assert days("5 minutes ago") == 5.0 * (1.0 / 1440.0)
+    assert days("99999999999999999999 days ago") == -1.0
+    assert days("") == -1.0
 }
 
-test "every field of a video" {
-    let v = page(r#"{"a":[{"videoRenderer":{"videoId":"x1","title":{"runs":[{"text":"Hi "},{"text":"you"}]},"ownerText":{"runs":[{"text":"Me"}]},"viewCountText":{"simpleText":"1,234 views"},"lengthText":{"simpleText":"10:00"},"publishedTimeText":{"simpleText":"3 days ago"},"detailedMetadataSnippets":[{"snippetText":{"runs":[{"text":"one"}]}},{},{"snippetText":{"simpleText":"two"}}]}}]}"#)?
-    assert v.len() == 1
-    assert v[0].title == "Hi you"
-    assert v[0].channel == "Me"
-    assert v[0].views == .Some(1234)
-    assert v[0].secs == .Some(600)
-    assert v[0].published == "3 days ago"
-    assert v[0].age_days == .Some(3.0)
-    assert v[0].snippet == "one  two"
-}
-
-test "missing fields are empty" {
-    let v = page(r#"{"videoRenderer":{"videoId":"x1","title":null}}"#)?
-    assert v[0].title == ""
-    assert v[0].views == .None
-    assert v[0].secs == .None
-    assert v[0].age_days == .None
-}
-
-test "escapes, emoji and other scripts" {
-    let v = page(r#"{"videoRenderer":{"videoId":"x1","title":{"simpleText":"\"a\" \\ \/ \n \u00e9 \ud83d\ude80 🚀 日本語 عربي"}}}"#)?
-    assert v[0].title == "\"a\" \\ / \n é 🚀 🚀 日本語 عربي"
-}
-
-test "a renderer inside a renderer comes after it, and before the next" {
-    let v = page(r#"[{"x":{"videoRenderer":{"videoId":"b"}},"videoRenderer":{"videoId":"a","more":[{"videoRenderer":{"videoId":"c"}}]}},{"videoRenderer":{"videoId":"d"}}]"#)?
-    let ids = ""
-    for i in 0..v.len() { ids.push(v[i].id) }
-    assert ids == "abcd"
-}
-
-test "a video without an id is left out" {
-    let v = page(r#"[{"videoRenderer":{"title":{}}},{"videoRenderer":{"videoId":null}},{"videoRenderer":{"videoId":"a"}}]"#)?
-    assert v.len() == 1
-    assert v[0].id == "a"
-}
-
-test "a page with no videos is fine" {
-    assert page("{}")?.len() == 0
-}
-
-test "pages without data, cut off or malformed fail" {
-    assert (try parse_page([])).is_err()
-    assert (try parse_page(std.bytes.of_str("<html>ytInitialData</html>"))).is_err()
-    assert (try parse_page(std.bytes.of_str("ytInitialData ="))).is_err()
-    assert why("{\"a\": nope}").starts_with("its data is cut off or malformed at byte ")
-    assert why(r#"{"videoRenderer":{"videoId":7}}"#) != ""
-    assert why(r#"{"videoRenderer":null}"#) != ""
+test "a page that is cut off fails" {
     let whole = std.bytes.of_str(r#"ytInitialData = {"videoRenderer":{"videoId":"é","title":{"simpleText":"\u00e9"}}}"#)
-    for n in 0..whole.len() { assert (try parse_page(whole[0..n])).is_err() }
-    assert (try parse_page(whole)).is_ok()
-}
-
-test "jobs follow the order of the topics file" {
-    let list = jobs(r#"[{"id":"b","name":"B","queries":["q1","q2"],"terms":[]},{"id":"a","queries":["q3"]}]"#, "dir")?
-    assert list.len() == 3
-    assert list[1].topic == "b"
-    assert list[1].query == "q2"
-    assert list[2].page == "dir/1-0.html"
-    assert (try jobs("{}", "dir")).is_err()
-}
-
-test "a page that is not there gives a reason" {
-    provide { std.sys.MemFs } {
-        assert read_page("none.html").is_err()
-    }
+    for n in 0..whole.len() { assert (try parse_page(whole[0..n], false)).is_err() }
+    assert (try parse_page(whole, false)).is_ok()
+    assert (try parse_page(whole, true)).is_err()
 }

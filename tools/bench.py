@@ -1,142 +1,110 @@
-"""Compare the Blood page reader with the Python one on the same saved pages.
+"""Time the Blood engine against Python on the same work. The results in docs/benchmark.md come from this.
 
-    python3 tools/bench.py PAGES_DIR TOPICS.json [--blood PROGRAM] [--runs N]
+    python3 tools/bench.py [PAGES_DIR] [--runs N]
 
-Every time is for a whole process: start, read the topics and pages, parse, write the JSON, exit.
-Pages are named topicIndex-queryIndex.html. Topics after the first one without pages are left out.
+Ranking uses the whole saved library (data/library.json). Reading pages needs a folder of saved YouTube pages.
+It stops if any two answers differ.
 """
-import json, os, platform, subprocess, sys, tempfile, time
+import json
+import platform
+import shutil
+import statistics
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BLOOD = ROOT / "server" / "blood-scraper" / "blood-scrape"
+sys.path[:0] = [str(ROOT / "server"), str(ROOT / "tests")]
+import parse
+import rank
+from test_engine import PROGRAM, WASM, library_request
+
+NODE = """
+import fs from "node:fs";
+const { loadEngine } = await import("data:text/javascript;base64," + fs.readFileSync(process.argv[1]).toString("base64"));
+const engine = await loadEngine(fs.readFileSync(process.argv[2]));
+const request = JSON.parse(fs.readFileSync(0)), times = [];
+let answer;
+for (let i = 0; i < +process.argv[3]; i++) { const t = performance.now(); answer = engine.rank(request); times.push(performance.now() - t); }
+process.stdout.write(JSON.stringify({ times, answer }));"""
 
 
-# The Python side, started as its own process
-
-def parse_page(path):
-    return scrape.parse(Path(path).read_text("utf8"))
-
-def python_reader(topics_file, out_file, pages_dir, processes):
-    """What blood-scrape does, in Python."""
-    topics = json.loads(Path(topics_file).read_text("utf8"))
-    jobs = [(t["id"], q, f"{pages_dir}/{i}-{j}.html") for i, t in enumerate(topics) for j, q in enumerate(t["queries"])]
-    paths = [path for _, _, path in jobs]
-    if processes == 1: videos = [parse_page(p) for p in paths]
-    else:
-        import multiprocessing
-        with multiprocessing.Pool(processes) as pool: videos = pool.map(parse_page, paths, chunksize=1)
-    rows = [{"topic": t, "query": q, "videos": v} for (t, q, _), v in zip(jobs, videos)]
-    Path(out_file).write_text(json.dumps(rows, ensure_ascii=False), "utf8")
+def program(args, data):
+    return subprocess.run([str(PROGRAM), *args], input=data, capture_output=True, check=True).stdout
 
 
-# Measuring
+def blood_rank(request):
+    """What server/engine.py does: start the program, send the request as text, read the answer."""
+    return json.loads(program(["rank"], json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")))
 
-def run_time(command):
-    start = time.perf_counter()
-    done = subprocess.run(command, capture_output=True, text=True)
-    ms = (time.perf_counter() - start) * 1000
-    if done.returncode: sys.exit(f"{command[0]} failed:\n{done.stderr}")
-    return ms
 
-def family(pid):
-    """A process and everything it started."""
-    found = [pid]
-    for p in found:
-        for f in Path(f"/proc/{p}/task").glob("*/children"): found += map(int, f.read_text().split())
-    return found
+def python_parse(html, kind):
+    return json.loads(json.dumps(getattr(parse, "parse_" + kind)(html.decode("utf-8", "replace"))))
 
-def kilobytes(path, name):
-    return next((int(line.split()[1]) for line in Path(path).read_text().splitlines() if line.startswith(name + ":")), 0)
 
-def peak_memory(command):
-    """Highest memory in MB, looked up again and again while the program runs, in a run that is not timed.
+def blood_parse(html, kind):
+    return json.loads(program(["parse", kind], html))
 
-    One process: the system's own record of its peak. Several: the sum of their shares now, so
-    memory they have in common counts once."""
-    peak = 0
-    with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as p:
-        while p.poll() is None:
-            try:
-                pids = family(p.pid)
-                if len(pids) == 1: now = kilobytes(f"/proc/{p.pid}/status", "VmHWM")
-                else: now = sum(kilobytes(f"/proc/{i}/smaps_rollup", "Pss") for i in pids)
-                peak = max(peak, now)
-            except OSError: pass        # it ended while we looked
-    return peak / 1024
 
-def median(xs):
-    xs = sorted(xs)
-    return (xs[(len(xs) - 1) // 2] + xs[len(xs) // 2]) / 2
+def compare(jobs, runs):
+    """{name: times in ms}. The jobs take turns, so a slow moment hits all of them."""
+    times = {name: [] for name in jobs}
+    for i in range(runs + 1):
+        answers = []
+        for name, job in jobs.items():
+            start = time.perf_counter()
+            answers.append(job())
+            if i: times[name].append((time.perf_counter() - start) * 1000)     # the first round only warms up
+        if any(a != answers[0] for a in answers): sys.exit("The answers differ.")
+    return times
+
+
+def table(title, times):
+    first = statistics.median(next(iter(times.values())))
+    print(f"\n{title}\n\n| | Median | Range | Against Python |\n|---|---|---|---|")
+    for name, xs in times.items():
+        print(f"| {name} | {statistics.median(xs):.1f} ms | {min(xs):.1f} to {max(xs):.1f} ms | {first / statistics.median(xs):.1f}x |")
 
 
 def machine():
-    cpu = platform.processor() or platform.machine()
     try: cpu = next(l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name"))
-    except (OSError, StopIteration): pass
-    return f"{cpu}, {cores()} cores, {platform.system()} {platform.machine()}, Python {platform.python_version()}"
-
-def cores():
-    return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
-
-def option(args, name, default):
-    if name not in args: return default
-    i = args.index(name)
-    value = args[i + 1]
-    del args[i:i + 2]
-    return value
+    except (OSError, StopIteration): cpu = platform.processor() or platform.machine()
+    return f"{cpu}, {platform.system()} {platform.machine()}, Python {platform.python_version()}"
 
 
 def main(args):
-    blood = option(args, "--blood", str(BLOOD))
-    runs = int(option(args, "--runs", 21))
-    if len(args) != 2: sys.exit(__doc__)
-    pages, topics = Path(args[0]), json.loads(Path(args[1]).read_text("utf8"))
-    if not Path(blood).exists(): sys.exit(f"{blood} is not built. See docs/benchmark.md.")
-    have = 0
-    while have < len(topics) and all((pages / f"{have}-{j}.html").exists() for j in range(len(topics[have]["queries"]))): have += 1
-    files = [pages / f"{i}-{j}.html" for i in range(have) for j in range(len(topics[i]["queries"]))]
-    if not files: sys.exit(f"No pages for the first topic in {pages}.")
+    runs = 21
+    if "--runs" in args:
+        i = args.index("--runs")
+        runs = int(args[i + 1])
+        del args[i:i + 2]
+    if not PROGRAM.exists(): sys.exit("The engine is not built. Run engine/build.sh first.")
+    print(machine(), f"\n{runs} runs each, one core.")
 
-    with tempfile.TemporaryDirectory() as d:
-        some, none = f"{d}/topics.json", f"{d}/none.json"
-        Path(some).write_text(json.dumps(topics[:have]), "utf8")
-        Path(none).write_text("[]", "utf8")
-        def python(n, list_file=some): return [sys.executable, __file__, "--python-reader", list_file, f"{d}/python-{n}.json", str(pages), str(n)]
-        def blood_on(n, list_file=some): return [blood, list_file, f"{d}/blood-{n}.json", str(pages), "--threads", str(n)]
-        every = cores()
-        programs = {"Python, 1 core": python(1), f"Python, {every} cores": python(every),
-                    "Blood, 1 core": blood_on(1), f"Blood, {every} cores": blood_on(every)}
+    full = library_request()
+    wanted = {t["id"] for t in full["topics"][:5]}
+    five = {**full, "topics": full["topics"][:5], "videos": [v for v in full["videos"] if wanted & set(v["hits"])]}
+    for name, request in ((f"Rank the whole library: {len(full['topics'])} topics, {len(full['videos'])} videos", full),
+                          (f"Rank 5 topics, {len(five['videos'])} videos", five)):
+        times = compare({"Python, inside the server": lambda: rank.rank(request), "Blood, started for each request": lambda: blood_rank(request)}, runs)
+        if shutil.which("node") and WASM.exists():
+            done = subprocess.run(["node", "--input-type=module", "-e", NODE, str(ROOT / "app/engine.js"), str(WASM), str(runs + 1)],
+                                  input=json.dumps(request).encode(), capture_output=True, check=True)
+            web = json.loads(done.stdout)
+            if web["answer"] != rank.rank(request): sys.exit("The web version's answer differs.")
+            times["Blood in a page (WebAssembly in Node)"] = web["times"][1:]
+            print(f"\nFirst call in a page: {web['times'][0]:.1f} ms.")
+        table(name, times)
 
-        for c in programs.values(): run_time(c)     # also loads the pages into the disk cache
-        read = {out.stem: json.loads(out.read_text("utf8")) for out in sorted(Path(d).glob("*-*.json"))}
-        right = read["python-1"]
-        for name, rows in read.items():
-            if rows != right: sys.exit(f"The output of {name} differs from Python's.")
-        videos = sum(len(r["videos"]) for r in right)
-
-        # Taking turns, so a slow moment on the machine hits every program alike.
-        times = {name: [] for name in programs}
-        for _ in range(runs):
-            for name, c in programs.items(): times[name].append(run_time(c))
-        start = {"Python": median([run_time(python(1, none)) for _ in range(runs)]),
-                 "Blood": median([run_time(blood_on(1, none)) for _ in range(runs)])}
-        memory = {name: max(peak_memory(c) for _ in range(5)) for name, c in programs.items()} if Path("/proc/self/smaps_rollup").exists() else {}
-
-    print(machine())
-    print(f"{len(files)} pages, {sum(f.stat().st_size for f in files) / 1e6:.1f} MB, {videos} videos. Output identical in all four.")
-    print(f"Median of {runs} runs each, whole process, pages already in the disk cache. Memory is the highest of 5 more runs.\n")
-    slowest = median(times["Python, 1 core"])
-    print("| Reader | Time | Range | Against Python, 1 core | Peak memory |\n|---|---|---|---|---|")
-    for name, xs in times.items():
-        mem = f"{memory[name]:.0f} MB" if memory else "not measured"
-        print(f"| {name} | {median(xs):.0f} ms | {min(xs):.0f} to {max(xs):.0f} ms | {slowest / median(xs):.1f}x | {mem} |")
-    print(f"\nOf that, starting and stopping with no pages to read: Python {start['Python']:.0f} ms, Blood {start['Blood']:.0f} ms.")
+    if args:
+        pages = sorted(Path(args[0]).glob("*.html"))
+        if not pages: sys.exit(f"No pages in {args[0]}.")
+        pages = [(p.read_bytes(), "channel" if b"channelMetadataRenderer" in p.read_bytes() else "search") for p in pages]
+        times = compare({"Python": lambda: [python_parse(*p) for p in pages], "Blood, started for each page": lambda: [blood_parse(*p) for p in pages]}, runs)
+        kinds = [k for _, k in pages]
+        table(f"Read {len(pages)} pages ({kinds.count('channel')} channel, {kinds.count('search')} search), {sum(len(h) for h, _ in pages) / 1e6:.0f} MB", times)
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT / "server"))
-    if sys.argv[1:2] == ["--python-reader"]:
-        import scrape
-        python_reader(*sys.argv[2:5], int(sys.argv[5]))
-    else: main(sys.argv[1:])
+    main(sys.argv[1:])

@@ -1,0 +1,292 @@
+{
+ "ai-agents": [
+  {"id": "UCLKPca3kwwd-B59HNr-_lvA", "name": "AI Engineer", "handle": "@aiDotEngineer"},
+  {"id": "UCC-lyoTfSrcJzA1ab3APAgw", "name": "LangChain", "handle": "@LangChain"},
+  {"id": "UCBa5G_ESCn8Yd4vw5U-gIcg", "name": "Stanford Online", "handle": "@stanfordonline"},
+  {"id": "UCB67PxhB5LAWEbI4etQS7aw", "name": "Berkeley RDI", "handle": "@BerkeleyRDI"},
+  {"id": "UCxBcwypKK-W3GHd_RZ9FZrQ", "name": "Latent Space", "handle": "@LatentSpacePod"},
+  {"id": "UCHlNU7kIZhRgSbhHvFoy72w", "name": "Hugging Face", "handle": "@HuggingFace"}
+ ],
+ "llm-evals": [
+  {"id": "UC__dUuqF5w4OnbW221JxmKg", "name": "Hamel Husain", "handle": "@hamelhusain7140"},
+  {"id": "UCBonGueTVi_RfxNPXPjUTGg", "name": "Evidently AI", "handle": "@EvidentlyAI"},
+  {"id": "UCrVHzD-psX5IMCGoEWHXmGw", "name": "Arize AI", "handle": "@arizeai"},
+  {"id": "UC3ffLxTztPNsQs754fSLI8Q", "name": "Langfuse", "handle": "@langfuse"},
+  {"id": "UCn8ujwUInbJkBhffxqAPBVQ", "name": "Dave Ebbelaar", "handle": "@daveebbelaar"},
+  {"handle": "@aiDotEngineer", "id": "UCLKPca3kwwd-B59HNr-_lvA", "name": "AI Engineer"},
+  {"handle": "@LatentSpacePod", "id": "UCxBcwypKK-W3GHd_RZ9FZrQ", "name": "Latent Space"},
+  {"handle": "@LangChain", "id": "UCC-lyoTfSrcJzA1ab3APAgw", "name": "LangChain"}
+ ],
+ "retrieval-and-rag": [
+  {"id": "UC6ftm8PwH1RU_LM1jwG0LQA", "name": "Qdrant Vector Search", "handle": "@qdrant"},
+  {"id": "UCJKT6kJ3IFYybWnL7jbXxhQ", "name": "Weaviate vector database", "handle": "@Weaviate"},
+  {"id": "UCv83tO5cePwHMt1952IVVHw", "name": "James Briggs", "handle": "@jamesbriggs"},
+  {"id": "UC02IWPisqHk2nsWfurnl-mQ", "name": "Pinecone", "handle": "@pinecone-io"},
+  {"id": "UCeRjipR4_SsCddq9VZ2AeKg", "name": "LlamaIndex", "handle": "@LlamaIndex"},
+  {"id": "UCL6BAd8VmEBB16-2YCNvl2g", "name": "Chroma", "handle": "@trychroma"},
+  {"id": "UCMCo_F7pKjMHBlfyxwOPw-g", "name": "Zilliz", "handle": "@MilvusVectorDatabase"}
+ ],
+ "llms-from-scratch": [
+  {"id": "UCXUPKJO5MZQN11PqgIvyuvQ", "name": "Andrej Karpathy", "handle": "@AndrejKarpathy"},
+  {"id": "UCtAcpQcYerN8xxZJYTfWBMw", "name": "Umar Jamil", "handle": "@umarjamilai"},
+  {"id": "UCJgIbYl6C5no72a0NUAPcTA", "name": "GPU MODE", "handle": "@GPUMODE"},
+  {"id": "UCZHmQk67mSJgfCCTn7xBfew", "name": "Yannic Kilcher", "handle": "@YannicKilcher"},
+  {"id": "UCdEov4L0bpJ_h6W3sJxkfUA", "name": "Vizuara", "handle": "@vizuara"},
+  {"id": "UC_CzsS7UTjcxJ-xXp1ftxtA", "name": "Sebastian Raschka", "handle": "@SebastianRaschka"},
+  {"id": "UC2JCYhib8HojEIBWFmH5g7A", "name": "Graham Neubig", "handle": "@neubig"},
+  {"id": "UCcA-9WYwGaUrWiZaEDo84ng", "name": "MIT HAN Lab", "handle": "@MITHANLab"}
+ ],
+ "forward-deployed-engineering": [
+  {"id": "UCwed6_f0WcDIioXvMQfcP2Q", "name": "Palantir", "handle": "@palantirtech"},
+  {"id": "UCcefcZRL2oaA_uBNeo5UOWg", "name": "Y Combinator", "handle": "@ycombinator"},
+  {"id": "UCPbwhExawYrn9xxI21TFfyw", "name": "The Pragmatic Engineer", "handle": "@pragmaticengineer"},
+  {"handle": "@aiDotEngineer", "id": "UCLKPca3kwwd-B59HNr-_lvA", "name": "AI Engineer"},
+  {"id": "UC6t1O76G0jYXOAoYCm153dA", "name": "Lenny's Podcast", "handle": "@LennysPodcast"},
+  {"id": "UCWrF0oN6unbXrWsTN7RctTw", "name": "Sequoia Capital", "handle": "@sequoiacapital"},
+  {"id": "UCdoadna9HFHsxXWhafhNvKw", "name": "AWS Events", "handle": "@AWSEventsChannel"},
+  {"handle": "@LatentSpacePod", "id": "UCxBcwypKK-W3GHd_RZ9FZrQ", "name": "Latent Space"}
+ ],
+ "operating-systems": [
+  {"id": "UC4-GrpQBx6WCGwmwozP744Q", "name": "USENIX", "handle": "@UsenixOrg"},
+  {"id": "UCGKEMK3s-ZPbjVOIuAV8clQ", "name": "Core Dumped", "handle": "@CoreDumpped"},
+  {"id": "UCSPIuWADJIMIf9Erf--XAsA", "name": "nanobyte", "handle": "@nanobyte-dev"},
+  {"id": "UC56l7uZA209tlPTVOJiJ8Tw", "name": "Low Byte Productions", "handle": "@LowByteProductions"},
+  {"id": "UCIxsmRWj3-795FMlrsikd3A", "name": "Linux Plumbers Conference", "handle": "@LinuxPlumbersConference"},
+  {"id": "UCO570reC1zAvYbwIU9ubGGw", "name": "EuroBSDCon", "handle": "@EuroBSDcon"},
+  {"id": "UC3ts8coMP645hZw9JSD3pqQ", "name": "Andreas Kling", "handle": "@awesomekling"},
+  {"id": "UCwd5VFu4KoJNjkWJZMFJGHQ", "name": "Jacob Sorber", "handle": "@JacobSorber"},
+  {"id": "UCAl2MfCBjH5y0nIym0ujHfg", "name": "LinaroOrg", "handle": "@LinaroOrg"}
+ ],
+ "databases": [
+  {"id": "UCHnBsf2rH-K7pn09rb3qvkA", "name": "CMU Database Group", "handle": "@CMUDatabaseGroup"},
+  {"id": "UCqX_FVBw4RL-DMDwZ_H86gg", "name": "PostgresTV", "handle": "@PostgresTV"},
+  {"id": "UC_ML5xP23TOWKUcc-oAE_Eg", "name": "Hussein Nasser", "handle": "@hnasr"},
+  {"id": "UCQli51lMp-oW0gUHrcIj0jA", "name": "DuckDB", "handle": "@duckdb"},
+  {"id": "UCbvDQKzAJ5GwCjTrv4FWkxg", "name": "Jordan has no life", "handle": "@jordanhasnolife5163"},
+  {"id": "UClB4KPy5LkJj1t3SgYVtMOQ", "name": "Martin Kleppmann", "handle": "@kleppmann"},
+  {"id": "UC3TlyQ3h6lC_jSWust2leGg", "name": "TigerBeetle", "handle": "@tigerbeetledb"},
+  {"id": "UC7fDHfQDRiQ9Nn0tFf33jeQ", "name": "ScyllaDB", "handle": "@ScyllaDB"},
+  {"id": "UCoj4eQh_dZR37lL78ymC6XA", "name": "PapersWeLove", "handle": "@PapersWeLove"}
+ ],
+ "compilers": [
+  {"id": "UCv2_41bSAa5Y_8BacJUZfjQ", "name": "LLVM", "handle": "@LLVMPROJ"},
+  {"id": "UC_QIfHvN9auy2CoOdSfMWDw", "name": "Strange Loop Conference", "handle": "@StrangeLoopConf"},
+  {"id": "UCMlGfpWw-RUdWX_JbLCukXg", "name": "CppCon", "handle": "@CppCon"},
+  {"id": "UCrqM0Ym_NbK1fqeQG2VIohg", "name": "Tsoding Daily", "handle": "@TsodingDaily"},
+  {"id": "UC_iD0xppBwwsrM9DegC5cQQ", "name": "Jon Gjengset", "handle": "@jonhoo"},
+  {"handle": "@PapersWeLove", "id": "UCoj4eQh_dZR37lL78ymC6XA", "name": "PapersWeLove"},
+  {"id": "UCaLlzGqiPE2QRj6sSOawJRg", "name": "ClojureTV", "handle": "@ClojureTV"},
+  {"id": "UCwG9512Wm7jSS6Iqshz4Dpg", "name": "ACM SIGPLAN", "handle": "@acmsigplan"}
+ ],
+ "graphics-programming": [
+  {"id": "UCQ-W1KE9EYfdxhL6S4twUNw", "name": "The Cherno", "handle": "@TheCherno"},
+  {"id": "UCmtyQOKKmrMVaKuRXz02jbQ", "name": "Sebastian Lague", "handle": "@SebastianLague"},
+  {"id": "UCQG40havu4kNpB4pxUDQhYQ", "name": "Acerola", "handle": "@Acerola_t"},
+  {"id": "UCfGIWnnZY79KO0b12O57byw", "name": "Cem Yuksel", "handle": "@cem_yuksel"},
+  {"id": "UCS9CFdjdEcq_NhaSFb_P-yA", "name": "Computer Graphics at TU Wien", "handle": "@cgtuwien"},
+  {"id": "UCASOkSclENSWAyIovnY8Wdw", "name": "NVIDIA Game Developer", "handle": "@NVIDIAGameDeveloper"},
+  {"id": "UCEwhtpXrg5MmwlH04ANpL8A", "name": "SimonDev", "handle": "@simondev758"},
+  {"id": "UC0JB7TSe49lg56u6qH8y_MQ", "name": "GDC Festival of Gaming", "handle": "@GDCFestivalofGaming"},
+  {"id": "UC7M-Wz4zK8oikt6ATcoTwBA", "name": "Freya Holmér", "handle": "@FreyaHolmer"},
+  {"id": "UCdmAhiG8HQDlz8uyekw4ENw", "name": "Inigo Quilez", "handle": "@InigoQuilez"}
+ ],
+ "topology-and-geometry": [
+  {"handle": "@keenancrane", "id": "UCIAmdxvgfnIEZnyQSiqgVgQ", "name": "Keenan Crane"},
+  {"id": "UCXl0Zbk8_rvjyLwAR-Xh9pQ", "name": "Insights into Mathematics", "handle": "@njwildberger"},
+  {"id": "UC8aRaZ6_0weiS50pvCmo0pw", "name": "Institute for Advanced Study", "handle": "@videosfromIAS"},
+  {"id": "UC4zzTEL5tuIgGMvzjk1Ozbg", "name": "Henry Segerman", "handle": "@henryseg"},
+  {"id": "UCzBjutX2PmitNF4avysL-vg", "name": "Aleph 0", "handle": "@Aleph0"},
+  {"id": "UCLnGGRG__uGSPLBLzyhg8dQ", "name": "Oxford Mathematics", "handle": "@OxfordMathematics"},
+  {"id": "UC1_uAIS3r8Vu6JjXWvastJg", "name": "Mathologer", "handle": "@Mathologer"},
+  {"id": "UCdwo4k1RQHTcq_-WS7Cazqg", "name": "The Bright Side of Mathematics", "handle": "@brightsideofmaths"}
+ ],
+ "number-theory": [
+  {"id": "UCoxcjq-8xIDTYp3uz647V5A", "name": "Numberphile", "handle": "@numberphile"},
+  {"id": "UCIyDqfi_cbkp-RU20aBF-MQ", "name": "Richard E Borcherds", "handle": "@richarde.borcherds7998"},
+  {"id": "UC6jM0RFkr4eSkzT5Gx0HOAw", "name": "Michael Penn", "handle": "@MichaelPennMath"},
+  {"handle": "@OxfordMathematics", "id": "UCLnGGRG__uGSPLBLzyhg8dQ", "name": "Oxford Mathematics"},
+  {"handle": "@Mathologer", "id": "UC1_uAIS3r8Vu6JjXWvastJg", "name": "Mathologer"},
+  {"id": "UCTYLIcLSUX6YZ_DIjBEjbvQ", "name": "zetamath", "handle": "@zetamath"},
+  {"handle": "@Aleph0", "id": "UCzBjutX2PmitNF4avysL-vg", "name": "Aleph 0"},
+  {"id": "UC1t6kKXoBvjdr8m9KJ2Fx7A", "name": "Gresham College", "handle": "@GreshamCollege"}
+ ],
+ "quantum-physics": [
+  {"id": "UCdWIQh9DGG6uhJk8eyIFl1w", "name": "Curt Jaimungal", "handle": "@TheoriesofEverything"},
+  {"id": "UCYeF244yNGuFefuFKqxIAXw", "name": "The Royal Institution", "handle": "@TheRoyalInstitution"},
+  {"id": "UCShHFwKyhcDo3g7hr4f1R8A", "name": "World Science Festival", "handle": "@WorldScienceFestival"},
+  {"id": "UCpHvNclapYpq8b0ZnGRoMeg", "name": "Perimeter Institute for Theoretical Physics", "handle": "@PIOutreach"},
+  {"id": "UC7_gcs09iThXybpVgjHZ_7g", "name": "PBS Space Time", "handle": "@pbsspacetime"},
+  {"id": "UCRhV1rWIpm_pU19bBm_2RXw", "name": "Sean Carroll", "handle": "@seancarroll"},
+  {"id": "UCsxwneBx6apV1mQ7CbWKfXQ", "name": "Robinson Erhardt", "handle": "@robinsonerhardt"},
+  {"id": "UCFk__1iexL3T5gvGcMpeHNA", "name": "Looking Glass Universe", "handle": "@LookingGlassUniverse"},
+  {"id": "UCjZeJQVSkkydgZmSUucB9kA", "name": "Quantum Sense", "handle": "@quantumsensechannel"}
+ ],
+ "evolution": [
+  {"id": "UC4EY_qnSeAP1xGsh61eOoJA", "name": "YaleCourses", "handle": "@YaleCourses"},
+  {"id": "UC7zosc8-0T6Dfyo1bg0w7KA", "name": "Natural History Museum", "handle": "@NaturalHistoryMuseum"},
+  {"id": "UCzR-rom72PHN9Zg7RML9EbA", "name": "PBS Eons", "handle": "@eons"},
+  {"id": "UChCU8Mbum8Z-hix0PCIC1SQ", "name": "Linnean Society", "handle": "@LinneanSociety"},
+  {"id": "UCJNcAH2yzV3VAMYIGxCZ8_w", "name": "Gutsick Gibbon", "handle": "@GutsickGibbon"},
+  {"id": "UCZ9jWH_8tJ-Nmaj8dSQdEYA", "name": "Stefan Milo", "handle": "@StefanMilo"},
+  {"id": "UCH18915fTE6yZzKrqdea8RQ", "name": "Clint's Reptiles", "handle": "@ClintsReptiles"},
+  {"id": "UCh6KFtW4a4Ozr81GI1cxaBQ", "name": "University of California Television (UCTV)", "handle": "@uctv"},
+  {"id": "UCMkybZyI_B-xgkLQo_eCQ_w", "name": "American Museum of Natural History", "handle": "@AmericanMuseumofNaturalHistory"}
+ ],
+ "cells-and-genes": [
+  {"id": "UCdBrXvlJn60zgpIQcZ0Fe7w", "name": "WEHImovies", "handle": "@WEHImovies"},
+  {"id": "UCdofq4hHbT3ZDzgYUqsDd1A", "name": "biointeractive", "handle": "@biointeractive"},
+  {"id": "UCv4IbnP9j9RC_aZAs8wqdeQ", "name": "Broad Institute", "handle": "@broadinstitute"},
+  {"id": "UCy91x3SWamTM7GKHbrWVR2A", "name": "Nonstop Neuron", "handle": "@NonstopNeuron"},
+  {"id": "UCEBb1b_L6zDS3xTUrIALZOw", "name": "MIT OpenCourseWare", "handle": "@mitocw"},
+  {"id": "UC6QYFutt9cluQ3uSM963_KQ", "name": "Ninja Nerd", "handle": "@NinjaNerdOfficial"},
+  {"id": "UC0cd_-e49hZpWLH3UIwoWRA", "name": "Professor Dave Explains", "handle": "@ProfessorDaveExplains"}
+ ],
+ "planets-and-space": [
+  {"id": "UCryGec9PdUCLjpJW2mgCuLw", "name": "NASA Jet Propulsion Laboratory", "handle": "@NASAJPL"},
+  {"id": "UCzQdkHKOTVT_chwgDcau4sg", "name": "SETI Institute", "handle": "@SETIInstitute"},
+  {"id": "UCAcslQyaqbf06XLWUtv7jJA", "name": "Smithsonian National Air and Space Museum", "handle": "@airandspace"},
+  {"id": "UCGHZpIpAWJQ-Jy_CeCdXhMA", "name": "Cool Worlds", "handle": "@CoolWorldsLab"},
+  {"id": "UCxzC4EngIsMrPmbm6Nxvb-A", "name": "Scott Manley", "handle": "@scottmanley"},
+  {"id": "UCYNbYGl89UUowy8oXkipC-Q", "name": "Dr. Becky", "handle": "@DrBecky"},
+  {"handle": "@PIOutreach", "id": "UCpHvNclapYpq8b0ZnGRoMeg", "name": "Perimeter Institute for Theoretical Physics"},
+  {"id": "UCogrSQkBJn1KF0N9I4oM7eQ", "name": "Fraser Cain", "handle": "@frasercain"}
+ ],
+ "ancient-history": [
+  {"id": "UCT6Y5JJPKe_JDMivpKgVXew", "name": "Fall of Civilizations", "handle": "@FallofCivilizations"},
+  {"id": "UCqBiWcuTF8IaLH7wBqnihsQ", "name": "toldinstone", "handle": "@toldinstone"},
+  {"id": "UCiiElpwq-jZMlEDJlWaPBlg", "name": "Penn Museum", "handle": "@pennmuseum"},
+  {"id": "UC64TYItcUS940vNWhQRnJWg", "name": "World of Antiquity", "handle": "@WorldofAntiquity"},
+  {"id": "UCEqNbbsx0i7fhwRt0saYIcQ", "name": "Ancient Americas", "handle": "@AncientAmericas"},
+  {"id": "UCZzqG2zfeRKMoJwDwk1FTvQ", "name": "History with Cy", "handle": "@HistorywithCy"},
+  {"id": "UCN9v4QG3AQEP3zuRvVs2dAg", "name": "History Time", "handle": "@HistoryTime"}
+ ],
+ "philosophy": [
+  {"id": "UCFaYLR_1aryjfB7hLrKGRaQ", "name": "Michael Sugrue", "handle": "@dr.michaelsugrue"},
+  {"id": "UCEtxsMx4qsoitFwjBdLU_gA", "name": "Gregory B. Sadler - That Philosophy Guy", "handle": "@GregoryBSadler"},
+  {"id": "UCIq2xNjGAof0cCUaKbco6HQ", "name": "Theory & Philosophy", "handle": "@TheoryPhilosophy"},
+  {"id": "UC_hukbByJP7OZ3Xm2tszacQ", "name": "Jeffrey Kaplan", "handle": "@profjeffreykaplan"},
+  {"id": "UCxdW451Xfl5oPDpKcsgbATg", "name": "Victor Gijsbers", "handle": "@VictorGijsbers"},
+  {"id": "UCl9StMQ79LtEvlrskzjoYbQ", "name": "Closer To Truth", "handle": "@CloserToTruthTV"},
+  {"id": "UC3Jivn57V6HIAY_Id_XNkYQ", "name": "Daniel Bonevac", "handle": "@PhiloofAlexandria"},
+  {"id": "UCjnpuIGovFFUBLG5BeHzTag", "name": "Philosophize This!", "handle": "@philosophizethispodcast"}
+ ],
+ "linguistics": [
+  {"id": "UCGYSfZbPp3BiAFs531PBY7g", "name": "TrevTutor", "handle": "@Trevtutor"},
+  {"id": "UCVwfqPkv08OTuHzkPU3EaDw", "name": "languagejones", "handle": "@languagejones"},
+  {"id": "UCMk_WSPy3EE16aK5HLzCJzw", "name": "NativLang", "handle": "@NativLang"},
+  {"id": "UCXCxNFxw6iq-Mh4uIjYvufg", "name": "Jackson Crawford", "handle": "@JacksonCrawford"},
+  {"id": "UChnRk6mxWsSOGElm8phdSxw", "name": "Simon Roper", "handle": "@simonroper9218"},
+  {"id": "UCNhX3WQEkraW3VHPyup8jkQ", "name": "Langfocus", "handle": "@Langfocus"},
+  {"id": "UCdZcGRaBV-VRRyU4t6Ur0mw", "name": "The Ling Space", "handle": "@thelingspace"},
+  {"id": "UCBn6YYmhnruGtEtlKxYbQ9A", "name": "K Klein", "handle": "@kklein"},
+  {"id": "UCBgWgQyEb5eTzvh4lLcuipQ", "name": "Wikitongues", "handle": "@Wikitongues"}
+ ],
+ "history-of-technology": [
+  {"id": "UCHDr4RtxwA1KqKGwxgdK4Vg", "name": "Computer History Museum", "handle": "@ComputerHistory"},
+  {"id": "UC3bosUr3WlKYm4sBaLs-Adw", "name": "CuriousMarc", "handle": "@CuriousMarc"},
+  {"id": "UC1LpsuAUaKoMzzJSEt5WImw", "name": "Asianometry", "handle": "@Asianometry"},
+  {"id": "UCE4xstUnu0YmkG-W9_PyYrQ", "name": "Usagi Electric", "handle": "@UsagiElectric"},
+  {"id": "UCYrX5FiWjiPd0JytMh6NX1Q", "name": "Kathy Loves Physics", "handle": "@Kathy_Loves_Physics"},
+  {"id": "UCBp33nQRejZkmujCMtnPJTQ", "name": "RetroBytes", "handle": "@RetroBytesUK"},
+  {"id": "UCddem5RlB3bQe99wyY49g0g", "name": "PeriscopeFilm", "handle": "@PeriscopeFilm"},
+  {"id": "UC2bkHVIDjXS7sgrgjFtzOXQ", "name": "engineerguy", "handle": "@engineerguyvideo"}
+ ],
+ "synthesizers": [
+  {"id": "UCaF6fKdDrSmPDmiZcl9KLnQ", "name": "ADC - Audio Developer Conference", "handle": "@audiodevcon"},
+  {"id": "UCrUAuvM2Dhf6ibh50EvILlw", "name": "Alex Ball", "handle": "@AlexBallMusic"},
+  {"id": "UCeovElJP0n0i8ADaPsRSd8g", "name": "HAINBACH", "handle": "@Hainbach"},
+  {"id": "UCz0l5LJhNQkktxKWcGUtWxg", "name": "mylarmelodies", "handle": "@mylarmelodies"},
+  {"id": "UC-RA5BzE_BnZhf5iVdNF1hA", "name": "loopop", "handle": "@loopop"},
+  {"id": "UChnxLLvzviaR5NeKOevB8iQ", "name": "Red Means Recording", "handle": "@RedMeansRecording"},
+  {"id": "UC1sxbxdkwQKWV5YUzDVftcA", "name": "Underdog Electronic Music School", "handle": "@OscarUnderdog"},
+  {"id": "UCW64y2tidRL5njv0JrQdvbA", "name": "sonicstate", "handle": "@sonicstate"},
+  {"id": "UC1zIiKvJIi7aYl2N68pWF8g", "name": "DivKid", "handle": "@DivKid"}
+ ],
+ "music-theory": [
+  {"id": "UCeZLO2VgbZHeDcongKzzfOw", "name": "8-bit Music Theory", "handle": "@8bitMusicTheory"},
+  {"id": "UC4ihNhN8iN9QPg2XTxiiPJw", "name": "Inside the Score", "handle": "@InsidetheScore"},
+  {"id": "UCJOiqToQ7kiakqTLE7Hdd5g", "name": "Early Music Sources", "handle": "@EarlyMusicSources"},
+  {"id": "UC5pbZl4urNZOr9aPxMC1xfg", "name": "Ryan Leach", "handle": "@RyanLeach"},
+  {"id": "UCbEFvUhe-QuH9-0Ksno9dwA", "name": "Open Studio", "handle": "@OpenStudioJazz"},
+  {"id": "UCSt_ZRe_mla4tRgYC_GNElQ", "name": "OrchestrationOnline", "handle": "@OrchestrationOnline"},
+  {"id": "UC6X9nEsddMpYNyxr3ZckjLg", "name": "Seth Monahan", "handle": "@SethMonahan"},
+  {"id": "UC2kF6qdHRTM_hDYfEmzkS9w", "name": "Netherlands Bach Society", "handle": "@bach"},
+  {"id": "UCnkp4xDOwqqJD7sSM3xdUiQ", "name": "Adam Neely", "handle": "@AdamNeely"}
+ ],
+ "film-making": [
+  {"id": "UCUFoQUaVRt3MVFxqwPUMLCQ", "name": "StudioBinder", "handle": "@StudioBinder"},
+  {"id": "UCYrsQFfYdzYVNsKS0gpH1mg", "name": "SAG-AFTRA Foundation", "handle": "@SAGAFTRAFoundation"},
+  {"id": "UCAP57cF-FSjJKzzXg7ntPlQ", "name": "CRITERION", "handle": "@criterioncollection"},
+  {"id": "UCUyvQV2JsICeLZP4c_h40kA", "name": "Thomas Flight", "handle": "@ThomasFlight"},
+  {"id": "UCUodELQsFwF8dq0X-bK9FQQ", "name": "In Depth Cine", "handle": "@InDepthCine"},
+  {"id": "UCOzFilLNcgrGzAeECAbUFCQ", "name": "Film at Lincoln Center", "handle": "@filmlinc"},
+  {"id": "UCjFqcJQXGZ6T6sxyFB-5i6A", "name": "Every Frame a Painting", "handle": "@everyframeapainting"},
+  {"id": "UC-Ya9gBlwOhRwtloTn1hvbA", "name": "Cooke Optics", "handle": "@CookeOptics"},
+  {"id": "UC9dGqMAPJRpA7M0oSdgtQgg", "name": "BFI", "handle": "@britishfilminstitute"},
+  {"id": "UCErSSa3CaP_GJxmFpdjG9Jw", "name": "Lessons from the Screenplay", "handle": "@LessonsfromtheScreenplay"}
+ ],
+ "type-and-design": [
+  {"id": "UCcA1don221rKq1EmbvQB27g", "name": "Harvard GSD", "handle": "@TheHarvardGSD"},
+  {"id": "UCfE4Y-61_QO-JYg0WnT0n6Q", "name": "AA School of Architecture", "handle": "@AASchoolArchitecture"},
+  {"id": "UC-b3c7kxa5vU-bnmaROgvog", "name": "The Futur", "handle": "@thefutur"},
+  {"id": "UCYAm24PkejQR2xMgJgn7xwg", "name": "Stewart Hicks", "handle": "@stewarthicks"},
+  {"id": "UCSb-xYOELhIqVr2n9s-b_4w", "name": "Linus Boman", "handle": "@LinusBoman"},
+  {"id": "UCY2mhw-XNZSxrUynsI5K8Zw", "name": "Louisiana Channel", "handle": "@thelouisianachannel"},
+  {"id": "UCoc2ZM2cYas4DijNdaEJXUA", "name": "30X40 Design Workshop", "handle": "@30by40"},
+  {"id": "UC7rn5scm6ysUapOzkAm65gw", "name": "Letterform Archive", "handle": "@letterformarchive"}
+ ],
+ "woodworking": [
+  {"id": "UCc3EpWncNq5QL0QhwUNQb7w", "name": "Paul Sellers", "handle": "@Paul.Sellers"},
+  {"id": "UCUn4DVVtJ_vfV_KzgVmZBog", "name": "Wood and Shop", "handle": "@WoodAndShop"},
+  {"id": "UCj4SLNED1DiNPHComZTCbzw", "name": "Rex Krueger", "handle": "@RexKrueger"},
+  {"id": "UCHkYrJ2Fbe7pBjEZvkFzi3A", "name": "Mr. Chickadee", "handle": "@MrChickadee"},
+  {"id": "UC7FkqjV8SU5I8FCHXQSQe9Q", "name": "ISHITANI FURNITURE", "handle": "@ISHITANIFURNITURE"},
+  {"id": "UCRGV5YMWtS0RR-SfJ2XU-8A", "name": "Dorian Bracht", "handle": "@DorianBracht"},
+  {"id": "UC47EhkMV18WlRqV3VhUH3yg", "name": "FineWoodworking", "handle": "@FineWoodworking"},
+  {"id": "UCBBi2rzo0q4C4pkF0wvyJ4Q", "name": "Peter Galbert", "handle": "@PeterGalbert"},
+  {"id": "UCm2STQ_7vDrxrCtksNfrEPA", "name": "Lost Art Press", "handle": "@lostartpress"},
+  {"id": "UCQNFJVAUF-qWtK0dawxcOaQ", "name": "Wood By Wright How To", "handle": "@WoodByWrightHowTo"}
+ ],
+ "watch-repair": [
+  {"id": "UCD80T1s2Za4K682CQDGwEKQ", "name": "Wristwatch Revival", "handle": "@WristwatchRevival"},
+  {"id": "UC7vSOnpUocYq0z8oiYFk0zQ", "name": "Watch Repair Channel", "handle": "@WatchRepairChannel"},
+  {"id": "UC6DhSUKasPbBLCSdPcGBxww", "name": "Chronova Engineering", "handle": "@chronovaengineering"},
+  {"id": "UCworsKCR-Sx6R6-BnIjS2MA", "name": "Clickspring", "handle": "@Clickspring"},
+  {"id": "UCSJ7LRO4GaHZdzowk2-7hJw", "name": "Nekkid Watchmaker", "handle": "@NekkidWatchmaker"},
+  {"id": "UC0E08avdHIH-7AMeVcBGRPQ", "name": "Horological Society of New York", "handle": "@HorologicalSocietyofNewYork"},
+  {"id": "UCrz0Jj03nmXP9opijc7_B_A", "name": "My Retro Watches", "handle": "@MyRetroWatches"},
+  {"id": "UCI5yh2536IS62ehsNONDHiA", "name": "AWCI", "handle": "@AWCI"}
+ ],
+ "electronics": [
+  {"id": "UC2DjFE7Xf11URZqWBigcVOQ", "name": "EEVblog", "handle": "@EEVblog"},
+  {"id": "UCS0N5baNlQWJCUrhCEo8WlA", "name": "Ben Eater", "handle": "@BenEater"},
+  {"id": "UCVryWqJ4cSlbTSETBHpBUWw", "name": "Phil’s Lab", "handle": "@PhilsLab"},
+  {"id": "UCiqd3GLTluk2s_IBt7p_LjA", "name": "w2aew", "handle": "@w2aew"},
+  {"id": "UCKxRARSpahF1Mt-2vbPug-g", "name": "The Signal Path", "handle": "@TheSignalPath"},
+  {"id": "UCWLoHp3WJG_ats8waVCu7Mw", "name": "Altium Academy", "handle": "@AltiumAcademy"},
+  {"id": "UCJQkHVpk3A8bgDmPlJlOJOA", "name": "Robert Feranec", "handle": "@RobertFeranec"},
+  {"id": "UCU9SoQxJewrWb_3GxeteQPA", "name": "Mr Carlson's Lab", "handle": "@MrCarlsonsLab"},
+  {"id": "UCzfW6SlNEyxmAPtdr3n-_Og", "name": "Moritz Klein", "handle": "@MoritzKlein0"},
+  {"id": "UCivA7_KLKWo43tFcCkFvydw", "name": "Applied Science", "handle": "@AppliedScience"}
+ ],
+ "bread-baking": [
+  {"id": "UCzSKbqj9Z042HuJTQI9V8ug", "name": "ChainBaker", "handle": "@ChainBaker"},
+  {"id": "UCcl83sSKVJpPLylAvXYTM7Q", "name": "The Bread Code", "handle": "@the_bread_code"},
+  {"id": "UC7eLtGAzNECUqurqMdiNYJg", "name": "Foodgeek", "handle": "@Foodgeek"},
+  {"id": "UCym_8JHA4htlFLIHGpNZGrQ", "name": "Full Proof Baking", "handle": "@FullProofBaking"},
+  {"id": "UCPYHRKEqMycep7r5kO-1org", "name": "Proof Bread", "handle": "@ProofBread"},
+  {"id": "UCPwVeP3XOGdqtG58OXomM6g", "name": "The Baking Network", "handle": "@NorthwestSourdough"},
+  {"id": "UCTVR5DSxWPpAVI8TzaaXRqQ", "name": "Bake with Jack", "handle": "@Bakewithjack"}
+ ],
+ "cooking": [
+  {"id": "UC54SLBnD5k5U3Q6N__UjbAw", "name": "Chinese Cooking Demystified", "handle": "@ChineseCookingDemystified"},
+  {"id": "UC9_p50tH3WmMslWRWKnM7dQ", "name": "Adam Ragusea", "handle": "@aragusea"},
+  {"id": "UCqqJQ_cXSat0KIAVfIfKkVA", "name": "J. Kenji López-Alt", "handle": "@JKenjiLopezAlt"},
+  {"id": "UCPzFLpOblZEaIx2lpym1l1A", "name": "Alex", "handle": "@FrenchGuyCooking"},
+  {"id": "UCsaGKqPZnGp_7N80hcHySGQ", "name": "Tasting History with Max Miller", "handle": "@TastingHistory"},
+  {"id": "UC0lG3Ihe4LGV851lODRIS5g", "name": "French Cooking Academy", "handle": "@FrenchCookingAcademy"},
+  {"id": "UCdTLhjAGVI_XDAuXrobtI6Q", "name": "Helen Rennie", "handle": "@helenrennie"},
+  {"id": "UCETyhmgxupv93Ix4VnIiQJQ", "name": "Italia Squisita", "handle": "@italiasquisita"},
+  {"id": "UCUWcfuZdW4zg8rl7Go09Z6g", "name": "wocomoCOOK", "handle": "@wocomocook"}
+ ]
+}

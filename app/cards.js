@@ -1,99 +1,168 @@
 // One video card, and the slot that takes its place when it is hidden.
 
 const PART_NAMES = {
-  match: 'Topic match', found: 'Found in searches', niche: 'Small audience',
+  match: 'Topic match', found: 'Found for this topic', niche: 'Small audience',
   lasting: 'Still useful later', depth: 'Depth', hype: 'Hype (lowers the score)',
 }
+const isWatched = id => state.actions.watched.includes(id)
+const ruleOf = video => state.actions.channels[video.channel_id]?.rule ?? null
 
 /** The thumbnail, over a plain tile that shows the minutes. The tile is what stays if the picture fails. */
-function tile(video, large) {
+function tile(video, { large, link = true } = {}) {
   const mins = String(Math.max(1, Math.round(video.secs / 60)))
   const tone = Math.max(0, state.topics.findIndex(t => t.id === video.topic)) % 3
   // hqdefault exists for every video; its black bars fall outside the 16:9 crop.
   const src = `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/${large ? 'hqdefault' : 'mqdefault'}.jpg`
-  const img = h('img', { src, alt: '', loading: large ? 'eager' : 'lazy' })
-  img.addEventListener('error', () => img.remove())
-  // For a missing video YouTube sends a tiny grey picture instead of an error.
-  img.addEventListener('load', () => { if (img.naturalWidth <= 120) img.remove() })
+  const img = h('img', { src, alt: '', loading: large ? 'eager' : 'lazy', onerror: () => img.remove(),
+    // For a missing video YouTube sends a tiny grey picture instead of an error.
+    onload: () => { if (img.naturalWidth <= 120) img.remove() } })
   // The title is the link for keyboards and screen readers; this one is for the pointer.
-  return h('a', { class: `tile tone-${tone}`, tabindex: -1, 'aria-hidden': 'true', ...linkTo(video) },
+  return h(link ? 'a' : 'div', { class: `tile tone-${tone}`, 'aria-hidden': 'true', ...(link && { tabindex: -1, ...linkTo(video) }) },
     h('span', { class: mins.length > 2 ? 'mins long' : 'mins' }, mins, h('small', {}, 'min')),
     img, h('span', { class: 'clock' }, clock(video.secs)))
 }
 
 /** Opens in this tab, except in the demo: that can sit inside a frame, where YouTube refuses to open. */
 function linkTo(video) {
-  const href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id)
-  return api.demo ? { href, target: '_blank', rel: 'noopener' } : { href }
+  const open = event => { if (event.type === 'click' || event.button === 1) opened(video) }
+  return { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id), onclick: open, onauxclick: open,
+    ...(api.demo && { target: '_blank', rel: 'noopener' }) }
+}
+
+/** Opening a video marks it as watched. The question waits in the message bar, also after coming back. */
+function opened(video) {
+  if (isWatched(video.id)) return
+  const { id, title, topic } = video
+  change('watched', [id, true])
+  place.update({ opened: { id, title, topic } })
+  markCards()
+  askAfter({ id, title, topic })
+}
+
+function askAfter({ id, title, topic }) {
+  const answer = run => () => { place.update({ opened: undefined }); run(); markCards() }
+  const rate = good => answer(() => { change('rate', [id, good, topic]); say(good ? 'Thanks. Deepcut looks for more like it.' : 'Thanks. Deepcut shows less like it.') })
+  say(`Marked as watched: ${title}`, { stay: true, onclose: answer(() => {}), actions: [
+    ['Good', rate(true)], ['Not for me', rate(false)], ['Not watched', answer(() => { change('watched', [id, false]); say('') })]] })
+}
+
+/** Brings the cards on screen up to date without moving them. */
+function markCards() {
+  for (const item of document.querySelectorAll('.grid > li')) item.mark?.()
 }
 
 /** The reason as a sentence. Opening it shows the numbers behind the rank. */
 function reason(video) {
   const why = sentence(video.why)
   const parts = Object.entries(isObject(video.parts) ? video.parts : {}).filter(([, n]) => typeof n === 'number')
-  if (!parts.length) return h('p', { class: 'why' }, why)
+  if (!parts.length) return why && h('p', { class: 'why' }, why)
   const rows = parts.map(([name, n]) => {
     const fill = h('i')
     fill.style.width = Math.min(1, Math.max(0, n)) * 100 + '%'
     return h('div', {}, h('dt', {}, PART_NAMES[name] ?? name), h('dd', {}, h('span', { class: 'meter', 'aria-hidden': 'true' }, fill), n.toFixed(2)))
   })
-  return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, ...rows))
+  if (video.taste) rows.push(h('div', {}, h('dt', {}, 'Your taste'), h('dd', {}, (video.taste > 0 ? '+' : '−') + Math.abs(video.taste).toFixed(2))))
+  return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, rows))
 }
 
 /** A button that stays yellow while it is on. */
-function toggle(label, title, on, change) {
-  const button = h('button', { type: 'button', 'aria-label': `${label}: ${title}`, 'aria-pressed': on, onclick: () => {
-    on = !on
-    button.setAttribute('aria-pressed', on)
-    change(on)
-  } }, label)
-  return button
+function toggle(label, title, isOn, set) {
+  const node = button(label, () => { set(!isOn()); node.mark() }, { 'aria-label': `${label}: ${title}` })
+  node.mark = () => node.setAttribute('aria-pressed', isOn())
+  node.mark()
+  return node
+}
+
+/** A small menu: a button that shows a few more buttons. Escape or a click elsewhere closes it. */
+function menu(title, items) {
+  const box = h('div', { class: 'menu', hidden: true })
+  const open = button('', () => {
+    if (!box.hidden) return close()
+    box.replaceChildren(...items().map(([label, run]) => button(label, () => { close(); run() })))
+    box.hidden = false
+    open.setAttribute('aria-expanded', true)
+    document.addEventListener('click', outside, true)
+  }, { class: 'more', 'aria-label': 'More: ' + title, 'aria-expanded': 'false' })
+  const outside = event => { if (!wrap.contains(event.target)) close() }
+  const close = () => {
+    if (box.contains(document.activeElement)) open.focus({ preventScroll: true })
+    box.hidden = true
+    open.setAttribute('aria-expanded', false)
+    document.removeEventListener('click', outside, true)
+  }
+  const wrap = h('div', { class: 'menu-wrap', onkeydown: event => { if (event.key === 'Escape') close() },
+    onfocusout: event => { if (event.relatedTarget && !wrap.contains(event.relatedTarget)) close() } }, open, box)
+  return wrap
 }
 
 /** Builds the list item for a video. In the saved list, taking a video out is what empties the slot. */
 function card(video, { large = false, inSaved = false } = {}) {
-  const item = h('li')
-  const topic = state.topics.find(t => t.id === video.topic)?.name ?? video.topicName ?? ''
+  const item = h('li'), { id, title, topic } = video
+  item.video = video
+  const facts = [viewCount(video.views), age(video.published_at)].filter(Boolean).join(', ')
+  const rating = () => state.actions.ratings[id] ?? null
 
-  const facts = [viewCount(video.views), age(video.published, video.at)].filter(Boolean).join(', ')
-
-  const good = toggle('Good', video.title, state.ratings[video.id]?.good === true, on => rate(video, on ? true : null))
-  const hide = h('button', { type: 'button', 'aria-label': 'Not for me: ' + video.title, onclick: () => {
-    const before = state.ratings[video.id]?.good ?? null
-    rate(video, false)
-    empty('Hidden.', () => rate(video, before))
-  } }, 'Not for me')
-  const save = toggle('Save', video.title, state.saved.some(v => v.id === video.id), on => {
-    setSaved({ ...video, topicName: topic }, on)
-    if (!on && inSaved) empty('Removed from saved.', () => setSaved(video, true))
+  const good = toggle('Good', title, () => rating() === true, on => change('rate', [id, on || null, topic]))
+  const save = toggle('Save', title, () => state.actions.saved.some(v => v.id === id), on => {
+    change('save', [id, on], { video })
+    drawSide()
+    if (!on && inSaved) item.empty('Removed from saved.', () => { change('save', [id, true], { video }); drawSide() })
+  })
+  const hide = button('Not for me', () => {
+    const before = rating()
+    change('rate', [id, false, topic])
+    item.empty('Hidden.', () => change('rate', [id, before, topic]))
+  }, { 'aria-label': 'Not for me: ' + title })
+  const more = menu(title, () => {
+    const rule = ruleOf(video), channel = video.channel || 'this channel'
+    return [
+      [isWatched(id) ? 'Mark as not watched' : 'Mark as watched', () => { change('watched', [id, !isWatched(id)]); markCards() }],
+      ...(video.channel_id ? [
+        [(rule === 'follow' ? 'Unfollow ' : 'Follow ') + channel, () => setRule(video, rule === 'follow' ? null : 'follow')],
+        [(rule === 'block' ? 'Stop hiding ' : 'Hide ') + channel, () => setRule(video, rule === 'block' ? null : 'block', inSaved)],
+      ] : []),
+    ]
   })
 
+  const seen = h('p', { class: 'seen' }, 'Watched')
   const article = h('article', {},
-    tile(video, large),
-    h('h2', {}, h('a', { ...linkTo(video), dir: 'auto' }, video.title)),
-    h('p', { class: 'topic' }, topic),
+    tile(video, { large }),
+    h('h2', {}, h('a', { ...linkTo(video), dir: 'auto' }, title)),
+    h('p', { class: 'topic' }, topicOf(topic)?.name),
     h('p', { class: 'meta' }, h('span', { class: 'sr' }, `Length ${clock(video.secs)}. `),
       // The name stands apart, so one in Arabic or Hebrew can't reorder the numbers after it.
-      ...(video.channel ? [h('bdi', {}, video.channel)] : []), facts && video.channel ? ', ' + facts : facts),
+      video.channel && h('bdi', {}, video.channel), facts && video.channel ? ', ' + facts : facts),
     reason(video),
-    h('div', { class: 'acts' }, good, ...(inSaved ? [] : [hide]), save))
+    h('div', { class: 'acts' }, good, !inSaved && hide, save, more), seen)
   item.append(article)
+  item.mark = () => {
+    good.mark(); save.mark()
+    seen.hidden = !isWatched(id)
+    article.classList.toggle('watched', isWatched(id))
+  }
+  item.mark()
 
   /** Swaps the card for a slot of the same size, so nothing moves and focus lands on Undo. */
-  function empty(message, undo) {
-    const slot = h('div', { class: 'slot' },
-      h('p', {}, h('b', {}, message), ' ', h('bdi', {}, video.title)),
-      h('button', { type: 'button', 'aria-label': `Undo. ${message} ${video.title}`, onclick: () => {
-        undo()
-        const fresh = card(video, { large, inSaved })
-        item.replaceWith(fresh)
-        fresh.querySelector('h2 a').focus({ preventScroll: true })
-        drawEnd()
-      } }, 'Undo'))
+  item.empty = (message, undo, hasFocus = true) => {
+    const slot = h('div', { class: 'slot' }, h('p', {}, h('b', {}, message), ' ', h('bdi', {}, title)),
+      button('Undo', () => { undo(); item.restore(); item.querySelector('h2 a').focus({ preventScroll: true }) }, { 'aria-label': `Undo. ${message} ${title}` }))
     slot.style.minHeight = article.getBoundingClientRect().height + 'px'
-    article.replaceWith(slot)
-    slot.querySelector('button').focus({ preventScroll: true })
+    item.replaceChildren(slot)
+    if (hasFocus) slot.querySelector('button').focus({ preventScroll: true })
     drawEnd()
   }
+  item.restore = () => { item.replaceChildren(article); item.mark(); drawEnd() }
   return item
+}
+
+/** Follows or hides a channel. Hiding takes its other cards off the screen too, except saved ones. */
+function setRule(video, rule, inSaved) {
+  const before = ruleOf(video), set = to => change('channel', [video.channel_id, to], { name: video.channel })
+  const name = video.channel || 'the channel'
+  set(rule)
+  if (rule !== 'block') return say({ follow: `Following ${name}. Its videos move up in your feed.` }[rule] ?? (before === 'block' ? `${name} can show up again.` : `Unfollowed ${name}.`))
+  if (inSaved) return say(`${name} stays out of your feed. What you saved stays here.`)
+  const items = [...document.querySelectorAll('.grid > li')].filter(item => item.video?.channel_id === video.channel_id && item.querySelector('article'))
+  const undo = () => { set(before); for (const item of items) item.restore() }
+  for (const item of items) item.empty(`Hidden: everything from ${name}.`, undo, item.video.id === video.id)
 }

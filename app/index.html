@@ -16,7 +16,10 @@
   <nav id="nav" aria-label="Screens" hidden>
     <button type="button" data-view="feed">Feed</button>
     <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
+    <button type="button" data-view="find">Find</button>
     <button type="button" data-view="topics">Topics</button>
+    <button type="button" data-view="taste">Your taste</button>
+    <button type="button" data-view="test">Taste test</button>
   </nav>
 
   <fieldset id="length" hidden>
@@ -27,53 +30,52 @@
     <label><input type="radio" name="length" value="long"><span>Over an hour</span></label>
   </fieldset>
 
-  <div id="refresh-box" hidden>
-    <button type="button" id="refresh" class="solid">Get new videos</button>
-    <p id="updated"></p>
-  </div>
-
-  <section id="offline" aria-label="Feed server" hidden>
-    <p>The feed server is off, so these are saved videos. To start it, run this in the project folder:</p>
-    <div>
-      <code id="command">python3 server/server.py</code>
-      <button type="button" id="copy">Copy</button>
-    </div>
-    <p>This page connects by itself.</p>
+  <section id="library" aria-label="Collecting videos" hidden>
+    <h2 id="doing"></h2>
+    <p id="doing-more"></p>
+    <button type="button" id="collect">Get new videos</button>
   </section>
 
-  <p id="demo" hidden>This is a demo with saved videos. Your picks and ratings stay in this browser.</p>
+  <section id="offline" aria-label="Deepcut server" hidden>
+    <h2>The server is off</h2>
+    <p>To start it, run this in the Deepcut folder. This page connects by itself.</p>
+    <div>
+      <code id="command">sh start.sh</code>
+      <button type="button" id="copy">Copy</button>
+    </div>
+    <p>What you do here until then is kept and sent later.</p>
+  </section>
+
+  <p id="demo" hidden>This demo runs in your browser with saved videos. It does not collect new ones, and what you do stays here.</p>
+  <p id="counts"></p>
 </header>
 
 <main id="main" tabindex="-1">
   <h1 id="title" tabindex="-1"></h1>
-  <p id="intro" hidden></p>
-  <form id="add" hidden>
-    <label for="name">Add your own topic</label>
-    <div>
-      <input id="name" autocomplete="off" maxlength="60" placeholder="For example, compiler design">
-      <button class="solid">Add topic</button>
-    </div>
-  </form>
-  <div id="missing" hidden><p></p><button type="button" id="get-missing">Get videos</button></div>
   <div id="view"></div>
 </main>
 
-<!-- Messages and progress sit here, over the page, so they never push the cards around. -->
+<!-- Messages sit here, over the page, so they never push the cards around. -->
 <div id="dock">
   <div id="bar" class="sr">
     <p id="note" role="status"></p>
-    <button type="button" id="show-new" hidden>Show them</button>
+    <div id="note-acts"></div>
     <button type="button" id="close-note" hidden>Close</button>
-    <div id="progress" role="progressbar" aria-label="Getting new videos" hidden><span id="progress-fill"></span></div>
   </div>
   <div id="go" hidden><button type="button" id="done" class="solid"></button></div>
 </div>
 
 <script src="store.js"></script>
-<script src="api.js"></script>
 <script src="deck.js"></script>
+<script src="api.js"></script>
+<script src="api-demo.js"></script>
+<script src="state.js"></script>
 <script src="cards.js"></script>
+<script src="feed.js"></script>
+<script src="find.js"></script>
 <script src="topics.js"></script>
+<script src="taste.js"></script>
+<script src="test.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

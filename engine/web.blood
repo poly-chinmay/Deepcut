@@ -1,0 +1,22 @@
+/// The same ranking for a web page. app/engine.js is the other side of this.
+///
+/// Who frees what: the page does, both times. It takes memory for the request with blood_alloc, calls rank, reads the
+/// answer, and frees request and answer with blood_free. Everything else is freed in here before rank returns.
+namespace engine
+
+extern service Heap {
+    fn take(n: std.ffi.CSize, align: std.ffi.CSize) -> std.ffi.MutPtr<u8> = "blood_alloc"
+}
+
+/// The answer's address in the high half and its length in the low half, or 0 if the request is malformed.
+@export("rank")
+pub fn rank_for_page(request: [u8]) -> u64 {
+    let text = rank_json(request) catch { std.json.Bad { .. } => return 0 }
+    let bytes = std.bytes.of_str(text)
+    provide { std.Unsafe, Heap } {
+        let out = Heap.take(std.ffi.CSize.from_u64(bytes.len()), std.ffi.CSize.from_u64(16))
+        if out.is_null() { return 0 }
+        for i in 0..bytes.len() { out.write_at(i, bytes[i]) }
+        (out.raw() << 32) | bytes.len()
+    }
+}

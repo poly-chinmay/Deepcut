@@ -1,0 +1,318 @@
+"""Collector tests, with the real library, a made up clock and no network. Run: python3 -m unittest tests/test_collect.py"""
+import json, sys, threading, time, unittest, urllib.parse
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "server"))
+import collect, parse
+from collect import DAY, HOUR
+from library import Library
+
+def topic(i, queries=4): return {"id": i, "name": i.title(), "group": "Tests", "queries": [f"{i} q{n}" for n in range(queries)], "terms": [i]}
+def uc(name): return "UC" + name.ljust(22, "x")
+TOPICS = [topic("alpha"), topic("beta"), topic("gamma")]
+CHANNELS = {t["id"]: [{"id": uc(f"{t['id']}{n}"), "handle": f"@{t['id']}{n}", "name": f"{t['id']} {n}"} for n in range(2)] for t in TOPICS}
+
+def html(data): return f"<script>var ytInitialData = {json.dumps(data)};</script>"
+
+def channel_page(i, age="2 years ago", count=3):
+    videos = [{"lockupViewModel": {"contentId": f"{i[2:10]}_{n}", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO", "metadata": {"lockupMetadataViewModel": {
+        "title": {"content": f"Talk {n}"}, "metadata": {"rows": [{"text": {"content": "9.2K views"}}, {"text": {"content": age}}]}}}}} for n in range(count)]
+    return html({"metadata": {"channelMetadataRenderer": {"title": f"Channel {i[2:8]}", "externalId": i, "vanityChannelUrl": "http://www.youtube.com/@x"}},
+                 "contents": [{"tabRenderer": {"title": "Videos", "selected": True, "content": videos}}]})
+
+def search_page(query, count=4):
+    """Two channels: one with all its videos on topic, and one with a single one."""
+    videos = [{"videoRenderer": {"videoId": f"{query.replace(' ', '')[-9:]}_{n}", "title": {"simpleText": f"{query} talk"},
+        "ownerText": {"runs": [{"text": "Found" if n else "Once", "navigationEndpoint": {"browseEndpoint": {"browseId": uc("found" if n else "once")}}}]},
+        "publishedTimeText": {"simpleText": "1 year ago"}}} for n in range(count)]
+    return html({"contents": videos})
+
+
+class CollectorCase(unittest.TestCase):
+    def setUp(self):
+        self.clock, self.asked, self.answer = 1_800_000_000, [], None
+        self.library = self.new_library()
+        self.addCleanup(self.library.close)
+        self.collector = self.new_collector()
+
+    def new_library(self, channels=CHANNELS): return Library(":memory:", TOPICS, channels)
+    def new_collector(self): return collect.Collector(self.library, self.download, lambda: self.clock)
+    def pick(self, *ids): self.library.save_settings({"picks": list(ids)})
+
+    def download(self, url):
+        """self.answer may be an exception to raise, or a page; None gives a good page."""
+        parts = urllib.parse.urlsplit(url)
+        what = urllib.parse.parse_qs(parts.query)["search_query"][0] if parts.path == "/results" else parts.path.split("/")[2]
+        self.asked.append((self.clock, what))
+        if isinstance(self.answer, Exception): raise self.answer
+        return self.answer or (search_page(what) if parts.path == "/results" else channel_page(what))
+
+    def run_for(self, seconds, most=100_000):
+        """Step like the thread does, with a clock that jumps. Fails if it spins."""
+        end = self.clock + seconds
+        for _ in range(most):
+            wait = self.collector.step()
+            self.assertGreater(wait, 0)
+            self.assertLessEqual(wait, 60)
+            if self.clock + wait > end: break
+            self.clock += wait
+        else: self.fail("It went on without waiting.")
+        self.clock = end
+
+    def names(self): return [what for _, what in self.asked]
+    def status(self, key): return self.collector.status()[key]
+
+
+class Work(CollectorCase):
+    def test_nothing_picked_is_idle(self):
+        self.run_for(HOUR)
+        self.assertEqual(self.asked, [])
+        self.assertEqual(self.collector.status(), {"state": "idle", "message": "Everything is up to date.", "resting_until": None,
+            "searches_left": 12, "pages_left": 60, "queued": 0, "done": 0, "last_at": None})
+
+    def test_reads_channels_then_searches_one_at_a_time(self):
+        self.pick("alpha")
+        self.assertEqual(self.status("queued"), 6)
+        self.run_for(HOUR)
+        names = self.names()
+        self.assertEqual(set(names[:2]), {c["id"] for c in CHANNELS["alpha"]})
+        self.assertEqual(names[2:], ["alpha q0", uc("found"), "alpha q1", "alpha q2", "alpha q3"])
+        gaps = [b - a for (a, _), (b, _) in zip(self.asked, self.asked[1:])]
+        self.assertTrue(all(g >= 6 for g in gaps), gaps)
+        self.assertEqual(self.library.counts()["videos"], 2 * 3 + 4 * 4 + 3)      # + the channel found by the searches
+
+    def test_found_channels(self):
+        self.pick("alpha")
+        self.run_for(HOUR)
+        found = {c["id"]: c["source"] for c in self.library.channels_for("alpha")}
+        self.assertEqual(found, {**{c["id"]: "curated" for c in CHANNELS["alpha"]}, uc("found"): "found"})
+        self.assertEqual(self.names().count(uc("found")), 1)
+
+    def test_found_channels_need_two_videos_on_topic(self):
+        row = lambda c, title: {"channel_id": c, "channel": c, "title": title}
+        rows = [row("a", "Alpha one"), row("a", "More alphas"), row("b", "alpha"), row("b", "Alphabet"), row(None, "alpha"), row(None, "alpha")]
+        self.assertEqual(collect.found_channels(rows, ["alpha"]), {"a": "a"})
+
+    def test_empty_topics_come_first(self):
+        self.pick("alpha")
+        self.run_for(HOUR)
+        self.clock += 20 * DAY
+        self.asked.clear()
+        self.pick("alpha", "beta")
+        self.collector.step()
+        self.assertIn(self.names()[0], {c["id"] for c in CHANNELS["beta"]})
+
+    def test_new_custom_topic_gets_its_searches_then_found_channels(self):
+        self.pick("alpha")
+        new = self.library.add_topic("Kites")
+        self.pick("alpha", new["id"])
+        self.run_for(HOUR)
+        names = self.names()
+        self.assertLess(max(names.index(q) for q in new["queries"]), 5)
+        self.assertIn(uc("found"), names)
+        self.assertIn(uc("found"), {c["id"] for c in self.library.channels_for(new["id"])})
+
+    def test_asking_refreshes_old_channels_and_one_search(self):
+        self.pick("alpha")
+        self.run_for(HOUR)
+        self.asked.clear()
+        self.collector.ask(["alpha"])
+        self.run_for(HOUR)
+        self.assertEqual(self.asked, [])                             # all read an hour ago
+        self.clock += 1.5 * DAY
+        self.collector.ask(["alpha", "no such topic"])
+        self.assertEqual(self.status("queued"), 4)
+        self.run_for(HOUR)
+        self.assertEqual(len(self.asked), 4)
+        self.assertIn(self.names()[-1], TOPICS[0]["queries"])
+        self.assertEqual(self.collector.kept["asked"].keys(), {"alpha"})
+
+    def test_channel_listed_only_by_its_handle(self):
+        self.library = self.new_library({"alpha": [{"handle": "@alpha0"}]})
+        self.collector = self.new_collector()
+        self.pick("alpha")
+        self.answer = channel_page(uc("real")).replace("@x", "@alpha0")
+        self.collector.step()
+        self.assertEqual([c["id"] for c in self.library.channels_for("alpha")], [uc("real")])
+
+    def test_topic_deleted_while_its_page_is_read(self):
+        new = self.library.add_topic("Kites")
+        good = self.collector.download
+        def download(url):
+            self.library.delete_topic(new["id"])
+            return good(url)
+        self.collector.download = download
+        self.collector.step()
+        self.assertEqual(self.library.counts()["videos"], 0)
+        self.run_for(HOUR)
+        self.assertEqual(len(self.asked), 1)
+
+
+class Budget(CollectorCase):
+    def test_limits_in_any_24_hours(self):
+        many = [{"id": uc(f"many{n}"), "handle": f"@many{n}", "name": f"m{n}"} for n in range(150)]
+        self.library = Library(":memory:", [topic("alpha", 30)], {"alpha": many})
+        self.collector = self.new_collector()
+        self.pick("alpha")
+        self.run_for(5 * DAY)
+        for kind, most in (("q", 12), ("UC", 60)):
+            times = [at for at, what in self.asked if (kind == "UC") == what.startswith("UC")]
+            self.assertGreater(len(times), 2 * most)
+            for t in times: self.assertLessEqual(sum(t - DAY < x <= t for x in times), most)
+
+    def test_restart_keeps_the_budget(self):
+        self.pick("alpha", "beta", "gamma")
+        self.run_for(HOUR)
+        self.assertEqual(self.status("searches_left"), 0)
+        self.collector = self.new_collector()
+        self.assertEqual(self.status("searches_left"), 0)
+        self.assertLess(self.status("pages_left"), 60)
+
+    def test_says_when_it_continues(self):
+        self.collector.kept["log"] = {"search": [self.clock - DAY + 3 * HOUR] * 12, "channel": [self.clock - DAY + 5 * HOUR] * 60}
+        self.pick("alpha")
+        self.assertEqual(self.status("state"), "idle")
+        self.assertEqual(self.status("message"), "Deepcut has read enough for today and continues in about 3 hours.")
+
+    def test_a_clock_that_was_wrong_does_not_block_for_good(self):
+        self.pick("alpha")
+        k = self.collector.kept
+        k["log"] = {"search": [self.clock + 900 * DAY] * 12, "channel": [self.clock + 900 * DAY] * 60}
+        k["rest_until"], k["skip"] = self.clock + 900 * DAY, {"channel " + CHANNELS["alpha"][0]["id"]: self.clock + 900 * DAY}
+        self.collector.offline_until = self.clock + 900 * DAY
+        self.run_for(HOUR)
+        self.assertEqual(len(self.asked), 7)
+
+
+class Trouble(CollectorCase):
+    def setUp(self):
+        super().setUp()
+        self.pick("alpha", "beta", "gamma")
+
+    def rests(self):
+        self.collector.step()
+        return (self.collector.kept["rest_until"] - self.clock) / HOUR
+
+    def test_a_block_rests_longer_each_time(self):
+        self.answer = parse.Blocked(parse.BLOCKED)
+        for hours in (6, 12, 24, 48, 48):
+            self.assertEqual(self.rests(), hours)
+            asked = len(self.asked)
+            self.assertEqual(self.collector.ask(["alpha"])["state"], "resting")
+            self.assertIn("resting for about", self.status("message"))
+            self.run_for(hours * HOUR - 60)
+            self.assertEqual(len(self.asked), asked)                 # not even a click gets through
+            self.clock += 120
+        self.answer = None
+        self.collector.step()
+        self.assertEqual(self.status("state"), "working")
+        self.clock += 20
+        self.answer = parse.Blocked(parse.BLOCKED)
+        self.assertEqual(self.rests(), 6)
+
+    def test_a_restart_keeps_the_rest(self):
+        self.answer = parse.Blocked(parse.BLOCKED)
+        self.collector.step()
+        self.collector = self.new_collector()
+        self.run_for(5 * HOUR)
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.status("resting_until"), self.asked[0][0] + 6 * HOUR)
+
+    def test_one_odd_page_is_skipped_and_three_in_a_row_stop(self):
+        self.answer = parse.BadPage(parse.UNREADABLE)
+        self.collector.step()
+        self.assertEqual(self.status("state"), "working")
+        self.run_for(HOUR)
+        self.assertEqual(len(set(self.names())), 3)
+        self.assertEqual(self.status("state"), "resting")
+
+    def test_an_empty_page_is_odd_and_does_not_erase(self):
+        self.answer = channel_page(CHANNELS["alpha"][0]["id"], count=0)
+        self.collector.step()
+        self.assertEqual(self.collector.failed, 1)
+        self.assertIsNone(self.library.channels_for("alpha")[0]["fetched_at"])
+
+    def test_offline_waits_longer_and_costs_nothing(self):
+        self.answer = parse.Offline(parse.OFFLINE)
+        self.run_for(DAY)
+        self.assertLess(len(self.asked), 30)
+        self.assertGreater(len(self.asked), 20)
+        self.assertEqual((self.status("state"), self.status("message"), self.status("pages_left")), ("offline", parse.OFFLINE, 60))
+        self.answer = None
+        self.assertEqual(self.collector.ask(["alpha"])["state"], "working")
+        self.run_for(60)
+        self.assertEqual(self.status("state"), "working")
+        self.assertGreater(self.library.counts()["videos"], 0)
+
+    def test_slow_answers_cost_budget(self):
+        self.answer = parse.Offline(parse.SLOW)
+        self.collector.step()
+        self.assertEqual(self.status("pages_left"), 59)
+
+    def test_trouble_in_the_library_does_not_spin(self):
+        def broken(*a): raise OSError("disk full")
+        self.library.save_channel = self.library.save_search = broken
+        with self.assertRaises(OSError): self.collector.step()
+        self.assertEqual(self.status("message"), "Waiting a few seconds before the next page.")
+        self.clock += 20
+        with self.assertRaises(OSError): self.collector.step()
+        self.assertEqual(len(set(self.names())), 2)
+        self.library.set_kv = broken
+        self.clock += 20
+        with self.assertRaises(OSError): self.collector.step()
+        self.assertEqual(len(self.asked), 2)                         # what can't be counted isn't asked
+
+
+class Thread(CollectorCase):
+    def test_thread_works_wakes_and_stops_quickly(self):
+        c = self.collector
+        c.start(); c.start()
+        self.addCleanup(c.stop)
+        time.sleep(.05)
+        self.assertEqual(self.asked, [])
+        self.pick("alpha")
+        c.ask(["alpha"])                                             # wakes it from its nap
+        end = time.time() + 5
+        while not self.asked and time.time() < end: time.sleep(.01)
+        self.assertEqual(len(self.asked), 1)
+        began = time.time()
+        c.stop()
+        self.assertLess(time.time() - began, .5)
+        self.assertFalse(c.thread.is_alive())
+
+    def test_stop_during_a_download_throws_the_page_away(self):
+        inside, go = threading.Event(), threading.Event()
+        good = self.collector.download
+        def download(url):
+            inside.set()
+            go.wait(5)
+            return good(url)
+        self.collector.download = download
+        self.pick("alpha")
+        self.collector.start()
+        inside.wait(5)
+        self.assertIn("Reading the channel alpha", self.status("message"))
+        began = time.time()
+        self.collector.stop()
+        self.assertLess(time.time() - began, 1.5)
+        go.set()
+        self.collector.thread.join(5)
+        self.assertEqual(self.library.counts()["videos"], 0)
+
+    def test_errors_in_the_thread_wait(self):
+        naps = []
+        def sleep(seconds):
+            naps.append(seconds)
+            if len(naps) == 3: self.collector.ended.set()
+        self.collector = collect.Collector(self.library, self.download, lambda: self.clock, sleep)
+        self.library.settings = lambda: 1 / 0
+        noise, sys.stderr = sys.stderr, open("/dev/null", "w")
+        try:
+            self.collector.start()
+            self.collector.thread.join(5)
+        finally: sys.stderr.close(); sys.stderr = noise
+        self.assertEqual(naps, [60, 60, 60])
+
+
+if __name__ == "__main__": unittest.main()

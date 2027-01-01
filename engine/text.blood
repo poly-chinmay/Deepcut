@@ -1,0 +1,270 @@
+/// Text the way the ranking compares it. The same rules as in server/rank.py, which explains them.
+namespace engine
+
+fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+fn is_word(c: u32) -> bool {
+    if c < 128 { return std.text.is_ascii_alnum(c.to_u8()) || c == 95 }
+    let ranges = engine.tables.NOT_WORD.len / 2
+    for i in 0..ranges {
+        if c <= engine.tables.NOT_WORD[2 * i + 1] { return c < engine.tables.NOT_WORD[2 * i] }
+    }
+    true
+}
+
+/// Chinese, Japanese and Thai: no spaces between words, so each letter is its own word.
+fn is_alone(c: u32) -> bool {
+    (c >= 0x0e00 && c <= 0x0e7f) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x9fff)
+}
+
+/// Where `c` is in the sorted FOLD table.
+fn fold_index(c: u32) -> Option<u64> {
+    let low: u64 = 0
+    let high = engine.tables.FOLD.len
+    while low < high {
+        let mid = (low + high) / 2
+        if engine.tables.FOLD[mid] < c { low = mid + 1 } else { high = mid }
+    }
+    if low < engine.tables.FOLD.len && engine.tables.FOLD[low] == c { .Some(low) } else { .None }
+}
+
+/// Lower case without accents.
+pub fn fold(s: str) -> str {
+    let out = std.text.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < 128 {
+            out.push_byte(std.text.ascii_lower(b))
+            i += 1
+        } else {
+            let next = std.text.decode_char(s, i)
+            if fold_index(next.c) is .Some(at) {
+                out.push(engine.tables.FOLD_TEXT[engine.tables.FOLD_AT[at].to_u64()..engine.tables.FOLD_AT[at + 1].to_u64()])
+            } else {
+                out.push(s[i..i + next.len])
+            }
+            i += next.len
+        }
+    }
+    out
+}
+
+fn is_space(b: u8) -> bool { b == ' ' || (b >= '\t' && b <= '\r') }
+
+pub fn strip(s: str) -> str {
+    let from: u64 = 0
+    let to = s.len()
+    while from < to && is_space(s.byte(from)) { from += 1 }
+    while to > from && is_space(s.byte(to - 1)) { to -= 1 }
+    s[from..to].clone()
+}
+
+fn word_at(s: str, at: u64) -> bool { at < s.len() && is_word(std.text.decode_char(s, at).c) }
+
+fn word_before(s: str, at: u64) -> bool {
+    if at == 0 { return false }
+    let from = at - 1
+    while !s.is_char_boundary(from) { from -= 1 }
+    word_at(s, from)
+}
+
+/// The words of folded text, sorted, each one once.
+pub fn words(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let next = std.text.decode_char(s, i)
+        let alone = is_alone(next.c)
+        if alone || next.c == 95 || !is_word(next.c) {
+            if start < i { out.push(s[start..i].clone()) }
+            if alone { out.push(s[i..i + next.len].clone()) }
+            start = i + next.len
+        }
+        i += next.len
+    }
+    if start < i { out.push(s[start..i].clone()) }
+    out.sort()
+    out.dedup()
+    out
+}
+
+/// Where phrase `p` ends in `s` if it starts at `at`.
+fn phrase_end(p: str, s: str, at: u64) -> Option<u64> {
+    let i = at
+    for k in 0..p.len() {
+        let sign = p.byte(k)
+        if sign == '|' {
+            if k == 0 && word_before(s, i) { return .None }
+            if k > 0 && word_at(s, i) { return .None }
+        } else if sign == '?' {
+            // Any character or none: try both.
+            let rest = p[k + 1..p.len()]
+            if i < s.len() {
+                let skipped = phrase_end(rest, s, i + std.text.decode_char(s, i).len)
+                if skipped.is_some() { return skipped }
+            }
+            return phrase_end(rest, s, i)
+        } else if i >= s.len() {
+            return .None
+        } else if sign == '.' {
+            i += std.text.decode_char(s, i).len
+        } else if sign == 'N' {
+            if !is_digit(s.byte(i)) { return .None }
+            i += 1
+        } else if sign == 'D' {
+            if !is_digit(s.byte(i)) { return .None }
+            while i < s.len() && is_digit(s.byte(i)) { i += 1 }
+        } else if sign == 'W' {
+            if is_digit(s.byte(i)) || !word_at(s, i) { return .None }
+            while word_at(s, i) { i += std.text.decode_char(s, i).len }
+        } else {
+            if s.byte(i) != sign { return .None }
+            i += 1
+        }
+    }
+    .Some(i)
+}
+
+/// How many phrases from `list` are in `s`, without overlaps. At one place, the first in the list wins.
+pub fn count_phrases(list: Vec<str>, s: str) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let end: u64 = 0
+        for k in 0..list.len() {
+            // Every phrase starts with a plain character, maybe after the edge of a word.
+            let first = if list[k].byte(0) == '|' { list[k].byte(1) } else { list[k].byte(0) }
+            if s.byte(i) == first {
+                if phrase_end(list[k], s, i) is .Some(e) {
+                    end = e
+                    break
+                }
+            }
+        }
+        if end > i {
+            n += 1
+            i = end
+        } else {
+            i += 1
+        }
+    }
+    n
+}
+
+/// Mostly capitals. 11 lets short acronym titles pass.
+pub fn shouting(title: str) -> bool {
+    let upper: u64 = 0
+    let letters: u64 = 0
+    for c in title.chars() {
+        if std.text.lower_char(c) != c { upper += 1 }
+        let code: u32 = c
+        if is_word(code) && code != 95 && !(code >= 48 && code <= 57) { letters += 1 }
+    }
+    upper > 11 && 2 * upper > letters
+}
+
+/// One of the texts a term asks for. `whole`: only as a whole word, with an optional plural.
+struct Choice { text: str, whole: bool }
+
+/// A term such as "a|b + c": every part has to be there, as one of its choices.
+pub struct Term { parts: Vec<Vec<Choice>> }
+
+/// Has upper case, so it is written with spaces between words.
+fn is_spaced(s: str) -> bool {
+    let plain = true
+    for c in s.chars() {
+        if std.text.upper_char(c) != c { return true }
+        let code: u32 = c
+        if code > 127 { plain = false }
+    }
+    plain
+}
+
+pub fn read_terms(terms: Vec<str>) -> Vec<Term> {
+    let out: Vec<Term> = []
+    for t in 0..terms.len() {
+        let parts: Vec<Vec<Choice>> = []
+        for part in fold(terms[t]).split(" + ") {
+            let choices: Vec<Choice> = []
+            for option in part.split("|") {
+                let text = strip(option)
+                if !text.is_empty() { choices.push(Choice { text: text.clone(), whole: is_spaced(text) }) }
+            }
+            if !choices.is_empty() { parts.push(choices) }
+        }
+        if !parts.is_empty() { out.push(Term { parts: parts }) }
+    }
+    out
+}
+
+fn has_choice(c: Choice, s: str) -> bool {
+    let from: u64 = 0
+    while from < s.len() {
+        let at = std.text.find_from(s, c.text, from) catch { NotFound {} => return false }
+        if !c.whole { return true }
+        if !word_before(s, at) {
+            let end = at + c.text.len()
+            if !word_at(s, end) { return true }
+            if s.byte(end) == 's' && !word_at(s, end + 1) { return true }
+            if std.text.matches_at(s, end, "es") && !word_at(s, end + 2) { return true }
+        }
+        from = at + 1
+        while from < s.len() && !s.is_char_boundary(from) { from += 1 }
+    }
+    false
+}
+
+fn has_part(choices: Vec<Choice>, s: str) -> bool {
+    for i in 0..choices.len() {
+        if has_choice(choices[i], s) { return true }
+    }
+    false
+}
+
+/// Is folded text about one of the terms?
+pub fn matches(terms: Vec<Term>, s: str) -> bool {
+    for i in 0..terms.len() {
+        let all = true
+        for k in 0..terms[i].parts.len() {
+            if !has_part(terms[i].parts[k], s) {
+                all = false
+                break
+            }
+        }
+        if all { return true }
+    }
+    false
+}
+
+test "reading fold" {
+    assert fold("Dvořák's ＦＵＬＬ 𝗕𝗼𝗹𝗱 Straße ЙЁ ™ 日本") == "dvorak's full bold strasse ие ™ 日本"
+    assert strip(" \t a b\n") == "a b"
+    assert strip("  ") == ""
+}
+
+test "reading words" {
+    assert words("the b-tree, b_2 and संगीत") == ["2", "and", "b", "the", "tree", "संगीत"]
+    assert words("氷河!") == ["氷", "河"]
+    assert words("").is_empty()
+}
+
+test "reading phrases" {
+    let hype = engine.tables.HYPE.split("\n")
+    assert count_phrases(hype, "insane game-changer, gamechanging 🔥🔥") == 5
+    assert count_phrases(hype, "up 30% in 5 minutes for $9 #ai #1") == 4
+    assert count_phrases(hype, "failsafe in 5 minutest, you wont") == 0
+    assert count_phrases(engine.tables.NEWS.split("\n"), "the 2026 roadmap") == 1
+}
+
+test "reading terms" {
+    let t = read_terms(["glacier", "vector|vectors + search", "c++", "氷河", " ", "|"])
+    assert t.len() == 4
+    assert matches(t, "glaciers of peru")
+    assert matches(t, "search engines and vectors")
+    assert matches(t, "learn c++ well")
+    assert matches(t, "大氷河展")
+    assert !matches(t, "the search for glacierland")
+    assert !matches(t, "")
+}

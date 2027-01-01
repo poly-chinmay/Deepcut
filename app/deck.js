@@ -8,10 +8,8 @@ const LENGTHS = {
 }
 
 /** Takes one video from each picked topic in turn, so no topic crowds out the others. */
-function mix(feeds, picks, ratings, length) {
-  const queues = picks.filter(id => feeds[id]).map(topic => feeds[topic].videos
-    .filter(v => ratings[v.id]?.good !== false && LENGTHS[length].test(v.secs))
-    .map(v => ({ ...v, topic, at: feeds[topic].at })))
+function mix(feeds, picks, isShown) {
+  const queues = picks.filter(id => feeds[id]).map(topic => feeds[topic].filter(isShown).map(v => ({ ...v, topic })))
   const deck = [], seen = new Set()
   while (queues.some(q => q.length)) {
     for (const queue of queues) {
@@ -29,28 +27,33 @@ function clock(secs) {
   return (hours ? hours + ':' + two(mins) : mins) + ':' + two(Math.floor(secs % 60))
 }
 
+const count = (n, one, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+
 function viewCount(n) {
-  if (typeof n !== 'number') return ''
-  return new Intl.NumberFormat('en', { notation: 'compact' }).format(n) + (n === 1 ? ' view' : ' views')
+  return typeof n === 'number' ? new Intl.NumberFormat('en', { notation: 'compact' }).format(n) + (n === 1 ? ' view' : ' views') : ''
 }
 
-const UNITS = { y: ['year', 365], mo: ['month', 30.4], w: ['week', 7], d: ['day', 1], h: ['hour', 1 / 24] }
+/** The date is an estimate from YouTube's "3 months ago", so it is worded as roughly as YouTube does. */
+function age(publishedAt) {
+  if (typeof publishedAt !== 'number') return ''
+  const days = Math.max(0, Date.now() / 1000 - publishedAt) / 86400 + .01
+  for (const [unit, size] of [['year', 365], ['month', 30.4], ['week', 7], ['day', 1]])
+    if (days >= size) return count(Math.floor(days / size), unit) + ' ago'
+  return 'today'
+}
 
-/** YouTube writes "3mo ago" or "Streamed 2y ago". That was true when the page was read, so add the days since (at). */
-function age(published, at) {
-  return String(published ?? '').replace(/(\d+) ?(h|d|w|mo|y)[a-z]* ago$/, (_, n, unit) => {
-    const since = at ? Date.now() / 86400000 - at / 86400 : 0
-    if (since >= 1) {
-      const days = n * UNITS[unit][1] + since
-      unit = Object.keys(UNITS).find(u => days >= UNITS[u][1])
-      n = Math.floor(days / UNITS[unit][1])
-    }
-    return `${n} ${UNITS[unit][0]}${Number(n) === 1 ? '' : 's'} ago`
-  })
+/** A clock time today, otherwise with the day. */
+function when(at) {
+  const date = new Date(at * 1000), isToday = date.toDateString() === new Date().toDateString()
+  return date.toLocaleString([], { hour: 'numeric', minute: '2-digit', ...(!isToday && { weekday: 'short', day: 'numeric', month: 'short' }) })
 }
 
 function listWords(items) {
   return items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1)
+}
+
+function shortList(words) {
+  return words.length > 3 ? `${words.slice(0, 2).join(', ')} and ${words.length - 2} more` : listWords(words)
 }
 
 /** Turns the ranker's short phrases into one sentence. */
@@ -64,6 +67,6 @@ function sentence(phrases) {
     .replace(/^under (?=.* views$)/, 'has under ')
     .replace(/^found in/, 'was found in')
     .replace(/^shares (".*") with/, 'has $1 in its title, like')
-    .replace(/^(?=from a|a |\d+ minutes)/, 'is '))
+    .replace(/^(?=from a|on a|a |\d+ minutes)/, 'is '))
   return clauses.length ? `It ${listWords(clauses)}.` : ''
 }

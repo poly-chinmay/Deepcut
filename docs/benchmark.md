@@ -1,62 +1,53 @@
-# Blood reader against Python reader
+# The Blood engine against Python
 
-Deepcut has two programs that read YouTube's search pages and give the same videos: one in Blood (`server/blood-scraper`) and one in Python (`server/scrape.py`). This measures how long each takes to turn 25 saved pages into one JSON file.
+Deepcut's ranking exists twice: in Blood (`engine/`, which also becomes `app/engine.wasm`) and in Python (`server/rank.py`). Both give the same answer. This measures how long each takes.
 
-**This does not make the whole app that much faster.** Downloading the same 25 pages took about 6 seconds in an earlier run, and this benchmark does not measure it. Reading them takes Python about a third of a second. So Blood takes roughly 0.3 seconds off an update of more than 6 seconds.
+**What it means for you:** with Blood, the server works out a feed of five topics in about 14 ms, and with Python in about 80 ms. Both feel instant. The real gain is that the same code runs inside a web page, so the demo needs no server.
 
-## Result
+**What it does not mean:** it does not fill your library sooner. The collector waits 6 to 10 seconds between pages on purpose, and that wait is far longer than anything measured here.
 
-25 pages, 41.6 MB, 439 videos. The output was identical in all four.
+## Ranking
 
-| Reader | Time | Range | Against Python, 1 core | Peak memory |
-|---|---|---|---|---|
-| Python, 1 core | 327 ms | 322 to 415 ms | 1.0x | 63 MB |
-| Python, 4 cores | 173 ms | 162 to 210 ms | 1.9x | 126 MB |
-| Blood, 1 core | 37 ms | 35 to 38 ms | 9.0x | 8 MB |
-| Blood, 4 cores | 16 ms | 14 to 19 ms | 20.8x | 18 MB |
+The saved library on the day of the test, with the saved ratings.
 
-With the same number of cores, Blood was 9 times as fast on one and 11 times as fast on four. The 20.8x compares four cores with one, so it is not a fair language comparison.
-
-Starting and stopping with no pages to read takes Python 47 ms of its time and Blood 2 ms. Python's part includes loading the modules `scrape.py` uses.
-
-Machine: Intel Xeon at 2.30 GHz, 4 cores, a Linux x86_64 virtual machine. Python 3.13.18, Blood 0.0.30. Other programs were running on it lightly, and repeated runs moved by a few percent.
-
-## What is measured
-
-- Time is for a whole process: start, read the topics and pages, parse, write the JSON, exit. It is the median of 21 runs. The four programs take turns, so a slow moment hits all of them.
-- The pages are already in the disk cache, for both.
-- "1 core" means one working thread in Blood and one process in Python. They are not pinned to a core.
-- Python on 4 cores uses `multiprocessing`, with each page read and parsed in a worker.
-- Peak memory is the highest of 5 separate runs, sampled while the program runs. For Python on 4 cores it is the sum of all processes, with shared memory counted once.
-
-## What made it faster
-
-These are three versions of the Blood program, measured the same way.
-
-| How it reads the JSON | 1 core | 4 cores |
+| | 28 topics, 4,955 videos | 5 topics, 1,263 videos |
 |---|---|---|
-| Build the whole tree, then search it (the first version's method) | 81 ms | 37 ms |
-| `std.json.Cursor`, which scans every nested value again at each level | 214 ms | 68 ms |
-| `std.json.Pull`, one pass that checks everything and copies only what is kept (used) | 37 ms | 16 ms |
+| Python, inside the server | 307 ms (301 to 336) | 79 ms (79 to 88) |
+| Blood, started for each request | 52 ms (51 to 58), 5.9x | 14 ms (14 to 17), 5.5x |
+| Blood in a page (WebAssembly in Node) | 63 ms (57 to 71), 4.9x | 15 ms (15 to 17), 5.3x |
 
-Building with `--opt 3` made no difference (37 ms and 17 ms). Each page is read inside its own task, so memory holds one page per thread and not all 25.
+The first call in a page took longer: 81 ms and 31 ms.
 
-## Same output
+## Reading YouTube's pages
 
-`tools/bench.py` stops if any output differs from Python's. Apart from the 25 real pages, 5,050 generated pages with escapes, emoji, other scripts and nested videos gave the same videos, and 950 damaged ones were refused by both. That test script is not in the repository.
+40 saved channel pages, 54 MB, one after the other.
 
-Known differences, none seen in the real pages:
+| | All 40 pages | Per page |
+|---|---|---|
+| Python | 320 ms (311 to 415) | 8.0 ms |
+| Blood, started for each page | 237 ms (225 to 253), 1.4x | 5.9 ms |
 
-- A view count or age number too big for 64 bits, or a length with a part over a billion, is left empty. Python keeps the number.
-- Half of a broken emoji escape (a lone surrogate) becomes the replacement character (U+FFFD). The Python reader writes the same mark.
-- Digits from other scripts are not read as numbers. Python reads them.
-- JSON nested more than 128 levels deep is refused. Python goes deeper.
+The collector uses Python for this. It reads at most 72 pages a day, so Blood would save it about 0.15 seconds a day. No saved search page was part of this test.
+
+## How it was measured
+
+- Intel Xeon at 2.30 GHz, a Linux x86_64 virtual machine with 4 cores, of which one was used. Python 3.13.18, Blood 0.0.30, Node 22. Other light work was running on the machine.
+- Each number is the median of 21 runs, with the fastest and slowest in brackets. Python and Blood took turns. One run before that was not counted.
+- Blood's time is everything the server has to do: write the request as JSON, start the program, and read its answer. Python's is one function call inside a program that already runs.
+- The page's time includes JSON in both directions. It was measured in Node, not in a browser.
+- The server remembers recent answers, so most visits rank nothing at all. That is not part of these numbers.
+- The benchmark stops if two answers differ. `tests/test_engine.py` compares many more cases.
+
+## Known differences when reading pages
+
+None of these were seen in real pages. A view count or an age too big for 64 bits, or a length with a part over a billion, is left empty by Blood and kept by Python. Digits of other scripts are read only by Python. Blood refuses JSON nested more than 128 levels deep.
 
 ## Run it
 
 ```
-cd server/blood-scraper && blood build -o blood-scrape && cd ../..
-python3 tools/bench.py PAGES_DIR server/topics.json
+engine/build.sh
+python3 tools/bench.py                 # ranking
+python3 tools/bench.py PAGES_DIR       # also reading, with a folder of saved pages
 ```
 
-`PAGES_DIR` holds saved search pages named `topicIndex-queryIndex.html`. They are not in the repository. `--blood PROGRAM` tests another build and `--runs N` changes the number of runs. Memory is measured on Linux only.
+The library grows, so your numbers will differ.
