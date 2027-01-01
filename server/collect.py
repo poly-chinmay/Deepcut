@@ -185,7 +185,7 @@ class Collector:
             info, videos = parse.channel_info(html), parse.watchable(parse.parse_channel(html)["videos"])
             if not videos: raise parse.BadPage(parse.UNREADABLE)         # a channel without videos, or a changed layout
             channel = info["id"] if page.startswith("@") else page
-            self.library.save_channel(channel, info["name"], info["handle"], parse.dated(videos, at), at)
+            self.library.save_channel(channel, info["name"], info["handle"], parse.dated(videos, at), at, asked=page)
 
     def after(self, job, problem, asked_at):
         """Decide what one page means for the next ones."""

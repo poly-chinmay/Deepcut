@@ -64,7 +64,7 @@ def read_all(answer):
 
 
 def search_url(query):
-    return "https://www.youtube.com/results?hl=en&gl=US&search_query=" + urllib.parse.quote_plus(query)
+    return "https://www.youtube.com/results?hl=en&gl=US&sp=EgIQAQ%3D%3D&search_query=" + urllib.parse.quote_plus(query)
 
 
 def channel_url(name):

@@ -251,7 +251,7 @@ class Trouble(CollectorCase):
         self.assertEqual(self.status("pages_left"), 59)
 
     def test_trouble_in_the_library_does_not_spin(self):
-        def broken(*a): raise OSError("disk full")
+        def broken(*a, **k): raise OSError("disk full")
         self.library.save_channel = self.library.save_search = broken
         with self.assertRaises(OSError): self.collector.step()
         self.assertEqual(self.status("message"), "Waiting a few seconds before the next page.")
