@@ -169,7 +169,7 @@ function card(video, { large = false, inSaved = false } = {}) {
 
   const good = toggle('Good', title, () => rating() === true, on => {
     change('rate', [id, on || null, topic])
-    if (on) { burst(good); spin(article) }
+    if (on) leap(article)
   })
   const save = toggle('Save', title, () => state.actions.saved.some(v => v.id === id), on => {
     change('save', [id, on], { video })

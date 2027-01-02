@@ -6,15 +6,21 @@ const less = matchMedia('(prefers-reduced-motion: reduce)')
 const isStill = () => less.matches || store.get('still', x => x === true, false)
 const move = (node, frames, options) => isStill() ? null : node.animate(frames, { easing: EASE, ...options })
 
-/** The screens where you tell Deepcut something are one flat colour. The others have a black floor, so that the records shine. */
-const FLOODS = { ask: 4, taste: 0, test: 3, account: 2, signin: 0 }
-const floor = () => state.view in FLOODS ? `flood ink-${FLOODS[state.view]}` : ''
+/** Each screen has an ink of its own. The feed, Tonight, Ask and a path take the one of their first video instead, and Topics that of the last pick. */
+const INK_OF = { topics: 0, learn: 1, saved: 5, find: 6, ask: 4, taste: 0, test: 3, account: 2, signin: 0 }
+const floor = () => {
+  const last = state.view === 'topics' && state.settings.picks.at(-1)
+  return `flood ink-${last ? inkOf(last) : INK_OF[state.view] ?? 3}`
+}
 
 /** A layer over the page for things that fly. Nobody can press it, and screen readers don't meet it. */
 const air = h('div', { id: 'air', 'aria-hidden': 'true' })
 document.body.append(air)
 /** Takes a node away after its motion. The clock is for a page in the background, where motion stands still. */
-const throwAway = (node, motion) => motion ? Promise.race([motion.finished.catch(() => {}), new Promise(done => setTimeout(done, 2500))]).then(() => node.remove()) : node.remove()
+const throwAway = async (node, motion) => {
+  if (motion) await Promise.race([motion.finished.catch(() => {}), new Promise(done => setTimeout(done, 2500))])
+  node.remove()
+}
 const middle = node => { const { left, top, width, height } = node.getBoundingClientRect(); return [left + width / 2, top + height / 2] }
 const inkIn = node => node?.closest('[class*="ink-"]')?.className.match(/ink-\d/)?.[0] ?? 'ink-3'
 
@@ -24,24 +30,23 @@ let pressed = null         // where the last press was, so that colour can start
 addEventListener('pointerdown', event => { pressed = { at: [event.clientX, event.clientY], time: performance.now() } }, { capture: true, passive: true })
 const startPoint = () => pressed && performance.now() - pressed.time < 1000 ? pressed.at : [innerWidth / 2, 0]
 
-/** Behind the page, a circle of colour grows from where you pressed. isBrief: it goes back again. */
-function spread(color, [x, y], isBrief) {
-  if (isStill()) return
+/** Behind the page, a circle of colour grows from where you pressed. */
+function spread(color, [x, y]) {
   const pool = h('div', { class: 'pool' }), far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
   pool.style.background = color
   document.body.append(pool)
   const circle = r => `circle(${r}px at ${x}px ${y}px)`
-  return throwAway(pool, move(pool, isBrief ? [{ clipPath: circle(0) }, { clipPath: circle(far * .6), opacity: 1, offset: .45 }, { clipPath: circle(far), opacity: 0 }] : [{ clipPath: circle(0) }, { clipPath: circle(far) }], isBrief ? { duration: 900, easing: 'linear' } : { duration: 550 }))
+  return throwAway(pool, move(pool, [{ clipPath: circle(0) }, { clipPath: circle(far) }], { duration: 550 }))
 }
 
-/** Draws another screen. Its floor spreads from the button that led there, over the floor of the last one. */
-function changeScreen(run) {
+/** Draws another screen, or this one in another ink. The new ink spreads from what was pressed. */
+function changeScreen(run, from = startPoint()) {
   const { body } = document, before = getComputedStyle(body).backgroundColor
   run()
   const after = getComputedStyle(body).backgroundColor
   if (isStill() || before === after) return
   body.style.background = before
-  spread(after, startPoint()).then(() => { body.style.background = '' })
+  spread(after, from).then(() => { body.style.background = '' })
 }
 
 /** The page opens like the hole of a record that grows, after signing in. */
@@ -75,65 +80,41 @@ const roll = () => {
 /** Scrolling turns the records, as if the page ran over them. */
 addEventListener('scroll', () => { rollFrom ??= requestAnimationFrame(roll) }, { passive: true })
 
-const landing = new IntersectionObserver(entries => {
-  let turn = 0
-  for (const { target, isIntersecting } of entries) {
-    const disc = target.querySelector('.groove')
-    if (!disc) continue
-    isIntersecting ? turning.add(disc) : turning.delete(disc)
-    if (isIntersecting && !target.hasLanded) land(target, turn++)
-  }
+const inSight = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) isIntersecting ? turning.add(target) : turning.delete(target)
 })
-
-/** A card comes up from below, and its record rolls out of the sleeve. */
-function land(item, turn = 0) {
-  item.hasLanded = true
-  const delay = Math.min(turn, 8) * 55, disc = item.querySelector('.disc'), inside = item.querySelector('.album') ? -10 : -26      // an album's record is nearly as wide as its sleeve
-  move(item, [{ transform: 'translateY(56px)' }, { transform: 'none' }], { duration: 700, delay, fill: 'backwards' })
-  if (disc) move(disc, [{ transform: `translateX(${inside}%) rotate(-200deg)` }, { transform: 'none' }], { duration: 1100, delay: delay + 120, fill: 'backwards' })
-}
-
-/** Watches the cards of a screen that was just drawn. Those on screen land at once, so they don't show up in place first. */
-function watchLanding(root) {
-  for (const disc of turning) if (!disc.isConnected) turning.delete(disc)
-  const items = [...root.querySelectorAll('.grid:not(.lead) > li, .paths li')]
-  let turn = 0
-  for (const item of items.slice(0, 30)) if (!item.hasLanded && item.getBoundingClientRect().top < innerHeight) land(item, turn++)
-  for (const item of items) landing.observe(item)
+function watchRecords() {
+  inSight.disconnect()
+  turning.clear()
+  for (const disc of document.querySelectorAll('#view :is(.grid:not(.lead), .paths, .shelf, .steps) .groove')) inSight.observe(disc)
 }
 
 /** For a screen that was just drawn. */
-const comeAlive = () => { watchLanding($('view')); paintBar() }
+const comeAlive = () => { watchRecords(); paintBar() }
 
-/** One happy turn of a card's record, out of its sleeve and back. */
-function spin(card) {
-  const disc = card?.querySelector('.disc')
-  if (disc) move(disc, [{ transform: 'none' }, { transform: 'translateX(14%) rotate(400deg)', offset: .55 }, { transform: 'rotate(720deg)' }], { duration: 1300 })
+/** Good: the record leaps out of its sleeve, turns over the card, and goes back in. */
+function leap(card) {
+  const disc = card.querySelector('.disc'), ink = inkIn(card.querySelector('.tile'))
+  if (isStill() || !disc) return
+  const from = disc.getBoundingClientRect(), box = card.getBoundingClientRect(), copy = h('div', { class: `leap ${ink}` }, h('span', { class: 'groove' }))
+  const size = disc.offsetWidth, x = from.left + from.width / 2 - size / 2, y = from.top + from.height / 2 - size / 2
+  Object.assign(copy.style, { left: x + 'px', top: y + 'px', width: size + 'px', height: size + 'px' })
+  air.append(copy)
+  disc.style.visibility = 'hidden'
+  const over = `translate(${box.left + box.width / 2 - x - size / 2}px, ${-size * .12}px)`, big = Math.min(1.5, innerWidth * .8 / size)
+  throwAway(copy, move(copy, [{ transform: 'translate(0, 0) scale(1) rotate(0deg)', easing: EASE }, { transform: `${over} scale(${big}) rotate(400deg)`, offset: .5, easing: 'cubic-bezier(.6, 0, .3, 1)' }, { transform: 'translate(0, 0) scale(1) rotate(720deg)' }], { duration: 1100, easing: 'linear' }))
+    .then(() => { disc.style.visibility = '' })
 }
 
 /** The arm of the record player. It goes down on the first record. */
 function arm() {
-  const draw = (stroke, width) => svg('path', { d: 'M97 4L95.5 25L90.5 31.5', fill: 'none', stroke, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' })
-  return svg('svg', { class: 'arm', viewBox: '0 0 100 41.6' }, draw('#0d0a0f', 2.1), draw('#f7f2f9', 1.1),
-    svg('circle', { cx: 97, cy: 4, r: 2.9, fill: '#0d0a0f' }), svg('circle', { cx: 97, cy: 4, r: 2.1, fill: '#f7f2f9' }),
-    svg('path', { d: 'M91.9 29.8l-3.4 4.4', stroke: '#0d0a0f', 'stroke-width': 3.6 }), svg('path', { d: 'M91.7 30.1l-3 3.9', stroke: '#f7f2f9', 'stroke-width': 2.4 }))
+  const draw = (stroke, width) => svg('path', { d: 'M97 5.6L96 37L89.5 46', fill: 'none', stroke, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' })
+  return svg('svg', { class: 'arm', viewBox: '0 0 100 66' }, draw('#18131b', 2.9), draw('#fff', 1.6),
+    svg('circle', { cx: 97, cy: 5.6, r: 4.2, fill: '#18131b' }), svg('circle', { cx: 97, cy: 5.6, r: 3.2, fill: '#fff' }),
+    svg('path', { d: 'M91.4 43.4l-4.6 6', stroke: '#18131b', 'stroke-width': 5 }), svg('path', { d: 'M91.1 43.8l-4 5.2', stroke: '#fff', 'stroke-width': 3.6 }))
 }
 
 // What you press
-
-/** Rings and small records fly from a button, in the colour of its card. */
-function burst(node) {
-  if (isStill()) return
-  const [x, y] = middle(node), ink = inkIn(node), inks = [ink, 'ink-0', 'ink-3', 'ink-2', 'ink-6', ink]
-  const put = (kind, ink) => { const part = h('i', { class: `${kind} ${ink}` }); part.style.left = x + 'px'; part.style.top = y + 'px'; air.append(part); return part }
-  for (const delay of [0, 110]) { const ring = put('ring', ink); throwAway(ring, move(ring, [{ transform: 'scale(.2)', opacity: 1 }, { transform: `scale(${delay ? 3 : 4.4})`, opacity: 0 }], { duration: 750, delay, fill: 'backwards' })) }
-  for (let i = 0; i < 14; i++) {
-    const way = (i + Math.random() * .6) / 14 * 2 * Math.PI, far = 70 + Math.random() * 90, size = .5 + Math.random() * .8
-    const to = (part, drop) => `translate(${Math.cos(way) * far * part}px, ${Math.sin(way) * far * part + drop}px)`
-    const mini = put('mini', inks[i % inks.length])
-    throwAway(mini, move(mini, [{ transform: `scale(${size * .3})`, easing: EASE }, { transform: `${to(1, -24)} scale(${size}) rotate(200deg)`, offset: .5, opacity: 1, easing: 'ease-in' }, { transform: `${to(1.25, 90)} scale(${size * .6}) rotate(500deg)`, opacity: 0 }], { duration: 1000 + Math.random() * 350, easing: 'linear' }))
-  }
-}
 
 /** A copy of a card's sleeve and record, loose from the page. */
 function copyOf(tile) {

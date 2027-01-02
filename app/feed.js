@@ -65,7 +65,7 @@ function drawEnd() {
     state.shown += fresh.length
     place.update({ shown: state.shown })
     document.querySelector('.rest').append(...fresh)
-    watchLanding($('view'))
+    watchRecords()
     drawEnd()
     fresh[0].querySelector('h2 a').focus({ preventScroll: true })
   }))

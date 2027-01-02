@@ -51,10 +51,13 @@ function groups(topics) {
 function topicItem(topic) {
   const isPicked = () => state.settings.picks.includes(topic.id)
   const pick = button('', () => {
-    const [x, y] = middle(pick), isNew = !isPicked()
-    setPicks(isPicked() ? without(state.settings.picks, topic.id) : [...state.settings.picks, topic.id])
-    screens.topics.update()
-    if (isNew) { spread(getComputedStyle(pick).getPropertyValue('--tone'), [x, y], true); burst(document.querySelector(`[data-key="pick-${CSS.escape(topic.id)}"]`)) }
+    const from = middle(pick)
+    changeScreen(() => {
+      setPicks(isPicked() ? without(state.settings.picks, topic.id) : [...state.settings.picks, topic.id])
+      document.body.className = floor()
+      screens.topics.update()
+    }, from)
+    paintBar()
   }, { class: `pick ink-${inkOf(topic.id)}`, 'data-key': 'pick-' + topic.id, 'aria-pressed': isPicked() })
   pick.append(topic.name, ' ', h('small', {}, topic.count ? topic.count.toLocaleString('en') : 'none yet'), h('span', { class: 'sr' }, topic.count ? ' videos' : ''))
   const item = h('li', {}, pick)

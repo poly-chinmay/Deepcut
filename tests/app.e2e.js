@@ -727,8 +727,9 @@ async function main() {
   await step('movement: what flies goes away again, records stop on request, and signing in opens the page', async () => {
     await go(page, 'feed')
     await page.locator('.rest li').nth(1).getByRole('button', { name: /^Good: / }).click()
-    await page.waitForFunction(() => document.querySelector('#air').children.length > 10)
+    await page.waitForFunction(() => document.querySelector('#air').children.length === 1)
     await page.waitForFunction(() => !document.querySelector('#air').children.length)
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.disc')].every(disc => !disc.style.visibility)), 'the record is back in its sleeve')
     const turning = () => page.evaluate(() => getComputedStyle(document.querySelector('.lead .groove')).animationName)
     assert.equal(await turning(), 'turn')
     await button(page, 'Stop the records').click()
