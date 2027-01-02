@@ -60,6 +60,7 @@ The first time, type the mail service's key on the server. It is kept only there
 | `deepcut back` | The version before |
 | `deepcut stop`, `deepcut start` | Close the door, and open it |
 | `deepcut backup` | Make one now. Every night it happens by itself |
+| `deepcut learn report`, `check`, `use`, `back` | What the group's ratings and taste tests say, see [learning.md](learning.md) |
 | `deepcut remove ADDRESS`, `deepcut delete-account EMAIL` | See [operations.md](operations.md) |
 | `deepcut logs` | The last 15 minutes |
 

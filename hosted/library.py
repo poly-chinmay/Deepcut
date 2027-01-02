@@ -13,6 +13,7 @@ from library import BY_NAME, CHANNEL, COLUMNS, CUSTOM_GROUP, DAY, FIELDS, LENGTH
 MAX_WORDS = 30                       # of one search. Each word can mean reading every video
 MAX_CUSTOM = 5                       # a topic costs everybody's budget
 WANTED = 30 * DAY                    # a topic that nobody opened for this long is no longer collected for
+GROUP = "group"                      # what group.py learned for everyone
 PERSONAL_KEYS = ("settings", "nights", "paths")
 WORKER_LOCK = 1                      # any number: one change of the shared half at a time
 # What INSERT OR REPLACE means for each table that it is used on.
@@ -109,10 +110,15 @@ class Library(local.Library):
         return super().settings() if self.person else {**local.SETTINGS, "picks": [t["id"] for t in self.built_in if not t.get("section")], "onboarded": True}
 
     def personal_input(self):
-        if not self.person: return {"ratings": {}, "watched": [], "seen": {}, "follow": [], "block": [], "tuning": {}}
+        if not self.person: return {"ratings": {}, "watched": [], "seen": {}, "follow": [], "block": [], "tuning": self.for_everyone()["tuning"]}
         with self.together():
             self.learn_rules()
-            return super().personal_input()
+            mine = super().personal_input()
+            return {**mine, "tuning": {**self.for_everyone()["tuning"], **mine["tuning"]}}        # what someone set for themselves counts
+
+    def for_everyone(self):
+        kept = self.get_kv(GROUP) or {}
+        return {"tuning": kept.get("weights", {}), "version": kept.get("at", 0)}
 
     def actions(self):
         with self.together():

@@ -85,10 +85,10 @@ def feed(request: Request, mine: Mine, topics: Words = ""):
 
 @router.get("/path", dependencies=HEAVY)
 def path(request: Request, mine: Mine, topic: Words = ""):
-    with mine.together(): found, block = mine.rank_input([topic]), mine.personal_input()["block"]
+    with mine.together(): found, block, tuning = mine.rank_input([topic]), mine.personal_input()["block"], mine.for_everyone()["tuning"]
     if not found["topics"]: raise Refused(404, "That topic doesn't exist.")
     videos = {v["id"]: bare(v) for v in found["videos"]}
-    listed = request.app.state.engine.feeds(found, {"tuning": PATH_TUNING, "block": block}, **PATH)[topic]
+    listed = request.app.state.engine.feeds(found, {"tuning": {**tuning, **PATH_TUNING}, "block": block}, **PATH)[topic]
     return {"videos": [{**videos[v["id"]], "score": v["score"], "parts": v["parts"], "topic": topic} for v in listed]}
 
 
@@ -105,9 +105,9 @@ def ask(request: Request, mine: Mine, topics: Words = "", words: Words = "", low
 
 @router.get("/taste", dependencies=HEAVY)
 def taste(request: Request, mine: Mine):
-    with mine.together(): personal, ratings, tuning = mine.personal_input(), mine.ratings(), mine.settings()["tuning"]
+    with mine.together(): personal, ratings, tuning, everyone = mine.personal_input(), mine.ratings(), mine.settings()["tuning"], mine.for_everyone()["tuning"]
     learned = request.app.state.engine.rank(make_request({"topics": [], "videos": []}, **personal))["taste"]
-    return {"taste": learned, "tuning": tuning, "defaults": DEFAULTS, "ratings": [{k: r[k] for k in ("id", "title", "channel", "good", "topic")} for r in ratings]}
+    return {"taste": learned, "tuning": tuning, "defaults": {**DEFAULTS, **everyone}, "ratings": [{k: r[k] for k in ("id", "title", "channel", "good", "topic")} for r in ratings]}
 
 
 @router.get("/export", dependencies=READ)
