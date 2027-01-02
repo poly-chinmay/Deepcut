@@ -135,14 +135,14 @@ class Collector:
 
     def jobs(self):
         """Every page worth reading now, in order of need: (kind, page, topics, sentence)."""
-        now, asked, active = self.now(), self.kept["asked"], self.active()
+        now, asked, active, needed = self.now(), self.kept["asked"], self.active(), self.needed()
         when = lambda at: at if at and at <= now + DAY else 0            # a later time comes from a clock that was wrong
         rows = [(t, self.library.channels_for(t["id"]), self.library.searches_for(t["id"]))
                 for t in self.library.topics() if t["id"] in active]
         by_time = lambda rows: [job for _, job in sorted(rows, key=lambda r: r[0])]
         empty, wanted, new, due, old, deep = [], [], [], [], [], []
         lists, reads, waiting = self.kept["lists"], self.kept["reads"], self.library.waiting()
-        growing = {t["id"] for t, *_ in rows if self.grow and waiting.get(t["id"], 0) < RESERVE / len(rows) and self.needed(t["id"])}
+        growing = {t["id"] for t, *_ in rows if self.grow and waiting.get(t["id"], 0) < RESERVE / len(rows) and needed.get(t["id"], 1)}
         for t, channels, searches in rows:
             share = active[t["id"]]
             read = {s["query"]: s["fetched_at"] for s in searches if when(s["fetched_at"])}
@@ -218,15 +218,15 @@ class Collector:
 
     # How many to keep
 
-    def needed(self, topic_id):
-        """0 to 1: how much of a topic's new videos this computer still has to find. 1, unless the online Deepcut said otherwise in
-        the last days because people bring some themselves (send.py)."""
+    def needed(self):
+        """{topic id: 0 to 1}: how much of its new videos this computer still has to find, as the online Deepcut said in the last days
+        (send.py). Less than 1 when people bring some themselves. A topic that isn't in it needs all."""
         said = self.library.get_kv("needed") or {}
-        return min(1, max(0, said["topics"].get(topic_id, 1))) if said.get("at", 0) > self.now() - NEED_HOLDS else 1
+        return {t: min(1, max(0, need)) for t, need in said["topics"].items()} if said.get("at", 0) > self.now() - NEED_HOLDS else {}
 
     def goal(self):
-        active = self.active()
-        return round(GOAL * sum(map(self.needed, active)) / len(active)) if active else GOAL
+        active, needed = self.active(), self.needed()
+        return round(GOAL * sum(needed.get(t, 1) for t in active) / len(active)) if active else GOAL
 
     def missing(self):
         """Videos until today's goal, plus what the last days fell short of it."""
@@ -241,9 +241,11 @@ class Collector:
 
     def fill(self):
         """When there is nothing to read, the reserve brings today's count up to the goal."""
-        n = self.missing() if self.grow else 0
+        if not self.grow: return
+        with self.library.lock: n = self.missing()
         if not n: return
-        got = self.library.add_waiting(n, {t: share for t, share in self.active().items() if self.needed(t)}, PER_CHANNEL)
+        needed = self.needed()
+        got = self.library.add_waiting(n, {t: share for t, share in self.active().items() if needed.get(t, 1)}, PER_CHANNEL)
         if got: self.count(got); self.keep()
 
     def active(self):
@@ -251,8 +253,7 @@ class Collector:
         sent to an online Deepcut (send.py), all others that come with Deepcut get OTHERS. What people there picked is never asked."""
         settings = self.library.settings()
         picks = set(settings.get("picks") or []) | set(self.kept["asked"])
-        said = self.library.get_kv("needed") or {}
-        online = {t for t, need in said["topics"].items() if need} if self.grow and said.get("at", 0) > self.now() - NEED_HOLDS else ()
+        online = {t for t, need in self.needed().items() if need} if self.grow else ()
         mine = lambda t: t["id"] in picks or t.get("custom") or t.get("section") and settings.get("onboarded")
         return {t["id"]: 1 if mine(t) else OTHERS for t in self.library.topics() if mine(t) or t["id"] in online}
 
@@ -274,8 +275,9 @@ class Collector:
                 if until > now:
                     if until != last + self.pause: self.fill()
                     return min(until - now, NAP)
-            self.welcome_others()
-            jobs = self.jobs()
+            with self.library.lock:                                      # one look at everything, which on Postgres is also much faster
+                if k["others"] or self.needed(): self.welcome_others()
+                jobs = self.jobs()
             job = next((j for j in jobs if self.left(j[0])), None)
             if not job:
                 self.fill()
@@ -422,7 +424,7 @@ class Collector:
     def status(self):
         with self.lock:
             self.tidy()
-            now, k, jobs = self.now(), self.kept, self.jobs()
+            now, k, jobs, active = self.now(), self.kept, self.jobs(), self.active()
             open_jobs = [j for j in jobs if self.left(j[0])]
             resting = k["rest_until"] > now
             if resting: state, message = "resting", f"YouTube asked for a break, so Deepcut is resting for {in_words(k['rest_until'] - now)}."
@@ -435,5 +437,5 @@ class Collector:
             else: state, message = "idle", "Everything is up to date."
             return {"state": state, "message": message, "resting_until": k["rest_until"] if resting else None,
                     "searches_left": self.left("search"), "pages_left": self.left("channel"),
-                    "added_today": k["days"].get(str(day_of(now)), 0), "goal": self.goal(), "waiting": sum(n for t, n in self.library.waiting().items() if t in self.active()),
+                    "added_today": k["days"].get(str(day_of(now)), 0), "goal": self.goal(), "waiting": sum(n for t, n in self.library.waiting().items() if t in active),
                     "days": [{"day": datetime.date.fromordinal(d).isoformat(), "count": k["days"].get(str(d), 0)} for d in range(day_of(now) - 6, day_of(now) + 1)], "queued": len(jobs), "done": self.done, "last_at": k["last_at"]}
