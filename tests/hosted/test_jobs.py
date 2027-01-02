@@ -1,5 +1,5 @@
 """The queue, the worker, mail and the shared collector. Nothing here reaches YouTube or a real mail server."""
-import json, socket, socketserver, threading, time
+import json, re, socketserver, threading, time
 import psycopg, pytest
 import test_collect
 from hosted import config, jobs, mail, worker
@@ -248,9 +248,29 @@ def test_only_a_final_no_is_final(mail_server, word, answer, again):
     with pytest.raises(Exception) as e: mailer(mail_server(**{word: answer})).send("1", **CODE)
     assert isinstance(e.value, mail.GiveUp) != again
 
+def test_what_only_looks_like_an_address_is_given_up(mail_server):
+    s = mail_server()
+    for to in ("a..b@example.com", ".a@example.com"):
+        with pytest.raises(mail.GiveUp): mailer(s).send("1", **{**CODE, "to": to})
+    assert not s.said
+
 @pytest.mark.parametrize("url, password, sender", [("http://x", "", "a@b"), ("smtp://u:p@x", "", "a@b"), ("smtp://u@x", "", "a@b"), ("smtp://x", "p", "a@b"), ("smtp://u@x?starttls=never", "p", "a@b"), ("smtp://x", "", "Deepcut")])
 def test_mail_settings_that_can_not_be_meant(url, password, sender):
     with pytest.raises(config.Missing): mail.Mailer(url, password, sender, "https://x")
+
+
+def test_signing_in_with_the_code_from_the_mail(mail_server, client, databases, owner):
+    """Api, queue, worker and mail server together."""
+    from hosted import legal
+    c, s = client(), mail_server()
+    assert c.post("/api/account/code", json={"email": "ann@example.com"}).status_code == 202
+    w = Worker(databases["worker"], mailer(s).send)
+    assert w.one() and rows(owner) == []
+    code = re.search(r"^ +(\d{8})\r?$", s.mails[0], re.M)[1]
+    assert c.post("/api/account/session", json={"email": "ann@example.com", "code": code, "agreed": legal.TERMS}).status_code == 201
+    w.look_after()
+    assert w.one()                                                   # the sweep leaves a session in use alone
+    assert c.get("/api/account").json()["email"] == "ann@example.com"
 
 
 # The shared collector

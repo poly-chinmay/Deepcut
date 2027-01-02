@@ -1,5 +1,6 @@
 """Mail, sent by the worker only. Plain text, one address each, and only encrypted unless the setting says otherwise."""
 import email.utils, re, smtplib, ssl
+from email.errors import MessageError
 from email.headerregistry import Address
 from email.message import EmailMessage
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -54,10 +55,11 @@ class Mailer:
 
     def send(self, job_id, to, template, values):
         """job_id makes the Message-ID, so that a mail which goes out twice after a crash can be recognised as one."""
-        try: subject, text = write(to, template, values, self.origin)
-        except ValueError as e: raise GiveUp from e
+        try: (subject, text), to_header = write(to, template, values, self.origin), Address(addr_spec=to)
+        except (ValueError, MessageError) as e:                       # such as a..b@example.com, which looks like an address and isn't one
+            raise GiveUp from e
         m = EmailMessage()
-        m["From"], m["To"], m["Subject"], m["Date"] = self.sender, Address(addr_spec=to), subject, email.utils.formatdate()
+        m["From"], m["To"], m["Subject"], m["Date"] = self.sender, to_header, subject, email.utils.formatdate()
         m["Message-ID"], m["Auto-Submitted"] = f"<{job_id}@{self.sender.domain}>", "auto-generated"
         m.set_content(text)
         try:
