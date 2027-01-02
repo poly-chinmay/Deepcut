@@ -46,6 +46,15 @@ class Ask(Base):
         self.assertEqual(self.found("words=%22%27*"), [])
         self.assertEqual(self.call("GET", "/api/ask?min=long")[0], 400)
 
+    def test_only_the_best_found_videos_are_ranked(self):
+        """What a hosted server does, so that a request with many common words doesn't keep it busy."""
+        from ask import candidates
+        words = ["walrus", "seal"]
+        full, few = (candidates(self.lib, self.server.engine, [], words, 0, 10 ** 5, most) for most in (None, 1))
+        self.assertEqual(len(full["found"]), 4)
+        self.assertEqual([v["id"] for v in few["found"]], ["z3"])        # the one with both words
+        self.assertEqual(few["counts"], full["counts"])
+
 
 del Base                # its own tests, if any, run in test_server.py
 

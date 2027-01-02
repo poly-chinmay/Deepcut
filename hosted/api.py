@@ -15,6 +15,7 @@ from rank import DEFAULTS, MAX_SECS
 from tastetest import TasteTest
 
 MAX_TOPICS = 100
+ASK_MOST = 2000                      # found videos that are ranked for one request. 8,800 kept a copy busy for 6 seconds, for everybody
 PATH = {"n": 300, "per_channel": 40}
 PATH_TUNING = {"niche": .1, "max_views": 1e12}
 
@@ -98,7 +99,7 @@ def find(mine: Mine, q: Words = ""):
 
 @router.get("/ask", dependencies=HEAVY)
 def ask(request: Request, mine: Mine, topics: Words = "", words: Words = "", low: Annotated[int | None, Query(alias="min", ge=0)] = None, high: Annotated[int, Query(alias="max", ge=0)] = MAX_SECS):
-    answer = candidates(mine, request.app.state.engine, split(topics), split(words), None if low is None else min(MAX_SECS, low), min(MAX_SECS, high))
+    answer = candidates(mine, request.app.state.engine, split(topics), split(words), None if low is None else min(MAX_SECS, low), min(MAX_SECS, high), ASK_MOST)
     with mine.together(): return inside.add_to_ask(answer, mine.topics(), mine.inside())
 
 
@@ -144,7 +145,7 @@ def channel(mine: Mine, body: Channel): mine.set_channel(body.id, body.rule); re
 @router.post("/settings", dependencies=CHANGE)
 def settings(mine: Mine, body: Settings): return {"settings": mine.save_settings(body.model_dump(exclude_unset=True))}
 
-@router.post("/topics", dependencies=CHANGE, status_code=201)
+@router.post("/topics", dependencies=[*CHANGE, Depends(limit("topic"))], status_code=201)
 def add_topic(mine: Mine, body: Topic):
     topic = mine.add_topic(body.name)
     return {"topic": {**{k: topic[k] for k in ("id", "name", "group", "custom")}, "count": 0, "at": None}}

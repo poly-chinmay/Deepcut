@@ -48,6 +48,10 @@ resource "aws_db_parameter_group" "main" {
     name  = "idle_in_transaction_session_timeout" # a copy that died in the middle holds no locks for long
     value = "30000"
   }
+  parameter {
+    name  = "log_error_verbosity" # without DETAIL, which can hold an email
+    value = "terse"
+  }
   lifecycle { create_before_destroy = true }
 }
 

@@ -3,7 +3,7 @@
 #   infra/support.sh us-east-1 invite ann@example.com
 #   infra/support.sh us-east-1 erase-again 0f8fad5b-d9cb-469f-a165-70867728950e ...
 set -eu
-[ $# -ge 3 ] || { echo "usage: infra/support.sh REGION remove|allow|delete-account|invite|uninvite|erase-again WHOM ..." >&2; exit 2; }
+[ $# -ge 3 ] || { echo "usage: infra/support.sh REGION remove|allow|delete-account|invite|uninvite|erase-again|sign-out WHOM ..." >&2; exit 2; }
 region=$1; shift
 cd "$(dirname "$0")"
 out() { terraform output -json "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$2"; }

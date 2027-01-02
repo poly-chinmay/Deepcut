@@ -1,10 +1,12 @@
 """What support can do, the trial by invitation, and migrations that the release before can live with."""
 import json, re
 import psycopg, pytest
+from psycopg.conninfo import make_conninfo
 from hosted import legal, support
 from hosted.library import Library
+from hosted.migrate import migrate
 from test_accounts import ANN, enter, mails                     # noqa: F401, fixtures
-from conftest import ROOT, TOPICS
+from conftest import ROOT, SECRET, TOPICS
 
 def do(urls, *args): support.main(urls["owner"], args)
 def count(owner, table, where="true", *values): return owner.execute(f"SELECT count(*) FROM {table} WHERE {where}", values).fetchone()[0]
@@ -39,6 +41,21 @@ def test_a_removed_channel_takes_its_videos_along(filled, urls, owner):
     put("v4", channel_id=id)
     assert not count(owner, "videos", "channel = 'Gone'")
 
+def test_an_old_video_of_a_removed_channel_stays_out(filled, urls, owner):
+    """The saved videos that come with each release are read again, and older ones name their channel without its id."""
+    worker, id = Library(filled["worker"], None, TOPICS), "UC" + "b" * 22
+    def put():
+        with worker.change(): worker.put_videos([{"id": "old1", "title": "T", "channel": "Gone"}], 1000)
+    with worker.change(): worker.put_channel(id, "Gone", None, None)
+    put(); do(urls, "remove", id); put()
+    assert not count(owner, "videos", "id = 'old1'")
+    do(urls, "allow", id); put()
+    assert count(owner, "videos", "id = 'old1'") == 1 and not count(owner, "removed")
+
+def test_a_video_in_a_playlist_is_the_video():
+    assert support.target("https://www.youtube.com/watch?v=abcdefghijk&list=PLUC" + "c" * 30) == "abcdefghijk"
+    assert support.target("https://www.youtube.com/channel/UC" + "c" * 22) == "UC" + "c" * 22
+
 @pytest.mark.parametrize("text", ["", "x", "https://www.youtube.com/@someone", "https://example.com"])
 def test_what_is_nothing_to_remove(urls, text):
     with pytest.raises(SystemExit): do(urls, "remove", text)
@@ -61,6 +78,25 @@ def test_a_restored_account_is_deleted_again(enter, urls, owner):
     got = json.loads(owner.execute("SELECT value FROM kv WHERE key = 'received'").fetchone()[0])
     assert got["id"] != "old" and got["batches"] == [] and got["days"] == {"1": 2}      # so the Mac sends again
     with pytest.raises(SystemExit): do(urls, "erase-again", "1 OR 1=1")
+
+def test_everybody_is_signed_out_also_by_an_owner_who_is_no_superuser(urls):
+    """In the cloud the owner isn't one, so the walls hold for it too. Everything support does must still work."""
+    root, role = make_conninfo(urls["owner"], dbname="deepcut_test_cloud"), {"deepcut_api": SECRET, "deepcut_worker": SECRET}
+    with psycopg.connect(urls["owner"], autocommit=True) as db:
+        db.execute("CREATE ROLE cloud_owner LOGIN CREATEROLE PASSWORD 'x'"); db.execute("GRANT deepcut_api, deepcut_worker TO cloud_owner WITH ADMIN OPTION")
+        db.execute("CREATE DATABASE deepcut_test_cloud OWNER cloud_owner")
+    try:
+        url = make_conninfo(root, user="cloud_owner", password="x")
+        migrate(url, role)
+        with psycopg.connect(root) as db:
+            for name in ("ann", "bob"):
+                db.execute("WITH p AS (INSERT INTO people (email, created_at, seen_at) VALUES (%s, 0, 0) RETURNING id) INSERT INTO sessions (hash, person, device, started_at, seen_at) SELECT sha256(%s), id, 'x', unix_now(), unix_now() FROM p", (name + "@example.com", name.encode()))
+        with psycopg.connect(url) as db: assert db.execute("SELECT count(*) FROM sessions").fetchone() == (0,)      # by itself it sees none
+        support.main(url, ["sign-out", "everyone"]); support.main(url, ["delete-account", "ann@example.com"])
+        with psycopg.connect(root) as db: assert db.execute("SELECT (SELECT count(*) FROM sessions), (SELECT string_agg(email, ',') FROM people)").fetchone() == (0, "bob@example.com")
+    finally:
+        with psycopg.connect(urls["owner"], autocommit=True) as db:
+            db.execute("DROP DATABASE deepcut_test_cloud WITH (FORCE)"); db.execute("DROP OWNED BY cloud_owner CASCADE"); db.execute("DROP ROLE cloud_owner")
 
 def test_only_invited_people_get_in(client, mails, urls, owner):
     def go(email):

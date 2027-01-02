@@ -128,6 +128,11 @@ Accounts deleted between that moment and now are back. Delete them again **befor
 
 Run it also when there are none, with `00000000-0000-0000-0000-000000000000`: it also makes the computer that sends the videos send again what came after that moment.
 
+People who signed out since that moment, for example on a stolen phone, are signed in again, and videos that were removed since are back. So also, before the api starts:
+
+    infra/support.sh us-east-1 sign-out everyone
+    infra/support.sh us-east-1 remove ID ID ...        # what your list of removals has since that moment
+
 Delete the old database when nothing is missing.
 
 ## Support

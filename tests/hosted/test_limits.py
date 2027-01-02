@@ -131,10 +131,42 @@ def test_every_call_has_a_limit():
 
 # Heavy work
 
+def nobody(host):
+    asked = Asked(host)
+    asked.state = type("State", (), {"person": None})
+    return asked
+
+def test_one_person_never_has_every_slot():
+    take, held = slots("heavy"), []
+    def go(host):
+        gen = take(nobody(host)); next(gen); held.append(gen)
+    for _ in range(3): go("203.0.113.1")
+    with pytest.raises(Busy): go("203.0.113.1")
+    go("203.0.113.2")
+    next(held.pop(0), None)
+    with pytest.raises(Busy): go("203.0.113.2"); go("203.0.113.1"); go("203.0.113.1")
+    while held: next(held.pop(), None)
+    for _ in range(3): go("203.0.113.1")                            # everything was given back
+
+def test_topics_of_one_day(app, limits):
+    """Every added topic is collected for, also after it was deleted, so adding and deleting must not go on for ever."""
+    made = []
+    for n in range(12):
+        r = app.post("/api/topics", json={"name": f"topic number {n}"})
+        made.append(r.status_code)
+        if r.status_code == 201: app.delete("/api/topics/" + r.json()["topic"]["id"])
+    assert made == [201] * 10 + [429] * 2 and "tomorrow" in r.json()["error"]
+
+def test_an_email_that_cannot_be_written_down(client, limits):
+    c = client()
+    c.app.state.limits = limits
+    assert c.post("/api/account/code", content=rb'{"email": "\ud800@example.com"}', headers={"Content-Type": "application/json"}).status_code == 400
+
 def test_slots():
     take, inside, done = slots("heavy"), [], []
+    asked = [nobody(f"203.0.113.{n}") for n in range(10)]           # ten people
     def work():
-        gen = take()
+        gen = take(asked.pop())
         try: next(gen)
         except Busy as e: return done.append(("busy", e.retry_after))
         inside.append(1); time.sleep(.3); done.append(("ok", len(inside))); inside.pop()

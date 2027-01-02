@@ -17,6 +17,8 @@ What whoever runs the hosted version does, in the order they need it. The comman
 
 New copies start beside the old ones, and the old ones stop only when every new one answers. A release that doesn't start changes nothing. While old copies stop, a few requests (in the tests about 1 in 150) get a 503 and the app sends them again by itself after 3 seconds. The cloud's load balancer takes a copy out before it stops, so there it shouldn't happen. Before a release, run the tests and make a backup.
 
+**Images from others are pinned** by their fingerprint in `compose.yaml` and `hosted/Dockerfile`, so a changed one can't slip in. They also don't get fixes by themselves. Before each release, and at least once a month, look for known holes with a scanner such as Trivy, and pin newer images: `docker pull <image>`, then `docker images --digests`.
+
 **The rule that makes going back safe: a release only adds to the database.** Dropping or renaming takes two releases: first nothing uses it, then it goes. A test checks the migrations for it. The edge's settings aren't in the image. They come from the folder `edge/`, so for them go back with git and `docker compose up -d --force-recreate edge`.
 
 ## Backups
@@ -28,7 +30,8 @@ New copies start beside the old ones, and the old ones stop only when every new 
 - **A backup has people's emails in it**, and isn't encrypted by this script. Keep it on an encrypted disk, and a copy on another machine. In the cloud both happen by themselves.
 - **They go after 7 days**, because the privacy page says so. Copies elsewhere have to go too.
 - **What is lost** is everything since the backup, so up to a day here, and about 5 minutes in the cloud.
-- **Deleted accounts stay deleted.** The database keeps the bare ids of accounts that were deleted in the last 30 days, and a restore deletes those again. If the database itself is lost, the ids are in the api's logs: `--erased <file with those lines>`.
+- **Deleted accounts stay deleted.** The database keeps the bare ids of accounts that were deleted in the last 30 days, and a restore deletes those again. If the database itself is lost, the ids are in the api's logs: `--erased <file with those lines>`. Those that `support delete-account` deleted aren't there, so it prints the id, and you write it down for 7 days and add it to that file.
+- **Who signed out stays signed out, and what was removed stays removed**, as long as the running database can still be read. If it is lost, nobody knows any more, so add `--sign-out`, which makes everybody sign in again, and repeat `support remove` for what your list has since the backup.
 - **Try it once a month**, without `--switch`, and compare the two columns of numbers it prints. A backup nobody has put back is a hope.
 
 In the test the database was destroyed and came back in about 15 seconds with every row the same, without the person who had left in between, and everyone else was still signed in.
@@ -49,7 +52,7 @@ One address is enough, such as `help@`, and it must be read every working day. I
 | A child has an account | `support delete-account <email>` | The same day |
 | The police or a court | Give nothing yet. Ask a lawyer | The same day |
 
-`support` is short for `docker compose run --rm migrate python -m hosted.support`. It also has `invite`, `uninvite` and `erase-again`. In the cloud it is `infra/support.sh <region>`. A video or channel that was removed stays out: the database itself refuses it, also when the collector finds it again.
+`support` is short for `docker compose run --rm migrate python -m hosted.support`. It also has `invite`, `uninvite` and `erase-again`. `sign-out everyone` ends every session, for when someone may have got hold of some. In the cloud it is `infra/support.sh <region>`. A video or channel that was removed stays out: the database itself refuses it, also when the collector finds it again.
 
 **Keep a list** outside Deepcut of copyright notices, what was done and when. Delete the other mails after a year.
 

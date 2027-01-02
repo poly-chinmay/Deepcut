@@ -94,6 +94,25 @@ def test_looking_at_a_backup_changes_nothing(run):
     finally: (ROOT / file).unlink()
 
 
+def test_going_back_keeps_what_was_ended_and_removed(run):
+    """A stolen phone that was signed out, and a video that had to go, must not come back with a backup."""
+    eve, fay = person(new("eve")), person(new("fay"))
+    gone, back = sql(run, "SELECT id FROM videos WHERE length(id) = 11 ORDER BY n DESC LIMIT 2").split()
+    def support(*args): return run("docker", "compose", "run", "--rm", "-T", "migrate", "python", "-m", "hosted.support", *args).stdout
+    support("remove", back)
+    file = run("ops/backup.sh").stdout.strip()
+    try:
+        assert eve.request("DELETE", "/api/account/session").status_code == 200
+        support("remove", gone); support("allow", back)
+        run("ops/restore.sh", file, "--switch")
+        assert fay.get("/api/account").status_code == 200
+        assert sql(run, "SELECT count(*) FROM sessions WHERE person = (SELECT id FROM people WHERE email LIKE 'eve-%')") == "0"
+        assert sql(run, f"SELECT count(*) FROM videos WHERE id = '{gone}'") == "0" and sql(run, "SELECT id FROM removed") == gone
+        run("ops/restore.sh", file, "--switch", "--sign-out")
+        assert fay.get("/api/account").status_code == 401
+    finally: (ROOT / file).unlink()
+
+
 def releases(run):
     ids = run("docker", "compose", "ps", "-q", "api", "worker").stdout.split()
     return sorted(run("docker", "inspect", "-f", "{{.Config.Image}}", *ids).stdout.split())

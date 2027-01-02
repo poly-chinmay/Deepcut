@@ -15,8 +15,9 @@ x-image: &image
   build: &build { context: ., dockerfile: hosted/Dockerfile }
 
 services:
+  # Images are pinned, so what was checked is what runs. Look for newer ones before each release: docs/operations.md.
   init:
-    image: python:3.13-slim
+    image: python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
     network_mode: none
     entrypoint: [sh, /init.sh]
     volumes:
@@ -89,18 +90,19 @@ services:
     volumes: ["for-migrate:/run/deepcut:ro"]
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     depends_on: { init: { condition: service_completed_successfully } }
     networks: [data]
-    command: [postgres, -c, ssl=on, -c, ssl_cert_file=/run/deepcut/tls.crt, -c, ssl_key_file=/run/deepcut/tls.key, -c, ssl_min_protocol_version=TLSv1.2, -c, hba_file=/etc/pg_hba.conf, -c, max_connections=60]
+    command: [postgres, -c, ssl=on, -c, ssl_cert_file=/run/deepcut/tls.crt, -c, ssl_key_file=/run/deepcut/tls.key, -c, ssl_min_protocol_version=TLSv1.2, -c, hba_file=/etc/pg_hba.conf, -c, max_connections=60, -c, log_error_verbosity=terse]      # terse: without DETAIL, which can hold an email
     environment: { POSTGRES_USER: deepcut_owner, POSTGRES_DB: deepcut, POSTGRES_PASSWORD_FILE: /run/deepcut/owner_password }
     volumes: ["for-postgres:/run/deepcut:ro", "./hosted/pg_hba.conf:/etc/pg_hba.conf:ro", "database:/var/lib/postgresql/data"]
     healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, deepcut_owner, -d, deepcut], interval: 3s, start_period: 20s }
 
   pgbouncer:
     <<: *careful
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:latest@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
     depends_on: { postgres: { condition: service_healthy } }
     networks: [data]
     entrypoint: [sh, -c, 'umask 077; for r in api worker; do printf "\"deepcut_%s\" \"%s\"\n" $$r "$$(cat /run/deepcut/$${r}_password)"; done > /tmp/users.txt; exec pgbouncer /etc/pgbouncer.ini']
@@ -109,7 +111,7 @@ services:
 
   redis:
     <<: *careful
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     user: "999"
     depends_on: { init: { condition: service_completed_successfully } }
     networks: [data]
@@ -119,7 +121,7 @@ services:
 
   mail:                                              # shows mail instead of sending it
     <<: *careful
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:latest@sha256:6193f8a6c9c055a0534a217790bfd6249f03d8ae08c3a12b92f6816c66459b88
     environment: { MP_DATABASE: /tmp/mail.db }
     networks: [data, public]
     ports: ["127.0.0.1:8025:8025"]
