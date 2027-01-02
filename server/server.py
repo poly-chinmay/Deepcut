@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
+import inside
 from ask import candidates
 from engine import Engine, make_request
 from library import Library, Refused, topics_ok
@@ -139,6 +140,9 @@ class Handler(BaseHTTPRequestHandler):
         ids = [t for t in query.get("topics", "").split(",") if t][:MAX_TOPICS]
         found = library.rank_input(ids)
         feeds = self.server.engine.feeds(found, library.personal_input())
+        picks = library.settings()["picks"]
+        if set(picks) <= set(ids): library.want_inside(inside.to_read(feeds, [t for t in found["topics"] if t["id"] in picks]))     # not for a preview of one topic
+        feeds = inside.add(feeds, found["topics"], library.inside())
         videos = {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
         usual = library.usual_views([videos[v["id"]] for feed in feeds.values() for v in feed])
         for v in videos.values(): v["usual"] = usual.get(v["channel_id"])
@@ -155,13 +159,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_find(self, query):
         library = self.server.library
-        self.reply(200, {"videos": library.with_topic(library.find(query.get("q", "")))})
+        self.reply(200, {"videos": library.with_topic(library.find(query.get("q", ""))), "moments": library.find_moments(query.get("q", ""))})
 
     def get_ask(self, query):
         listed = lambda key: [x for x in query.get(key, "").split(",") if x][:MAX_TOPICS]
         try: low, high = (min(MAX_SECS, max(0, int(query[key]))) if key in query else other for key, other in (("min", None), ("max", MAX_SECS)))
         except ValueError: raise Refused(400, "A length is a number of seconds.") from None
-        self.reply(200, candidates(self.server.library, self.server.engine, listed("topics"), listed("words"), low, high))
+        library = self.server.library
+        answer = candidates(library, self.server.engine, listed("topics"), listed("words"), low, high)
+        self.reply(200, inside.add_to_ask(answer, library.topics(), library.inside()))
 
     def get_taste(self, query):
         library = self.server.library

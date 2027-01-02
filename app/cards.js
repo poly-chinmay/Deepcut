@@ -69,9 +69,9 @@ function art(id) {
 }
 
 /** Opens in this tab, except in the demo: that can sit inside a frame, where YouTube refuses to open. */
-function linkTo(video) {
+function linkTo(video, at) {
   const open = event => { if (event.type === 'click' || event.button === 1) opened(video) }
-  return { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id), onclick: open, onauxclick: open,
+  return { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id) + (at ? `&t=${Math.floor(at)}s` : ''), onclick: open, onauxclick: open,
     ...(api.demo && { target: '_blank', rel: 'noopener' }) }
 }
 
@@ -114,10 +114,15 @@ function reason(video) {
     fill.style.width = Math.min(1, Math.max(0, n)) * 100 + '%'
     return h('div', {}, h('dt', {}, PART_NAMES[name] ?? name), h('dd', {}, h('span', { class: 'meter', 'aria-hidden': 'true' }, fill), n.toFixed(2)))
   })
+  if (typeof video.inside?.substance === 'number') rows.push(h('div', {}, h('dt', {}, 'Substance, from its chapters'), h('dd', {}, video.inside.substance.toFixed(2))))
   if (video.taste) rows.push(h('div', {}, h('dt', {}, 'Your taste'), h('dd', {}, (video.taste > 0 ? '+' : '−') + Math.abs(video.taste).toFixed(2))))
   if (video.seen) rows.push(h('div', {}, h('dt', {}, 'Shown on earlier days'), h('dd', {}, '−' + video.seen.toFixed(2))))
   return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, rows))
 }
+
+const isMoment = m => isObject(m) && typeof m.title === 'string' && m.at >= 0
+/** A link to the minute in the video where a chapter starts. */
+const jump = (video, { at, title }) => h('a', { class: 'jump', ...linkTo(video, at), 'aria-label': `Play from ${clock(at)}: ${title}` }, h('b', {}, clock(at)), h('bdi', {}, title))
 
 const icons = { Good: 'good', Save: 'save', 'Not for me': 'bad' }
 /** An icon and its word. In the grid the word is left out, and shows as a tooltip. */
@@ -190,6 +195,7 @@ function card(video, { large = false, inSaved = false } = {}) {
     h('p', { class: 'meta' }, h('span', { class: 'sr' }, `Length ${clock(video.secs)}. `),
       // The name stands apart, so one in Arabic or Hebrew can't reorder the numbers after it.
       video.channel && h('bdi', {}, video.channel), facts && video.channel ? ', ' + facts : facts),
+    isMoment(video.inside?.moment) && jump(video, video.inside.moment),
     reason(video),
     h('div', { class: 'acts' }, large && h('a', { class: 'watch', ...linkTo(video), 'aria-label': 'Play: ' + title }, icon('play'), 'Play'), good, !inSaved && hide, save, more), seen)
   item.append(article)

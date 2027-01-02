@@ -400,6 +400,12 @@ async function main() {
     await page.waitForURL(/youtube/)
     await page.goBack()
     await page.getByText('The 40 best matches for').waitFor()
+    await page.getByLabel('Search all videos').fill('worked')
+    const moment = page.locator('.moments .jump')
+    await moment.waitFor()
+    assert.match(await moment.getAttribute('href'), /&t=3725s$/)
+    assert.match(await moment.textContent(), /^1:02:05<img/)
+    await shot(page, 'moments')
     await page.getByLabel('Search all videos').fill('zzz')
     await page.getByText('Nothing for “zzz”.').waitFor()
     mock.broken = 'find'

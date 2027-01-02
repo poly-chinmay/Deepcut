@@ -47,7 +47,7 @@ function makeMock() {
     return mock.videos[topic].map((v, i) => {
       const parts = { match: 1, found: 1 - i / 40, niche: Math.exp(-((Math.log10(v.views) - Math.log10(tuning.niche_views)) ** 2)), lasting: .5, depth: Math.min(1, Math.max(0, v.secs - 480) / 2220), hype: 0 }
       const taste = (mock.ratings[v.id]?.good ? .1 : 0) + (mock.channels[v.channel_id]?.rule === 'follow' ? .1 : 0)
-      return { ...v, parts, taste, score: Object.entries(parts).reduce((sum, [k, x]) => sum + tuning[k] * x, taste), why: ['topic is in the title', 'under 25,000 views', i % 2 ? 'a year or more old' : 'found in 2 searches'] }
+      return { ...v, parts, taste, score: Object.entries(parts).reduce((sum, [k, x]) => sum + tuning[k] * x, taste), ...(i % 3 === 2 && topic !== 'comedy' && { inside: { substance: .8, moment: { at: 760, title: `Worked example ${i}` } } }), why: ['topic is in the title', 'under 25,000 views', i % 2 ? 'a year or more old' : 'found in 2 searches'] }
     }).filter(v => v.secs >= tuning.min_secs && mock.ratings[v.id]?.good !== false && !mock.watched.includes(v.id) && !mock.started.includes(v.id) && mock.channels[v.channel_id]?.rule !== 'block')
       .sort((a, b) => b.score - a.score).slice(0, 60)
   }
@@ -73,7 +73,8 @@ function makeMock() {
     'GET feed': (_, query) => { mock.feeds++; return { at: now(), feeds: Object.fromEntries((query.get('topics') || '').split(',').filter(id => mock.videos[id]).map(id => [id, rank(id)])) } },
     'GET path': (_, query) => ({ videos: mock.videos[query.get('topic')].filter(v => v.secs >= 480).map((v, i) => ({ ...v, topic: query.get('topic'), score: 1 - i / 100, parts: { depth: .5 } })) }),
     'POST path': b => { mock.calls.push(`path ${b.topic} ${b.path ? 'on' : 'off'}`); if (b.path) mock.paths[b.topic] = b.path; else delete mock.paths[b.topic]; return { ok: true } },
-    'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40) }),
+    'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40),
+      moments: query.get('q').toLowerCase() === 'worked' ? [{ video: all().find(v => v.topic === 'databases'), at: 3725, title: EVIL }] : [] }),
     'GET ask': (_, query) => {
       const [topics, words] = ['topics', 'words'].map(key => (query.get(key) || '').split(',').filter(Boolean)), fits = v => v.secs >= (query.get('min') ?? 0) && v.secs <= (query.get('max') ?? 1e9)
       return { feeds: Object.fromEntries(topics.filter(id => mock.videos[id]).map(id => [id, rank(id).filter(fits)])), found: mock.topics.flatMap(t => rank(t.id).map(v => ({ ...v, topic: t.id }))).filter(v => fits(v) && words.some(w => v.title.toLowerCase().includes(w))),
