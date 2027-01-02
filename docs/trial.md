@@ -26,6 +26,8 @@ So $100 lasts about 11 months. If 1 GB turns out to be too little, `B2als_v2` wi
 
 ## Before the first time
 
+**On Azure, `trial/azure.sh server DOMAIN` does steps 3 and 4**, after `az login --use-device-code`. It looks for a region that the account may use, makes the server with a fixed address, and keeps the domain's records at Azure (about $0.50 a month), so the only thing left at the domain's company is to enter four name servers. `trial/azure.sh record` adds the mail service's records, and `trial/azure.sh backup` switches on the copies. Its commands were checked against the real program without an account, and never ran for real.
+
 1. **Finish the legal pages.** Until then nothing starts at a public address, and `trial/send.sh` says what is missing.
 2. **Domain.** Buy one.
 3. **Server.** Ubuntu 24.04 (x64), with the ssh key of the computer that will send Deepcut there, open for SSH, HTTP and HTTPS, and with a static address. Switch on copies of the disk, kept for 7 days. On Azure a student account may only use a few regions: they stand in the portal under Policy, Assignments, "Allowed locations".
