@@ -1,14 +1,26 @@
-"""Mail, sent by the worker only. Plain text, one address each, and only encrypted unless the setting says otherwise."""
-import email.utils, re, smtplib, ssl
+"""Mail, sent by the worker only. One address each, and only encrypted unless the setting says otherwise."""
+import email.utils, html, re, smtplib, ssl
 from email.errors import MessageError
 from email.headerregistry import Address
 from email.message import EmailMessage
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 from .config import Missing, origin, setting
 
 TIMEOUT = 20                        # seconds for each answer of the mail server
 # {name: (subject, text)}. Every {word} must be in the job's values, and {origin} is where Deepcut is.
+# A template can also have a letter: letters/<name>.html, with the same words. It travels beside the text, for those who can't or won't see it.
 TEMPLATES = {
+    "code_first": ("Welcome to Deepcut. Here is your code", """Welcome to Deepcut. This code drops the needle:
+
+    {code}
+
+Type it on the page you left open. It works once, for 10 minutes, at {origin}. Nobody from Deepcut will ever ask you for it.
+
+YouTube keeps playing you the hits. You came looking for the rest of the record, and we are so happy you did.
+
+If you didn't ask for a code, you don't need to do anything.
+"""),
     "code": ("Your code for Deepcut", """Your code to sign in to Deepcut is
 
     {code}
@@ -18,6 +30,18 @@ It works once, for 10 minutes, at {origin}. Nobody from Deepcut will ever ask yo
 If you didn't try to sign in, you don't need to do anything.
 """),
 }
+
+LETTERS = Path(__file__).parent / "letters"
+
+
+def letter(template, values):
+    """(html, {name: picture}), or None. The pictures go inside the mail. One from the web would tell us who opens it, and docs/privacy.md says we don't look."""
+    page = LETTERS / f"{template}.html"
+    if not page.exists(): return None
+    pictures = {}
+    def inside(found): pictures[found[1]] = (LETTERS / found[1]).read_bytes(); return f'src="cid:{found[1]}@deepcut"'
+    text = re.sub(r"{(\w+)}", lambda word: html.escape(values[word[1]]), page.read_text("utf-8"))
+    return re.sub(r'src="([\w.-]+)"', inside, text), pictures
 
 
 class GiveUp(Exception):
@@ -55,6 +79,7 @@ class Mailer:
 
     def send(self, job_id, to, template, values):
         """job_id makes the Message-ID, so that a mail which goes out twice after a crash can be recognised as one."""
+        if template not in TEMPLATES: raise LookupError("no such template")      # from a newer api, during an update: the new worker takes it at the next try
         try: (subject, text), to_header = write(to, template, values, self.origin), Address(addr_spec=to)
         except (ValueError, MessageError) as e:                       # such as a..b@example.com, which looks like an address and isn't one
             raise GiveUp from e
@@ -62,6 +87,10 @@ class Mailer:
         m["From"], m["To"], m["Subject"], m["Date"] = self.sender, to_header, subject, email.utils.formatdate()
         m["Message-ID"], m["Auto-Submitted"] = f"<{job_id}@{self.sender.domain}>", "auto-generated"
         m.set_content(text)
+        if found := letter(template, {**values, "origin": self.origin}):
+            m.add_alternative(found[0], subtype="html")
+            for name, picture in found[1].items():
+                m.get_payload()[1].add_related(picture, "image", name.rpartition(".")[2], cid=f"<{name}@deepcut>", filename=name, disposition="inline")
         try:
             with self.connect() as server:
                 if not self.implicit and not self.plain: server.starttls(context=ssl.create_default_context())

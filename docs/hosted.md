@@ -76,7 +76,9 @@ Tests that aren't about signing in use `app.dependency_overrides[person]`. There
     class Collector: def ask(self, topic_ids) -> dict; def status(self) -> dict      # the `collector` object of architecture.md, read from the database
     kinds: "mail" {to, template, values}, "collect" {topics}, "library" {batch, ...} (videos from the owner's computer), "sweep" {} (expired sessions and codes, finished jobs)
 
-**What the worker needs from others**: `sweep_accounts() RETURNS bigint` in the database, by the accounts part. It deletes expired sessions and codes, and the worker may only call it. Mail has one template, `code` {code}.
+**What the worker needs from others**: `sweep_accounts() RETURNS bigint` in the database, by the accounts part. It deletes expired sessions and codes, and the worker may only call it. Mail has the templates `code_first` {code}, a welcome for an email without an account, and `code` {code} for everyone who comes back.
+
+**Letters.** A template can have `hosted/letters/<name>.html`, which goes along with its plain text. Its pictures travel inside the mail. It has no links and loads nothing from the web, and a test holds it to that, because the privacy page says there are no trackers. So opens and clicks must also stay untracked at the mail service (Resend: the domain's settings, both off). The code is text and not a picture, so it is there when pictures are blocked. `node tools/letters/make.js` draws the pictures again.
 
 More in [Jobs](#jobs).
 

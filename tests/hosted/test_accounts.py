@@ -47,7 +47,7 @@ def test_signing_in(client, mails, owner):
     assert (r.status_code, r.json()) == (202, {"ok": True, "invited_only": False})
     (kind, mail), = mails
     code = mail["values"]["code"]
-    assert (kind, mail["to"], mail["template"]) == ("mail", ANN, "code") and len(code) == 8 and code.isdigit()
+    assert (kind, mail["to"], mail["template"]) == ("mail", ANN, "code_first") and len(code) == 8 and code.isdigit()
     assert c.get("/api/state").status_code == 401 and owner.execute("SELECT count(*) FROM people").fetchone() == (0,)      # asking makes no account
     r = c.post("/api/account/session", json={"email": "Ann@Example.com", "code": code, "agreed": legal.TERMS}, headers={"User-Agent": MAC})
     assert r.status_code == 201 and r.json() == {"account": {"email": "Ann@Example.com"}}
@@ -63,7 +63,7 @@ def test_the_answer_does_not_tell_who_has_an_account(client, enter, mails):
     known, unknown = (client().post("/api/account/code", json={"email": e}) for e in (ANN, "new@example.com"))
     assert (known.status_code, known.content) == (unknown.status_code, unknown.content)
     assert [k for k in known.headers if k != "x-request-id"] == [k for k in unknown.headers if k != "x-request-id"]
-    assert [m["to"] for _, m in mails[-2:]] == [ANN, "new@example.com"]
+    assert [(m["to"], m["template"]) for _, m in mails[-2:]] == [(ANN, "code"), ("new@example.com", "code_first")]      # a welcome only once, and only the mail shows it
 
 def test_the_same_account_again(enter, owner):
     a, b = enter("ann@example.com"), enter("ANN@example.com")
