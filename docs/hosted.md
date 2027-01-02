@@ -158,6 +158,8 @@ The calls of architecture.md, unchanged, each needing a session. Differences: `s
 
 `/about.html` says what Deepcut does and is open to everyone, like the legal pages. Its looks are in `/about/`.
 
+**`/early`** is the early access page, open to everyone: `hosted/early.py`, `hosted/early/`, `migrations/500_early.sql`. `POST /api/early {email, topics, minutes, find, adult_and_agreed: true, site: "", answer}` answers 202 `{next: "code" | "wait"}`, which is about the day and says nothing about the email. After `code` a code is on its way, the browser has the cookie for it, and the page signs in right there. `EARLY_A_DAY` (0 unless set) is how many mails a day the page may cause. After that people wait, and the worker lets them in and writes to them as soon as there is room, the first one first, with at most half of the day's mails. With 0 they wait for `support let-in`. This mail is counted apart from the codes of `/api/account/code`, so a flood of forms never keeps someone with an account out. Each form also needs the answer to a puzzle from `GET /api/early/puzzle`, which costs the sender about a second of work and works once, within an hour (`hosted/early/robot.js`). `/early#invited` is the same way in for who has an invitation. It ends on one flat ink, whose number it leaves in `sessionStorage['deepcut.arrive']` for the app to open from. `POST` and `DELETE /api/account/helping` say whether someone's ratings may help tune the picks for everyone, and the first sign-in can say so with `helps: true`.
+
 The Chrome extension stays with the local version.
 
 ## How many people come back
@@ -175,6 +177,7 @@ The Chrome extension stays with the local version.
 | Request body | 20 kB, at the edge and in the api | as in the local server |
 | `read` / `change` / `heavy` | 300 / 300 / 60 a minute and person | the app sends several calls for one screen |
 | `sign_in` | 5 codes an hour and 15 a day for an email, 20 an hour for an address, and 300 an hour for everyone together (`CODES_AN_HOUR`, and `CODES_A_DAY`, which is 24 times as many unless set) | The last ones stop a flood from very many addresses, and raise an alarm. Only mails that go out count there, and during a trial by invitation strangers get none. A browser that signed in with the email before has 5 of its own outside the counts for the email and for everyone, so strangers can't keep someone out of their account. On a new device they still can, for as long as they go on |
+| `early` | 40 an hour for an address, 500 a day for everyone together, and 5,000 on the list. Each also counts as a code for its email, and `EARLY_A_DAY` mails go out | a whole college can share one address |
 | `collect` | 6 an hour and person | the budget is shared |
 | `topic` | 10 a day and person | each added topic is collected for, for 30 days, also after it was deleted |
 | Heavy requests at once | 4 in each copy, 2 more may wait for 2 seconds, and one person has 3 of these 6 at most | ranking uses a whole core |

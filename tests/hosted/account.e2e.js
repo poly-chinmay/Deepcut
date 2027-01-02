@@ -30,7 +30,7 @@ async function main() {
   const agree = async page => {
     await title(page, 'Before you start')
     await page.getByRole('button', { name: 'Continue' }).click()
-    assert.match(await page.getByRole('alert').textContent(), /needs both/)
+    assert.match(await page.getByRole('alert').textContent(), /first two/)
     await page.getByLabel('I am 18 or older').check()
     await shot(page, 'terms')
     await page.getByLabel('I agree to the').check()
@@ -64,7 +64,7 @@ async function main() {
       await shot(page, 'about-' + width)
     }
     await page.setViewportSize({ width: 1280, height: 800 })
-    await page.getByRole('link', { name: 'Start with your email' }).first().click()
+    await page.getByRole('link', { name: 'Sign in' }).click()
     await title(page, 'Sign in to Deepcut')
   })
   await step('a wrong code is explained, the right one opens the topics', async () => {
