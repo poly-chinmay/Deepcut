@@ -14,7 +14,10 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    strategy:                                           # the collector's tests play whole weeks, which takes a slow computer over 12 minutes
+      fail-fast: false
+      matrix: { part: [collector, rest] }
     services:
       postgres:
         image: postgres:17-alpine
@@ -33,8 +36,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip, cache-dependency-path: hosted/requirements.txt }
       - run: pip install -r hosted/requirements.txt pytest httpx pip-audit
-      - run: python -m pytest tests/hosted -v --ignore tests/hosted/test_edge.py
+      - if: matrix.part == 'collector'
+        run: python -m pytest tests/hosted/test_jobs_collector.py -v
+      - if: matrix.part == 'rest'
+        run: python -m pytest tests/hosted -v --ignore tests/hosted/test_edge.py --ignore tests/hosted/test_jobs_collector.py
       - name: Known holes in the libraries
+        if: matrix.part == 'rest'
         run: pip-audit -r hosted/requirements.txt
 
   edge:
