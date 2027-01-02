@@ -143,8 +143,9 @@ run "encryption" {
 
 run "secrets" {
   # Every setting of a container that is a secret comes from Secrets Manager, and each part has only its own.
+  # LIBRARY_KEY_SHA256 is no secret: nobody gets from it to the key, which is 32 random bytes and stays on the owner's computer.
   assert {
-    condition     = alltrue([for t in local.tasks : alltrue([for name, value in t.environment : !can(regex("PASSWORD|KEY|SECRET", name))])])
+    condition     = alltrue([for t in local.tasks : alltrue([for name, value in t.environment : name == "LIBRARY_KEY_SHA256" || !can(regex("PASSWORD|KEY|SECRET", name))])])
     error_message = "A secret is in the plain settings."
   }
   assert {
