@@ -296,6 +296,25 @@ class Personal(LibraryCase):
         for bad in ({"length": "huge"}, {"length": []}, {"onboarded": 1}, {"tuning": {"match": "1"}}, {"tuning": {"x": 1}}, {"picks": "alpha"}, {"other": 1}, {"length": "long", "picks": 5}):
             self.refused(400, lib.save_settings, bad)
         self.assertEqual(lib.settings(), library.SETTINGS)
+        path = {"steps": [{"name": "One", "videos": ["a"]}], "out": []}
+        for topic in ("nope", 5, None): self.refused(404, lib.set_path, topic, path)
+        for bad in ({}, [], {**path, "steps": []}, {**path, "out": None}, {**path, "steps": [{"videos": ["a"]}]}, {**path, "steps": [{"name": "One", "videos": [5]}]}): self.refused(400, lib.set_path, "alpha", bad)
+        self.refused(404, lib.set_path, "alpha", {**path, "steps": [{"name": "One", "videos": ["nope"]}]})
+        self.assertEqual(lib.paths(), {})
+
+    def test_paths(self):
+        """A path stays as it was made: its videos are kept, also when no topic leads to them any more."""
+        lib = self.lib
+        topic = lib.add_topic("Gamma rays")
+        lib.save_search(topic["id"], topic["queries"][0], [video("p1"), video("p2")], NOW)
+        lib.set_path("alpha", {"steps": [{"name": "One", "videos": ["p1", "gone"]}, {"name": "Two", "videos": ["gone"]}], "out": ["p2"]})
+        lib.set_path(topic["id"], {"steps": [{"name": "One", "videos": ["p2"]}], "out": []})
+        lib.delete_topic(topic["id"])
+        self.assertEqual([v["id"] for v in lib.videos(["p1", "p2"])], ["p1"])
+        paths = lib.paths()
+        self.assertEqual((list(paths), paths["alpha"]["out"]), (["alpha"], ["p2"]))
+        self.assertEqual([(s["name"], [(v["id"], v["topic"]) for v in s["videos"]]) for s in paths["alpha"]["steps"]], [("One", [("p1", "alpha")])])
+        self.assertEqual(lib.export()["paths"], paths)
 
     def test_settings(self):
         lib = self.lib

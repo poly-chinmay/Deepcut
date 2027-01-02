@@ -314,8 +314,10 @@ class Library:
 
     def drop_loose_videos(self):
         """Forget videos that no topic leads to any more, unless the user did something with them."""
-        self.db.execute("""DELETE FROM videos WHERE id NOT IN (SELECT video FROM hits UNION SELECT video FROM ratings UNION SELECT video FROM saved
+        loose = self.rows("""SELECT id FROM videos WHERE id NOT IN (SELECT video FROM hits UNION SELECT video FROM ratings UNION SELECT video FROM saved
             UNION SELECT video FROM watched UNION SELECT video FROM started) AND (channel_id IS NULL OR channel_id NOT IN (SELECT channel FROM links))""")
+        on_paths = {v for p in self.get_kv("paths", {}).values() for s in p["steps"] for v in s["videos"]}
+        self.db.executemany("DELETE FROM videos WHERE id = ?", [(v,) for v, in loose if v not in on_paths])
 
     # Topics
 
@@ -364,6 +366,7 @@ class Library:
             db.execute("DELETE FROM channels WHERE id NOT IN (SELECT channel FROM links)")
             db.execute("UPDATE ratings SET topic = NULL WHERE topic = ?", (id,))
             self.put("settings", {**self.settings(), "picks": [p for p in self.settings()["picks"] if p != id]})
+            self.put("paths", {t: p for t, p in self.get_kv("paths", {}).items() if t != id})
             self.drop_loose_videos()
 
     # For the collector
@@ -536,13 +539,37 @@ class Library:
             if not name: raise Refused(404, "That channel isn't in the library.")
             db.execute("INSERT OR REPLACE INTO rules VALUES (?,?,?)", (channel_id, rule, name[0]))
 
+    def set_path(self, topic, path):
+        """Keeps a learning path as the app put it together: {steps: [{name, videos: [id]}], out: [id]}, or null to leave it. Videos that are gone by now are skipped."""
+        def ids_ok(ids, most): return isinstance(ids, list) and len(ids) <= most and all(isinstance(i, str) and clean(i) == i for i in ids)
+        if not isinstance(topic, str) or topic not in self.all_topics(): raise Refused(404, "That topic doesn't exist.")
+        if path is not None:
+            steps = path.get("steps") if isinstance(path, dict) else None
+            if not (isinstance(steps, list) and 0 < len(steps) <= 20 and all(isinstance(s, dict) and text_or_none(s.get("name"), 80) and ids_ok(s.get("videos"), 20) for s in steps)
+                    and ids_ok(path.get("out"), 500)): raise Refused(400, "That isn't a learning path.")
+        with self.change():
+            paths = self.get_kv("paths", {})
+            old = paths.pop(topic, None)
+            if path is not None:
+                known = {v["id"] for v in self.videos([i for s in steps for i in s["videos"]])}
+                steps = [{"name": clean(s["name"], 80), "videos": [i for i in s["videos"] if i in known]} for s in steps]
+                if not any(s["videos"] for s in steps): raise Refused(404, "Those videos aren't in the library.")
+                paths[topic] = {"at": old["at"] if old else int(time.time()), "steps": [s for s in steps if s["videos"]], "out": path["out"]}
+            self.put("paths", paths)
+
+    def paths(self):
+        """{topicId: {at, steps: [{name, videos: [video + topic]}], out}}"""
+        def full(topic, ids): return [{**v, "topic": topic} for v in self.videos(ids)]
+        return {t: {**p, "steps": [{**s, "videos": full(t, s["videos"])} for s in p["steps"]]} for t, p in self.get_kv("paths", {}).items()}
+
     def actions(self):
         with self.lock:
             saved = self.videos([r[0] for r in self.rows("SELECT video FROM saved ORDER BY n DESC")])
             return {"ratings": {v: bool(g) for v, g in self.rows("SELECT video, good FROM ratings ORDER BY at, rowid")}, "saved": self.with_topic(saved),
                     "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")],
                     "started": self.with_topic(self.videos([r[0] for r in self.rows("SELECT video FROM started ORDER BY n DESC")])),
-                    "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")}}
+                    "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")},
+                    "paths": self.paths()}
 
     def personal_input(self):
         """{ratings, watched, follow, block, tuning, seen}: the personal part of an engine request. Started videos are left out of
@@ -591,5 +618,5 @@ class Library:
         with self.lock:
             a = self.actions()
             return {"app": "Deepcut", "version": 2, "at": int(time.time()), "settings": self.settings(), "topics": [t for t in self.topics() if t["custom"]],
-                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"],
+                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"], "paths": a["paths"],
                     "tastetests": [t for t in self.tests() if t.get("answers")]}
