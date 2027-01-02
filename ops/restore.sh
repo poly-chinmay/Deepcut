@@ -26,6 +26,9 @@ has() { [ "$(psql -d "$1" -c "SELECT to_regclass('$2') IS NOT NULL")" = t ]; }
 again=$( { ids < "$erased"; if has deepcut erased; then psql -d deepcut -c 'SELECT id FROM erased'; fi; } | sort -u)
 for id in $again; do echo "DELETE FROM people WHERE id = '$id';"; done | psql -d deepcut_restored
 
+# The computer that sends the videos sees a new library then, and sends again what came after the backup.
+psql -d deepcut_restored -c "UPDATE kv SET value = (value::jsonb || jsonb_build_object('id', md5(random()::text), 'batches', '[]'::jsonb))::text WHERE key = 'received'"
+
 echo "                 today   restored"
 for table in people sessions ratings saved watched personal_kv my_topics videos; do
     now=-; if has deepcut $table; then now=$(psql -d deepcut -c "SELECT count(*) FROM $table"); fi

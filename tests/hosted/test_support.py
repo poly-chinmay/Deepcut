@@ -1,5 +1,5 @@
 """What support can do, the trial by invitation, and migrations that the release before can live with."""
-import re
+import json, re
 import psycopg, pytest
 from hosted import legal, support
 from hosted.library import Library
@@ -55,8 +55,11 @@ def test_support_deletes_an_account(enter, urls, owner):
 def test_a_restored_account_is_deleted_again(enter, urls, owner):
     enter(); enter("bob@example.com")
     id = owner.execute("SELECT id FROM people WHERE email = %s", (ANN,)).fetchone()[0]
+    owner.execute("INSERT INTO kv VALUES ('received', '{\"id\": \"old\", \"batches\": [\"b\"], \"days\": {\"1\": 2}}')")
     do(urls, "erase-again", str(id), "0f8fad5b-d9cb-469f-a165-70867728950e")
     assert [r[0] for r in owner.execute("SELECT email FROM people")] == ["bob@example.com"]
+    got = json.loads(owner.execute("SELECT value FROM kv WHERE key = 'received'").fetchone()[0])
+    assert got["id"] != "old" and got["batches"] == [] and got["days"] == {"1": 2}      # so the Mac sends again
     with pytest.raises(SystemExit): do(urls, "erase-again", "1 OR 1=1")
 
 def test_only_invited_people_get_in(client, mails, urls, owner):

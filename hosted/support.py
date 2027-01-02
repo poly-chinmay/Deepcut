@@ -44,6 +44,8 @@ def delete_account(db, text):
 def erase_again(db, text):
     """For a restored database: someone who deleted their account after the backup."""
     id = str(uuid.UUID(text))
+    # The computer that sends the videos sees a new library then, and sends again what came after the backup.
+    db.execute("""UPDATE kv SET value = (value::jsonb || jsonb_build_object('id', md5(random()::text), 'batches', '[]'::jsonb))::text WHERE key = 'received'""")
     db.execute("SELECT set_config('app.person', %s, true)", (id,))
     gone = db.execute("DELETE FROM people WHERE id = %s RETURNING 1", (id,)).fetchone()
     return f"{id}: " + ("deleted again." if gone else "isn't in this database.")
