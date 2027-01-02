@@ -18,6 +18,7 @@ locals {
       environment = {
         PUBLIC_ORIGIN       = "https://${var.domain}"
         SIGN_UP             = var.sign_up
+        EARLY_A_DAY         = tostring(var.early_a_day)
         LIBRARY_FINGERPRINT = var.library_fingerprint
         DATABASE_URL        = "postgresql://deepcut_api@${local.pool}"
         REDIS_URL           = "rediss://${aws_elasticache_replication_group.limits.primary_endpoint_address}:6379/0"
@@ -33,6 +34,7 @@ locals {
         PUBLIC_ORIGIN = "https://${var.domain}"
         DATABASE_URL  = "postgresql://deepcut_worker@${local.pool}"
         COLLECT       = var.collect
+        EARLY_A_DAY   = tostring(var.early_a_day)
         MAIL_FROM     = "Deepcut <no-reply@${var.domain}>"
       }
       secrets = { CA = local.secret.pooler_ca, DATABASE_URL_PASSWORD = local.secret.worker_password, SMTP_URL = "${local.secret.mail}:url::", SMTP_URL_PASSWORD = "${local.secret.mail}:password::" }

@@ -136,12 +136,13 @@ Not from a cloud server. The owner's own computer collects as it always did, and
 
 - **Turn it on**: `python3 server/send.py https://deepcut.example` on that computer. It makes a key and says what to set here: `LIBRARY_FINGERPRINT`. This side never has the key itself. `python3 server/send.py off` stops it. Without an address nothing is sent.
 - **Once an hour** it sends what is new or different since the last time. It knows that from a hash of each entry, so days without internet catch up by themselves. Only what is *saved* here counts as sent. If the library here is made anew, all is sent again.
-- **Nothing personal**: videos, channels, searches and chapters of the topics that come with Deepcut. Never ratings, history, settings, or anything of topics that the owner added. What can't be hidden is which topics get new videos, because that computer collects for the ones picked there.
+- **Nothing personal**: videos, channels, searches and chapters of the topics that come with Deepcut. Never ratings, history, settings, or anything of topics that the owner added. Which topics were picked there can be guessed at most, because those get twice as many new videos.
 - **Batches** are at most 18 kB and 1,000 values, so the edge's limits hold for them too. The firewall doesn't judge the words in them (rule 1004), because titles such as "SQL injection explained" are real. The api does: an entry with anything unexpected is refused, and its batch with it. The sender then halves the batch until only the odd entry is left out.
 - **The same batch twice** changes nothing.
 - **Who brought a video first** is in `videos.source`: `deepcut` (came with the release), `mac`, or later `people`, for those who will share what they see. Never which person.
-- **How many are still needed**: 1,000 a day, spread over all topics, minus what `people` brought there as an average of the last 7 days. That computer lowers its own goal to the same share, and doesn't collect at all for a topic that needs none. Today nobody else brings any, so it stays 1,000. After 3 days without news it goes back to 1,000.
-- **People's own topics** get no new videos this way yet, because that computer doesn't know them.
+- **How many are still needed**: 1,000 a day, spread over all topics, minus what `people` brought there as an average of the last 7 days. That computer lowers its own goal to the same share. A topic that wasn't picked there and needs none isn't collected for. Today nobody else brings any, so it stays 1,000. After 3 days without news it goes back to 1,000.
+- **Every topic that comes with Deepcut gets new videos**, whoever picked it. The answer above names them all, always, so that computer learns nothing about what people here picked, however few they are. It shares its usual day among them: the same pages, the same 1,000 videos, and half as much for a topic that wasn't picked there. In a made-up run with 8 topics picked there, those and the three sections got about 47 new videos a day each, and the 20 others about 23.
+- **Topics that people added** get none this way, and aren't sent to that computer: a name that someone typed can be private, and it would search YouTube for it.
 
 ## The API
 
@@ -160,6 +161,8 @@ The calls of architecture.md, unchanged, each needing a session. Differences: `s
 
 `/about.html` says what Deepcut does and is open to everyone, like the legal pages. Its looks are in `/about/`.
 
+**`/early`** is the early access page, open to everyone: `hosted/early.py`, `hosted/early/`, `migrations/500_early.sql`. `POST /api/early {email, topics, minutes, find, adult_and_agreed: true, site: "", answer}` answers 202 `{next: "code" | "wait"}`, which is about the day and says nothing about the email. After `code` a code is on its way, the browser has the cookie for it, and the page signs in right there. `EARLY_A_DAY` (0 unless set) is how many mails a day the page may cause. After that people wait, and the worker lets them in and writes to them as soon as there is room, the first one first, with at most half of the day's mails. With 0 they wait for `support let-in`. This mail is counted apart from the codes of `/api/account/code`, so a flood of forms never keeps someone with an account out. Each form also needs the answer to a puzzle from `GET /api/early/puzzle`, which costs the sender about a second of work and works once, within an hour (`hosted/early/robot.js`). `/early#invited` is the same way in for who has an invitation. It ends on one flat ink, whose number it leaves in `sessionStorage['deepcut.arrive']` for the app to open from. `POST` and `DELETE /api/account/helping` say whether someone's ratings may help tune the picks for everyone, and the first sign-in can say so with `helps: true`.
+
 The Chrome extension stays with the local version.
 
 ## How many people come back
@@ -177,6 +180,7 @@ The Chrome extension stays with the local version.
 | Request body | 20 kB, at the edge and in the api | as in the local server |
 | `read` / `change` / `heavy` | 300 / 300 / 60 a minute and person | the app sends several calls for one screen |
 | `sign_in` | 5 codes an hour and 15 a day for an email, 20 an hour for an address, and 300 an hour for everyone together (`CODES_AN_HOUR`, and `CODES_A_DAY`, which is 24 times as many unless set) | The last ones stop a flood from very many addresses, and raise an alarm. Only mails that go out count there, and during a trial by invitation strangers get none. A browser that signed in with the email before has 5 of its own outside the counts for the email and for everyone, so strangers can't keep someone out of their account. On a new device they still can, for as long as they go on |
+| `early` | 40 an hour for an address, 500 a day for everyone together, and 5,000 on the list. Each also counts as a code for its email, and `EARLY_A_DAY` mails go out | a whole college can share one address |
 | `collect` | 6 an hour and person | the budget is shared |
 | `topic` | 10 a day and person | each added topic is collected for, for 30 days, also after it was deleted |
 | Heavy requests at once | 4 in each copy, 2 more may wait for 2 seconds, and one person has 3 of these 6 at most | ranking uses a whole core |
@@ -209,6 +213,8 @@ What the edge allows one address. Many people can share one, so this only stops 
 ## Running it for people
 
 [operations.md](operations.md): what to do when something is wrong, releases and going back, backups and putting them back, the support address, and a trial by invitation. `hosted/support.py` and `migrations/4*.sql` belong to it. Without `SIGN_UP=open` only invited people can make an account.
+
+[learning.md](learning.md): what the ratings and taste tests of people who agreed change for everyone. `hosted/group.py` and `migrations/510_group.sql` belong to it.
 
 ## Phones and browsers
 

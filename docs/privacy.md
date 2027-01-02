@@ -6,7 +6,7 @@ This is for whoever runs or reads the hosted version. The local version has no a
 
 | What | Why | How long |
 |---|---|---|
-| Email | To sign in. It is used for codes and nothing else | Until the account is deleted |
+| Email | To sign in. It is used for codes, and once for "you're in" after asking for early access | Until the account is deleted |
 | When the account was made and last used | To show it, and to count how many people come back | Until the account is deleted |
 | The version of the terms agreed to, and when | To show that someone agreed | Until the account is deleted |
 | Topics, settings, ratings, saved, started and watched videos, followed and hidden channels, nights, learning paths, taste tests | To choose videos and continue where one was | Until the person removes it or deletes the account |
@@ -18,6 +18,8 @@ This is for whoever runs or reads the hosted version. The local version has no a
 | How many people used Deepcut in a week, how many joined, and how many of those came back 1, 4 and 12 weeks later. **Totals only** | To know whether Deepcut is worth coming back to | Stays, because it says nothing about anyone |
 | Counters for an account, an address on the internet and an email, scrambled | To stop attacks and overload | Two days at most |
 | During a trial: the email of someone who is invited and has no account yet | So that they can make one | Until they do, 60 days at most |
+| From the early access page: email, topics, minutes, the video they named, and when | To let them in and have their topics ready. Shown by `support early` | Until they make an account, then with the account (`personal_kv`, `early`). 180 days at most otherwise, or until `support forget` |
+| Since when someone's ratings may help tune the picks (`people.helps_since`) | To use nobody else's | Until they stop it or delete the account |
 | The bare id of a deleted account, a random number that leads to nobody | So that a backup that is put back doesn't bring the account back | 30 days in the database, and as long as the logs there |
 | Backups | To repair a broken database | 7 days each. 15 at most until deleted data is gone from all of them, see below |
 
@@ -33,6 +35,14 @@ The added topic is the only thing someone typed that stays. So a topic's name sh
 - **YouTube** never hears from Deepcut's server about a person. But pictures come straight from `i.ytimg.com`, and videos open on YouTube, so there Google sees the person's browser, as on any page with a YouTube picture.
 - **Logs** have the request id, the route, the status, the time taken and, at the edge, the internet address without its last part. No email, no search words, no video.
 - **Whoever runs the database as its owner** can read it. That is true for every service like this that isn't encrypted end to end.
+
+## Ratings that help everyone
+
+Off unless someone ticks it when they make their account, or turns it on under Your account. Turning it off is one press, and the next learning leaves that person out, as after deleting the account. What was learned stays: a few numbers from at least 10 people together. Only ratings and taste test answers are used, also earlier ones, and results are shown only for topics and channels that at least 5 people answered about. **Whatever tunes the ranking on people's ratings may read only those with `people.helps_since`**. That is `hosted/group.py`, run by hand with the owner's access, and the database itself leaves out everybody else ([learning.md](learning.md)). The api and the worker can't.
+
+## The early access list
+
+`/early` is open to strangers, so the answer says only whether there is still mail for today, never whether or not an email is on the list, invited or has an account. The first answer for an email stays. Anyone can type someone else's email there, so that person can get a code they didn't ask for, at most 5 an hour and 15 a day, as on the sign-in page. Their agreement to the terms and their yes to using ratings count only together with the right code, which shows that the email is theirs, and until then no yes is kept.
 
 ## Counting who comes back
 

@@ -28,6 +28,7 @@ screens.find = {
         about.textContent = !videos.length ? '' : videos.length < MOST_FOUND ? `${count(videos.length, 'video')} for “${text}”` : `The ${MOST_FOUND} best matches for “${text}”`
         results.replaceChildren(...moments.length ? [momentList(moments)] : [], videos.length ? h('ul', { class: 'grid' }, videos.map(v => card(v)))
           : moments.length ? '' : emptyState(`Nothing for “${text}”.`, 'Try fewer or other words. To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics')))
+        watchRecords()
       } catch (error) {
         if (mine !== turn) return
         about.textContent = ''

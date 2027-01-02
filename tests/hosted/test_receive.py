@@ -135,3 +135,20 @@ def test_the_fingerprint(monkeypatch):
     assert config.fingerprint("LIBRARY_FINGERPRINT") == ""
     monkeypatch.setenv("LIBRARY_FINGERPRINT", KEY)
     with pytest.raises(SystemExit): config.fingerprint("LIBRARY_FINGERPRINT")
+
+def test_a_topic_that_only_people_here_picked_gets_new_videos(api, sender, mac, databases):
+    """The owner's computer collects for it too, and hears nothing about who picked what."""
+    from collect import Collector
+    from test_collect import list_page
+    mac.save_settings({"picks": ["alpha"]})
+    other = next(t for t in TOPICS if t["id"] != "alpha")
+    channel = "UC" + "b" * 22
+    mac.link_channel(other["id"], channel, "New", None, "curated")
+    page = list_page(channel, title=other["terms"][0].split("|")[0] + " talk").replace("b" * 22, "fresh")
+    mac_collects = Collector(mac, lambda url: page)
+    assert channel not in {job[1] for job in mac_collects.jobs()}      # not before this side says that it takes videos
+    sender.send({"to": "https://x"})
+    job = next(job for job in mac_collects.jobs() if job[1] == channel)
+    assert mac_collects.save(*job[:3], page, True) == 3
+    sender.send({"to": "https://x"})
+    assert {"fresh_0", "fresh_1", "fresh_2"} <= Library(databases["worker"], None, TOPICS).have(["fresh_0", "fresh_1", "fresh_2"])

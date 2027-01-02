@@ -724,11 +724,32 @@ async function main() {
     assert.ok(await page.locator('.mins').evaluateAll(all => all.every(m => m.getBoundingClientRect().right <= m.parentElement.getBoundingClientRect().right)), 'minutes cut off')
   })
 
+  await step('movement: what flies goes away again, records stop on request, and signing in opens the page', async () => {
+    await go(page, 'feed')
+    await page.locator('.rest li').nth(1).getByRole('button', { name: /^Good: / }).click()
+    await page.waitForFunction(() => document.querySelector('#air').children.length === 1)
+    await page.waitForFunction(() => !document.querySelector('#air').children.length)
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.disc')].every(disc => !disc.style.visibility)), 'the record is back in its sleeve')
+    const turning = () => page.evaluate(() => getComputedStyle(document.querySelector('.lead .groove')).animationName)
+    assert.equal(await turning(), 'turn')
+    await button(page, 'Stop the records').click()
+    assert.equal(await turning(), 'none')
+    await page.locator('.rest li').nth(2).getByRole('button', { name: /^Good: / }).click()
+    assert.equal(await page.evaluate(() => document.querySelector('#air').children.length), 0)
+    await button(page, 'Let the records turn').click()
+    await page.evaluate(() => sessionStorage.setItem('deepcut.arrive', '4'))
+    await page.reload()
+    await page.locator('.grid').first().waitFor()
+    await page.waitForFunction(() => !document.documentElement.className && !document.querySelector('.hole'))
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('deepcut.arrive')), null)
+  })
+
   await step('no sideways scrolling from 360 to 1920 pixels, and contrast is at least 4.5 in both themes', async () => {
     for (const view of ['feed', 'tonight', 'ask', 'saved', 'find', 'topics', 'taste', 'test', 'learn', 'path']) {
       if (view === 'path') await button(page, /^Type design/).click()
       else await go(page, view)
       await page.waitForTimeout(400)
+      await page.waitForFunction(() => !document.querySelector('.pool'))          // the new floor is there
       for (const width of [360, 600, 860, 1024, 1920]) {
         await page.setViewportSize({ width, height: 800 })
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${view} at ${width}`)

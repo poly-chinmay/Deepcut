@@ -72,6 +72,7 @@ def test_people_may_write_what_they_like():
         quoted = "".join(f"%{b:02x}" for b in words.encode())
         assert ask("/api/find?q=" + quoted).status == ask("/api/ask?topics=sql&words=" + quoted).status == 200, words
         assert ask("/api/topics", "POST", {"name": words}).status == 200, words
+        assert ask("/api/early", "POST", {"email": "ann@example.com", "find": words}).status in (200, 429), words
         assert ask("/api/tonight", "POST", {"night": "2027-01-02", "picks": [{"id": "abc", "reasons": [words], "catch": words}]}).status == 200, words
         assert ask("/api/path", "POST", {"topic": "sql", "path": {"steps": [{"name": words, "videos": ["abc"] * 20}] * 20, "out": ["abc"] * 500}}).status == 200, words
     assert ask("/api/shown", "POST", {"ids": ["nU2a2lm6vDE"] * 500, "at": 1.5}).status == 200
@@ -203,6 +204,14 @@ def test_a_flood_is_slowed(fresh):
 
 def test_guessing_codes_is_slowed(fresh):
     statuses = [a.status for a in flood("/api/account/session", 30, method="POST", body={"email": "ann@example.com", "code": "12345678"})]
+    assert 10 <= statuses.count(200) <= 13 and statuses.count(429) >= 17
+
+
+def test_early_access_has_a_short_address():
+    assert ask("/early").json["path"] == "/early.html" and b"Allow: /early\n" in ask("/robots.txt").body
+
+def test_asking_for_early_access_is_slowed(fresh):
+    statuses = [a.status for a in flood("/api/early", 30, method="POST", body={"email": "ann@example.com"})]
     assert 10 <= statuses.count(200) <= 13 and statuses.count(429) >= 17
 
 

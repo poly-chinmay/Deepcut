@@ -30,8 +30,8 @@ def trouble(where, e):
 
 
 class Worker:
-    def __init__(self, database, send, topics=()):
-        self.database, self.topics = database, topics
+    def __init__(self, database, send, topics=(), early_a_day=0):
+        self.database, self.topics, self.early_a_day = database, topics, early_a_day
         self.does = {"mail": lambda job: send(f"{job.added_at}.{job.id}", **job.payload), "sweep": lambda job: self.sweep(),
                      "library": lambda job: say(new_videos=receive.save(Library(database, None, self.topics), job.payload))}
 
@@ -63,6 +63,8 @@ class Worker:
         with self.database.transaction() as db:
             if ended := jobs.tidy(db): say(given_up=ended)
             if jobs.lease(db, "sweep", SWEEP): jobs.add(db, "sweep", {}, "sweep")
+            if self.early_a_day:                                     # who asked at /early on a day when the mail had run out
+                for (email,) in db.execute("SELECT let_in_early(%s)", (self.early_a_day,)).fetchall(): jobs.add(db, "mail", {"to": email, "template": "welcome", "values": {}}, useful=jobs.DAY)
             behind = jobs.backlog(db)
         # Also when nothing waits: no line means no worker. The cloud's alarms look at the first two.
         say(jobs_waiting=sum(k["waiting"] for k in behind.values()), oldest_job_s=max((k["oldest"] for k in behind.values()), default=0), by_kind=behind)
@@ -183,7 +185,7 @@ def main():
     for s in (signal.SIGTERM, signal.SIGINT): signal.signal(s, lambda *_: stop.set())
     database.open()
     say(started=True, collect=on)
-    try: run(Worker(database, send, topics), collecting, stop)
+    try: run(Worker(database, send, topics, config.number("EARLY_A_DAY", 0, 0, 5000)), collecting, stop)
     finally: database.close()
 
 

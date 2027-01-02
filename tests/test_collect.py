@@ -118,6 +118,39 @@ class Growth(CollectorCase):
             reads = self.collector.kept["reads"].values()
             self.assertLessEqual(max(reads) - min(reads), 6, reads)
 
+    def online(self, need=1): self.library.set_kv("needed", {"at": self.clock, "topics": {t["id"]: need for t in TOPICS}})
+
+    def test_topics_of_people_online_get_half(self):
+        self.good = 15                                               # nothing waits, so no topic has enough
+        self.library = self.new_library({})
+        self.collector = self.new_collector()
+        for t in TOPICS:
+            for n in range(200): self.library.link_channel(t["id"], uc(f"{t['id']}{n}"), "C", None, "curated")
+        self.pick("alpha", "beta")
+        self.run_for(DAY)
+        before = dict(self.collector.kept["reads"])
+        self.assertEqual(set(before), {"alpha", "beta"})             # nothing is sent, so nobody else counts
+        self.assertEqual(self.collector.status()["goal"], collect.GOAL)
+        self.online(); self.run_for(DAY)
+        reads = self.collector.kept["reads"]
+        new = {t: reads[t] - before.get(t, before["alpha"] // 2) for t in reads}      # gamma starts level, and doesn't get everything at first
+        self.assertAlmostEqual(new["gamma"], new["alpha"] / 2, delta=6, msg=new)
+        self.assertAlmostEqual(new["beta"], new["alpha"], delta=6, msg=new)
+        for at, _ in self.asked: self.assertLessEqual(sum(at - DAY < t <= at for t, _ in self.asked), 72)      # the limits are for all together
+        self.online(0)                                               # others bring enough of them
+        self.assertEqual(set(self.collector.active()), {"alpha", "beta"})
+        self.online(); self.clock += 4 * DAY                         # sending was turned off
+        self.assertEqual(set(self.collector.active()), {"alpha", "beta"})
+
+    def test_the_reserve_is_shared_the_same_way(self):
+        for t in ("alpha", "beta"):
+            for c in range(4):
+                channel = uc(f"{t}w{c}")
+                self.library.link_channel(t, channel, "C", None, "curated")
+                self.library.save_channel(channel, "C", None, [], self.clock, waiting=[(1, t, {"id": f"{t}{c}_{n}", "title": "A talk"}) for n in range(10)])
+        self.library.add_waiting(30, {"alpha": 1, "beta": .5}, 10)
+        self.assertEqual([self.library.waiting()[t] for t in ("alpha", "beta")], [20, 30])
+
     def test_days_without_youtube_are_filled_from_the_reserve(self):
         self.pick("alpha", "beta")
         self.run_for(6 * DAY)

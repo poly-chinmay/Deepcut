@@ -11,7 +11,7 @@ services:
     volumes: ["./trial:/etc/trial:ro", "certificate:/run/certificate:ro", "${WATCH:-./state/watch}:/run/watch:ro"]
 
   api:
-    environment: { PUBLIC_ORIGIN: "https://${DOMAIN:?}", SIGN_UP: "${SIGN_UP:-invited}", CODES_AN_HOUR: "${CODES_AN_HOUR:-40}", CODES_A_DAY: "${CODES_A_DAY:-60}" }       # the free plan of the mail service sends 100 a day, and 40 stay for browsers that were here before
+    environment: { PUBLIC_ORIGIN: "https://${DOMAIN:?}", SIGN_UP: "${SIGN_UP:-invited}", CODES_AN_HOUR: "${CODES_AN_HOUR:-30}", CODES_A_DAY: "${CODES_A_DAY:-30}" }       # the free plan of the mail service sends 100 a day: 50 for /early (EARLY_A_DAY), 30 for people with an account on a new device, and 20 stay for browsers that were here before
 
   worker:
     environment:

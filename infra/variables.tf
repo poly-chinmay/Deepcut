@@ -93,6 +93,12 @@ variable "monthly_budget" {
   default     = 450
 }
 
+variable "early_a_day" {
+  description = "So many mails a day for people who fill in /early: each gets a code at once. The next ones are written to when there is room. 0: everyone waits to be let in"
+  type        = number
+  default     = 0
+}
+
 variable "sign_up" {
   description = "Who may make an account: invited (see infra/support.sh) or open"
   type        = string

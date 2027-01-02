@@ -4,5 +4,8 @@ SERVER=root@203.0.113.7
 DOMAIN=deepcut.example
 SMTP_URL=smtp://resend@smtp.resend.com:2587
 MAIL_FROM=Deepcut <no-reply@deepcut.example>
+# So many mails a day for people who fill in /early: each gets a code at once. When they have run out, the next ones are written to when there is room, by itself.
+# 0: everyone waits for `deepcut let-in`. Together with CODES_A_DAY (30) this must stay well below what the mail service sends in a day
+EARLY_A_DAY=50
 # Where Deepcut runs on this computer, so that its videos are sent too. Empty: no new videos.
 VIDEOS_FROM=

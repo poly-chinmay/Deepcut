@@ -7,7 +7,7 @@ import json, os, threading, time, uuid
 import pytest
 from hosted import identity
 from hosted.db import Busy
-from hosted.limits import SIZES, Limits, TooMany, address, email_in, slots
+from hosted.limits import KNOWN, SIZES, Limits, TooMany, address, email_in, slots
 
 NOWHERE = "redis://127.0.0.1:1/0"
 
@@ -125,7 +125,6 @@ def test_sign_in_counts_email_and_address(limits, client):
 
 def test_strangers_cannot_use_up_the_codes_of_someone_who_was_here(limits, client):
     from hosted import accounts, legal
-    from hosted.limits import KNOWN
     mine, sent = client(), []
     mine.app.state.limits = limits
     add, accounts.jobs.add = accounts.jobs.add, lambda db, kind, payload, key=None: sent.append(payload["values"]["code"]) or True
@@ -145,6 +144,26 @@ def test_strangers_cannot_use_up_the_codes_of_someone_who_was_here(limits, clien
         assert [ask(other, f"192.0.2.{n}", "bob@example.com") for n in range(6)][-1] == 429       # it is worth nothing for another email
         for made_up in ("", ".", "x.y", "0" * 32 + "." + "0" * 64, "\u00e9.\u00e9"): assert limits.remembers(made_up, "ann@example.com") is None
     finally: accounts.jobs.add = add
+
+def test_the_early_form_cannot_use_up_the_codes_of_people_with_an_account(limits, client, monkeypatch, owner):
+    """The form has mail of its own, and a flood with someone's email doesn't touch the browser that they signed in with."""
+    from hosted import early
+    from test_early import ask
+    monkeypatch.setattr(early, "BITS", 4); monkeypatch.setattr(early.accounts.jobs, "add", lambda *a, **k: True)
+    c = client(); c.app.state.limits, c.app.state.early_secret, c.app.state.early_a_day = limits, limits.secret, 3
+    limits.sizes = {**SIZES, "sign_in_all_day": (1, 86400)}
+    assert [ask(c, email=f"p{n}@example.com").json()["next"] for n in range(5)] == ["code"] * 3 + ["wait"] * 2
+    assert [ask(c, email="ann@example.com").status_code for _ in range(6)] == [202] * 5 + [429]
+    here = client(); here.app.state.limits = limits; here.cookies.set(KNOWN, limits.remember("ann@example.com"), domain="deepcut.test")
+    assert here.post("/api/account/code", json={"email": "ann@example.com"}).status_code == 202
+    assert here.post("/api/account/code", json={"email": "new-device@example.com"}).status_code == 202      # the one of the day is still there
+
+def test_a_puzzle_works_once(limits, client, monkeypatch):
+    from hosted import early
+    from test_early import ask, solve
+    monkeypatch.setattr(early, "BITS", 4)
+    c = client(); c.app.state.limits = limits; answer = solve(c.get("/api/early/puzzle").json())
+    assert [ask(c, answer=answer, email=f"{n}@example.com").status_code for n in (1, 2)] == [202, 409]
 
 def test_all_codes_together_have_a_ceiling(limits, caplog):
     limits.sizes = {**limits.sizes, "sign_in_all": (3, 3600)}

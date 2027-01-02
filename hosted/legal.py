@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 PAGES = Path(__file__).resolve().parent / "pages"
-TERMS = "2027-01-02"                 # the version people agree to. A new one asks everybody again, so change it only when it matters to them
+TERMS = "2027-01-03"                 # the version people agree to. A new one asks everybody again, so change it only when it matters to them
 
 
 def blanks():
