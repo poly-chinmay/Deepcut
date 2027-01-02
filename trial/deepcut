@@ -19,6 +19,7 @@ case ${1:-} in
         docker compose up -d --no-deps --no-build --force-recreate --wait worker
         echo "The worker has it. Now sign in with your own email to see whether a code arrives.";;
     invite|uninvite|early|let-in|forget|remove|allow|delete-account) docker compose run --rm -T migrate python -m hosted.support "$@";;
+    learn) shift; docker compose run --rm -T migrate python -m hosted.group "$@";;
     backup) ops/backup.sh;;
     back) ops/deploy.sh --back;;
     new-certificates)                                # between the parts, once a year. Closed for about a minute
@@ -27,5 +28,5 @@ case ${1:-} in
     stop) docker compose stop edge; echo "Nobody can reach Deepcut now. To open it again: deepcut start";;
     start) docker compose start edge;;
     logs) docker compose logs --since 15m --no-log-prefix api worker edge certificate;;
-    *) echo "Use: deepcut status | mail-password | early | let-in <how many, or emails> | forget <email> | invite <emails> | uninvite <email> | remove <address> | allow <id> | delete-account <email> | backup | back | new-certificates | stop | start | logs" >&2; exit 2;;
+    *) echo "Use: deepcut status | mail-password | early | let-in <how many, or emails> | forget <email> | invite <emails> | uninvite <email> | remove <address> | allow <id> | delete-account <email> | learn report|check|use|back | backup | back | new-certificates | stop | start | logs" >&2; exit 2;;
 esac

@@ -82,12 +82,14 @@ class TasteTest:
         skip = {*personal["ratings"], *personal["watched"], *(v["id"] for t in tests for v in t["videos"])}
         pool = self.library.rank_input([topic["id"]], searches_only=True)
         pool["videos"] = [v for v in pool["videos"] if v["id"] not in skip]
-        feed = self.engine.rank(make_request(pool, n=SIZE))["feeds"][topic["id"]]
+        everyone = self.library.for_everyone()
+        feed = self.engine.rank(make_request(pool, n=SIZE, tuning=everyone["tuning"]))["feeds"][topic["id"]]
         sides = {"deepcut": [v["id"] for v in feed][:SIZE], "youtube": take_turns(self.library.search_order(topic["id"]), SIZE, skip)}
         if any(len(ids) < SIZE for ids in sides.values()): raise Refused(409, "There are not enough new videos for a fair test of this topic. Try another topic.")
         ids = sorted({*sides["deepcut"], *sides["youtube"]})
         random.SystemRandom().shuffle(ids)
         return {"id": secrets.token_hex(8), "topic": topic["id"], "name": topic["name"], "at": int(time.time()), "sides": sides, "answers": None,
+                **({"version": everyone["version"]} if everyone["version"] else {}),          # so that results of other weights aren't mixed
                 "videos": [{k: v[k] for k in SHOWN} for v in self.library.videos(ids)]}
 
     def finish(self, test_id, answers):

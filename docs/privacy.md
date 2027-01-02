@@ -38,7 +38,7 @@ The added topic is the only thing someone typed that stays. So a topic's name sh
 
 ## Ratings that help everyone
 
-Off unless someone ticks it when they make their account, or turns it on under Your account. Turning it off is one press, and the next learning leaves that person out, as after deleting the account. What was learned stays: a few numbers from at least 10 people together. Only ratings and taste test answers are used, also earlier ones, and results are shown only for topics and channels that at least 5 people answered about. **Whatever tunes the ranking on people's ratings may read only those with `people.helps_since`**, and nothing does so yet.
+Off unless someone ticks it when they make their account, or turns it on under Your account. Turning it off is one press, and the next learning leaves that person out, as after deleting the account. What was learned stays: a few numbers from at least 10 people together. Only ratings and taste test answers are used, also earlier ones, and results are shown only for topics and channels that at least 5 people answered about. **Whatever tunes the ranking on people's ratings may read only those with `people.helps_since`**. That is `hosted/group.py`, run by hand with the owner's access, and the database itself leaves out everybody else ([learning.md](learning.md)). The api and the worker can't.
 
 ## The early access list
 

@@ -691,6 +691,10 @@ class Library:
                     "seen": dict(self.rows("SELECT video, count(*) FROM shown WHERE day < ?1 AND day >= ?1 - ?2 GROUP BY video ORDER BY video", day_of(time.time()), REMEMBER)), "follow": [c for c, r in rules if r == "follow"],
                     "block": [c for c, r in rules if r == "block"], "tuning": self.settings()["tuning"]}
 
+    def for_everyone(self):
+        """{tuning, version}: what counts for people with no taste yet. The hosted version can learn it from many people."""
+        return {"tuning": {}, "version": 0}
+
     def habits(self, faded, today):
         """{videoId: {weight, title, channel, secs}} for videos you did something with but didn't rate. The strongest counts."""
         found = {v: SKIPPED for v, in self.rows("SELECT video FROM shown WHERE day < ?1 AND day >= ?1 - ?2 GROUP BY video HAVING count(*) >= ?3", today, REMEMBER, SKIPS)}

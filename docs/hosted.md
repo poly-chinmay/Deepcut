@@ -214,6 +214,8 @@ What the edge allows one address. Many people can share one, so this only stops 
 
 [operations.md](operations.md): what to do when something is wrong, releases and going back, backups and putting them back, the support address, and a trial by invitation. `hosted/support.py` and `migrations/4*.sql` belong to it. Without `SIGN_UP=open` only invited people can make an account.
 
+[learning.md](learning.md): what the ratings and taste tests of people who agreed change for everyone. `hosted/group.py` and `migrations/510_group.sql` belong to it.
+
 ## Phones and browsers
 
 [browsers.md](browsers.md) says which browsers work, what is checked on every push in Chromium, Firefox and WebKit, and what a person still has to try on a real phone.

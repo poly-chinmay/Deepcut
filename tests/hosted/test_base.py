@@ -45,7 +45,9 @@ def test_the_database_itself_keeps_them_apart(two, urls):
 def test_every_personal_table_has_a_wall(owner):
     personal = {r[0] for r in owner.execute("SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'person'")}
     assert set(PERSONAL) <= personal
-    for table in PERSONAL: assert owner.execute("SELECT count(*) FROM pg_policies WHERE tablename = %s", (table,)).fetchone()[0] == 1
+    for table in PERSONAL:
+        walls = owner.execute("SELECT policyname, cmd FROM pg_policies WHERE tablename = %s AND roles != ARRAY[current_user]", (table,)).fetchall()
+        assert walls == [("own", "ALL")], table                      # the owner may have another way in, for hosted/group.py
 
 def test_the_worker_can_not_read_about_people(urls):
     with psycopg.connect(urls["worker"], autocommit=True) as db:
