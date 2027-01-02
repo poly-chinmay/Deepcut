@@ -30,7 +30,8 @@ FIRST_LOOK = 40                             # but a topic with nothing in it yet
 FRESH = 14 * DAY                            # a good video this new never waits
 PER_CHANNEL = 10                            # the most one channel takes from the reserve at a time
 RESERVE = 3000                              # with this many waiting, shared by the topics, only new uploads are read, which saves channels for later
-NEED_HOLDS = 3 * DAY                        # without news from the online Deepcut for so long, all of GOAL is collected again
+NEED_HOLDS = 3 * DAY                        # without news from the online Deepcut for so long, all of GOAL is collected again, and only for topics picked here
+OTHERS = .5                                 # a topic that is collected only for people online gets this share of what one picked here gets
 MISSED = 3                                  # days whose gap the reserve still fills
 FEW = 3                                     # a found channel with fewer good videos than this is dropped
 ENOUGH_GOOD = 10                            # a channel with this many good new videos also gets its most watched ones read
@@ -88,7 +89,7 @@ class Collector:
     asked: {topic id: time}                            skip: {page: don't ask for it before this time}
     explored: {topic id: searches made to explore}     misfits: {topic id: [found channels that don't fit]}
     days: {day number: new videos}, the last 30         lists: {channel: good videos in its list, or -1 when its list is done}
-    reads: {topic id: channel pages read for it}
+    reads: {topic id: channel pages read for it}         others: [topics collected for people online]
     no_list: [channels without one]                    lists_off: no lists before this time    list_fails: in a row
     """
     def __init__(self, library, download=parse.download, now=time.time, sleep=None, grow=True):
@@ -96,7 +97,7 @@ class Collector:
         self.wake = threading.Event()
         self.sleep = sleep or self.wait
         self.lock = threading.RLock()                                    # for self.kept and everything below
-        self.kept = {"log": {}, "rest_until": 0, "rest_hours": 0, "asked": {}, "skip": {}, "last_at": None, "explored": {}, "misfits": {}, "days": {}, "lists": {}, "reads": {}, "no_list": [], "lists_off": 0, "list_fails": 0, **(library.get_kv("collector", None) or {})}
+        self.kept = {"log": {}, "rest_until": 0, "rest_hours": 0, "asked": {}, "skip": {}, "last_at": None, "explored": {}, "misfits": {}, "days": {}, "lists": {}, "reads": {}, "others": [], "no_list": [], "lists_off": 0, "list_fails": 0, **(library.get_kv("collector", None) or {})}
         self.pause, self.failed, self.done = random.uniform(*PAUSE), 0, 0
         self.offline_until, self.offline_wait, self.offline_why = 0, 0, ""
         self.reading = None                                              # a sentence, while a page is being read
@@ -134,18 +135,16 @@ class Collector:
 
     def jobs(self):
         """Every page worth reading now, in order of need: (kind, page, topics, sentence)."""
-        settings = self.library.settings()
-        now, picks = self.now(), set(settings.get("picks") or [])
-        if settings.get("onboarded"): picks |= {t["id"] for t in self.library.topics() if t.get("section")}
-        asked = self.kept["asked"]
+        now, asked, active = self.now(), self.kept["asked"], self.active()
         when = lambda at: at if at and at <= now + DAY else 0            # a later time comes from a clock that was wrong
         rows = [(t, self.library.channels_for(t["id"]), self.library.searches_for(t["id"]))
-                for t in self.library.topics() if t["id"] in picks or t["id"] in asked or t.get("custom")]
+                for t in self.library.topics() if t["id"] in active]
         by_time = lambda rows: [job for _, job in sorted(rows, key=lambda r: r[0])]
         empty, wanted, new, due, old, deep = [], [], [], [], [], []
         lists, reads, waiting = self.kept["lists"], self.kept["reads"], self.library.waiting()
         growing = {t["id"] for t, *_ in rows if self.grow and waiting.get(t["id"], 0) < RESERVE / len(rows) and self.needed(t["id"])}
         for t, channels, searches in rows:
+            share = active[t["id"]]
             read = {s["query"]: s["fetched_at"] for s in searches if when(s["fetched_at"])}
             pages = sorted((when(c["fetched_at"]), c["id"], c["name"]) for c in channels)
             queries = sorted((read.get(q, 0), q) for q in t["queries"])
@@ -161,20 +160,20 @@ class Collector:
             for c in channels:
                 job = self.job("channel", c["id"], t, c["name"])
                 if not when(c["fetched_at"]):
-                    if not self.grow or t["id"] in growing: new.append(((c["source"] != "curated", turn), job)); turn += 1
+                    if not self.grow or t["id"] in growing: new.append(((c["source"] != "curated", turn / share), job)); turn += 1
                 elif (c["next_at"] or 0) <= now: due.append((c["next_at"] or 0, job))
                 if t["id"] in growing and when(c["fetched_at"]) and self.listed(c["id"]):     # its catalogue: the newest 100, then the 100 most watched
                     good = lists.get(c["id"])
                     if good is None: catalogue.append((-ENOUGH_GOOD, job))
                     elif good >= ENOUGH_GOOD: catalogue.append((-good, self.job("channel", POPULAR + c["id"], t, c["name"])))
-            deep += enumerate(by_time(catalogue), reads.get(t["id"], 0))
-            old += [((at, reads.get(t["id"], 0)), self.job("search", q, t)) for at, q in queries if at <= now - OLD_SEARCH]
+            deep += [(n / share, job) for n, job in enumerate(by_time(catalogue), reads.get(t["id"], 0))]
+            old += [((at, reads.get(t["id"], 0)), self.job("search", q, t)) for at, q in queries if at <= now - OLD_SEARCH / share]
         new, due, deep, more = by_time(new), by_time(due), by_time(deep), []
         turn = len(self.kept["log"].get("channel", [])) % REVISIT         # new uploads, catalogues and new channels all get their turn
         pages = due + deep + new if turn == REVISIT - 1 else deep + new + due if turn == 1 else new + deep + due
         if growing and len({job[1] for job in new}) < ENOUGH_UNREAD:
             explored = self.kept["explored"]
-            more = [(explored.get(t["id"], 0), self.job("explore", q[explored.get(t["id"], 0) % len(q)], t)) for t, *_ in rows if t["id"] in growing for q in [explore_queries(t)] if q]
+            more = [(explored.get(t["id"], 0) / active[t["id"]], self.job("explore", q[explored.get(t["id"], 0) % len(q)], t)) for t, *_ in rows if t["id"] in growing for q in [explore_queries(t)] if q]
         ready, seen = [], set()
         watch = [("watch", v["id"], None, f"Looking inside “{v['title']}”.") for v in self.library.unread_inside(LIMITS["watch"])]
         for job in empty + wanted + pages + by_time(old) + by_time(more) + watch:
@@ -244,14 +243,25 @@ class Collector:
         """When there is nothing to read, the reserve brings today's count up to the goal."""
         n = self.missing() if self.grow else 0
         if not n: return
-        got = self.library.add_waiting(n, [t for t in self.active() if self.needed(t)], PER_CHANNEL)
+        got = self.library.add_waiting(n, {t: share for t, share in self.active().items() if self.needed(t)}, PER_CHANNEL)
         if got: self.count(got); self.keep()
 
     def active(self):
-        """The topics that are collected for."""
+        """{topic id: its share of the pages and videos} for the topics that are collected for: 1 for those picked here. While videos are
+        sent to an online Deepcut (send.py), all others that come with Deepcut get OTHERS. What people there picked is never asked."""
         settings = self.library.settings()
         picks = set(settings.get("picks") or []) | set(self.kept["asked"])
-        return [t["id"] for t in self.library.topics() if t["id"] in picks or t.get("custom") or t.get("section") and settings.get("onboarded")]
+        said = self.library.get_kv("needed") or {}
+        online = {t for t, need in said["topics"].items() if need} if self.grow and said.get("at", 0) > self.now() - NEED_HOLDS else ()
+        mine = lambda t: t["id"] in picks or t.get("custom") or t.get("section") and settings.get("onboarded")
+        return {t["id"]: 1 if mine(t) else OTHERS for t in self.library.topics() if mine(t) or t["id"] in online}
+
+    def welcome_others(self):
+        """A topic that is new among the others starts level with the ones picked here. With no pages read yet it would get all of them for days."""
+        active, k = self.active(), self.kept
+        others, mine = [t for t, share in active.items() if share < 1], [k["reads"].get(t, 0) for t, share in active.items() if share == 1]
+        for t in set(others) - set(k["others"]): k["reads"][t] = max(k["reads"].get(t, 0), int(min(mine, default=0) * OTHERS))
+        k["others"] = others
 
     def step(self, ended=None):
         """Read at most one page. Returns the seconds to wait before the next step."""
@@ -264,6 +274,7 @@ class Collector:
                 if until > now:
                     if until != last + self.pause: self.fill()
                     return min(until - now, NAP)
+            self.welcome_others()
             jobs = self.jobs()
             job = next((j for j in jobs if self.left(j[0])), None)
             if not job:

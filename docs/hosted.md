@@ -136,12 +136,13 @@ Not from a cloud server. The owner's own computer collects as it always did, and
 
 - **Turn it on**: `python3 server/send.py https://deepcut.example` on that computer. It makes a key and says what to set here: `LIBRARY_FINGERPRINT`. This side never has the key itself. `python3 server/send.py off` stops it. Without an address nothing is sent.
 - **Once an hour** it sends what is new or different since the last time. It knows that from a hash of each entry, so days without internet catch up by themselves. Only what is *saved* here counts as sent. If the library here is made anew, all is sent again.
-- **Nothing personal**: videos, channels, searches and chapters of the topics that come with Deepcut. Never ratings, history, settings, or anything of topics that the owner added. What can't be hidden is which topics get new videos, because that computer collects for the ones picked there.
+- **Nothing personal**: videos, channels, searches and chapters of the topics that come with Deepcut. Never ratings, history, settings, or anything of topics that the owner added. Which topics were picked there can be guessed at most, because those get twice as many new videos.
 - **Batches** are at most 18 kB and 1,000 values, so the edge's limits hold for them too. The firewall doesn't judge the words in them (rule 1004), because titles such as "SQL injection explained" are real. The api does: an entry with anything unexpected is refused, and its batch with it. The sender then halves the batch until only the odd entry is left out.
 - **The same batch twice** changes nothing.
 - **Who brought a video first** is in `videos.source`: `deepcut` (came with the release), `mac`, or later `people`, for those who will share what they see. Never which person.
-- **How many are still needed**: 1,000 a day, spread over all topics, minus what `people` brought there as an average of the last 7 days. That computer lowers its own goal to the same share, and doesn't collect at all for a topic that needs none. Today nobody else brings any, so it stays 1,000. After 3 days without news it goes back to 1,000.
-- **People's own topics** get no new videos this way yet, because that computer doesn't know them.
+- **How many are still needed**: 1,000 a day, spread over all topics, minus what `people` brought there as an average of the last 7 days. That computer lowers its own goal to the same share. A topic that wasn't picked there and needs none isn't collected for. Today nobody else brings any, so it stays 1,000. After 3 days without news it goes back to 1,000.
+- **Every topic that comes with Deepcut gets new videos**, whoever picked it. The answer above names them all, always, so that computer learns nothing about what people here picked, however few they are. It shares its usual day among them: the same pages, the same 1,000 videos, and half as much for a topic that wasn't picked there. In a made-up run with 8 topics picked there, those and the three sections got about 47 new videos a day each, and the 20 others about 23.
+- **Topics that people added** get none this way, and aren't sent to that computer: a name that someone typed can be private, and it would search YouTube for it.
 
 ## The API
 

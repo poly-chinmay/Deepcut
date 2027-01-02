@@ -116,6 +116,8 @@ class Sending(unittest.TestCase):
             self.sender.send(TO)
             self.assertEqual(c.goal(), goal)
         self.assertEqual(c.missing(), 0)
+        self.other.need = 10; self.sender.send(TO)
+        self.assertEqual(c.active(), {t["id"]: 1 if t["id"] in ("alpha", "beta") else .5 for t in TOPICS})      # people there can pick any of them
         c.now = lambda: time.time() + 4 * 86400                      # no news for days: as if nobody brings any
         self.assertEqual(c.goal(), 1000)
 
