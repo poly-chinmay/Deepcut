@@ -1,0 +1,37 @@
+/* The pages people read before they agree. The fonts and colours of app.css, made for reading. */
+@font-face { font-family: Archivo; src: url(/fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Besley; src: url(/fonts/besley.woff2) format('woff2'); font-weight: 400 900; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fff, #000);
+  --text: light-dark(#18131b, #f3eff5);
+  --dim: light-dark(#5f5765, #b3acb8);
+  --tint: light-dark(#f1eef3, #1b191d);
+  --line: light-dark(#d5ced9, #2f2b33);
+  --gap: light-dark(#f6bf26, #7a5800);
+  --gap-text: light-dark(#211703, #fff);
+}
+* { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0 auto; max-width: 760px; padding: 18px clamp(16px, 4vw, 48px) 80px; background: var(--page); color: var(--text); font: 17px/1.6 Archivo, system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-bottom: 40px; }
+.brand { font: 800 30px/1 Besley, Rockwell, Georgia, serif; letter-spacing: -.035em; text-decoration: none; }
+a { color: inherit; text-underline-offset: 3px; }
+nav { display: flex; flex-wrap: wrap; margin-left: -12px; }
+nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 99px; font-weight: 600; font-size: 15px; text-decoration: none; }
+nav a:hover { background: var(--tint); }
+nav a[aria-current] { background: var(--text); color: var(--page); }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+h1, h2 { font-family: Besley, Rockwell, Georgia, serif; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: clamp(32px, 6vw, 46px); margin: 0 0 20px; }
+h2 { font-size: 23px; margin: 40px 0 10px; }
+p, ul, ol { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; }
+li { margin-bottom: 6px; }
+.draft { padding: 14px 18px; background: var(--gap); color: var(--gap-text); font-weight: 600; }
+mark { padding: 0 3px; background: var(--gap); color: var(--gap-text); }
+.wide { overflow-x: auto; margin-bottom: 14px; }
+table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+th, td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+td { width: 33%; }

@@ -1,0 +1,10 @@
+[Unit]
+Description=A backup of Deepcut
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/deepcut
+ExecStartPre=/usr/bin/touch state/backup-failed
+ExecStart=/opt/deepcut/ops/backup.sh
+ExecStartPost=/usr/bin/rm -f state/backup-failed

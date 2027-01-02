@@ -1,0 +1,18 @@
+# The real edge from compose.yaml in front of two made-up copies of the api. test_edge.py starts and stops it.
+name: deepcut-edge-test
+services:
+  init: { extends: { file: ../../compose.yaml, service: init } }
+  edge:
+    extends: { file: ../../compose.yaml, service: edge }
+    ports: !override ["127.0.0.1:18443:8443"]
+  api:
+    image: python:3.13-slim
+    user: "10001"
+    command: [python, /stub_api.py]
+    deploy: { replicas: 2 }
+    depends_on: { init: { condition: service_completed_successfully } }
+    networks: [private]
+    volumes: ["for-api:/run/deepcut:ro", "./stub_api.py:/stub_api.py:ro"]
+    healthcheck: { test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"], interval: 2s }
+networks: { public: , private: { internal: true } }
+volumes: { made: , for-edge: , for-api: , for-worker: , for-migrate: , for-postgres: , for-pgbouncer: , for-redis:  }

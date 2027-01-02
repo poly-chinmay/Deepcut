@@ -123,7 +123,7 @@ function reason(video) {
 
 const isMoment = m => isObject(m) && typeof m.title === 'string' && m.at >= 0
 /** A link to the minute in the video where a chapter starts. */
-const jump = (video, { at, title }) => h('a', { class: 'jump', ...linkTo(video, at), 'aria-label': `Play from ${clock(at)}: ${title}` }, h('b', {}, clock(at)), h('bdi', {}, title))
+const jump = (video, { at, title }) => h('a', { class: 'jump', ...linkTo(video, at) }, h('span', { class: 'sr' }, 'Play from '), h('b', {}, clock(at)), h('span', { class: 'sr' }, ': '), h('bdi', {}, title))
 
 const icons = { Good: 'good', Save: 'save', 'Not for me': 'bad' }
 /** An icon and its word. In the grid the word is left out, and shows as a tooltip. */
@@ -145,14 +145,15 @@ function menu(title, items) {
     box.replaceChildren(...items().map(([label, run]) => button(label, () => { close(); run() })))
     box.hidden = false
     open.setAttribute('aria-expanded', true)
-    document.addEventListener('click', outside, true)
+    document.addEventListener('pointerdown', outside, true)        // an iPhone sends no click for a tap on plain text
+    open.focus({ preventScroll: true })                            // Safari doesn't by itself, and then Escape would do nothing
   }, { class: 'more', 'aria-label': 'More: ' + title, 'aria-expanded': 'false' })
   const outside = event => { if (!wrap.contains(event.target)) close() }
   const close = () => {
     if (box.contains(document.activeElement)) open.focus({ preventScroll: true })
     box.hidden = true
     open.setAttribute('aria-expanded', false)
-    document.removeEventListener('click', outside, true)
+    document.removeEventListener('pointerdown', outside, true)
   }
   const wrap = h('div', { class: 'menu-wrap', onkeydown: event => { if (event.key === 'Escape') close() },
     onfocusout: event => { if (event.relatedTarget && !wrap.contains(event.relatedTarget)) close() } }, open, box)

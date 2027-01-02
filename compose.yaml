@@ -1,0 +1,136 @@
+# The whole hosted Deepcut on this machine: docker compose up --build, then https://localhost:8443
+# The certificate is made here, so the browser warns about it. Mail arrives at http://localhost:8025 and nowhere else.
+# docs/hosted.md says what each part is for. docker compose down -v forgets everything.
+name: deepcut
+
+x-careful: &careful
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: [/tmp]
+
+x-image: &image
+  image: deepcut:${RELEASE:-latest}                  # ops/deploy.sh sets it
+  build: &build { context: ., dockerfile: hosted/Dockerfile }
+
+services:
+  # Images are pinned, so what was checked is what runs. Look for newer ones before each release: docs/operations.md.
+  init:
+    image: python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+    network_mode: none
+    entrypoint: [sh, /init.sh]
+    volumes:
+      - ./hosted/init.sh:/init.sh:ro
+      - made:/out/done
+      - for-edge:/out/edge
+      - for-api:/out/api
+      - for-worker:/out/worker
+      - for-migrate:/out/migrate
+      - for-postgres:/out/postgres
+      - for-pgbouncer:/out/pgbouncer
+      - for-redis:/out/redis
+
+  edge:
+    <<: *careful
+    image: owasp/modsecurity-crs:nginx-alpine@sha256:9b03c9dc266f944e2383c8ed7d941ad02493cdc931b254122925d54e0861c76d    # nginx 1.30.9, Core Rule Set 4.32.0
+    depends_on: { api: { condition: service_healthy } }
+    networks: [public, private]
+    ports: ["127.0.0.1:8443:8443"]
+    entrypoint: []
+    command: [nginx, -c, /etc/edge/nginx.conf, -g, "daemon off;"]
+    volumes: ["for-edge:/run/deepcut:ro", "./edge:/etc/edge:ro"]
+    stop_signal: SIGQUIT                             # finishes what is on its way
+    stop_grace_period: 20s
+    healthcheck: { test: [CMD, curl, -fsSk, -o, /dev/null, "https://127.0.0.1:8443/robots.txt"], interval: 5s, start_period: 10s }
+
+  api:
+    <<: [*careful, *image]
+    deploy: { replicas: 2 }
+    depends_on: { migrate: { condition: service_completed_successfully }, pgbouncer: { condition: service_healthy }, redis: { condition: service_healthy } }
+    networks: [private, data]
+    environment: &api
+      PUBLIC_ORIGIN: https://localhost:8443
+      DATABASE_URL: postgresql://deepcut_api@pgbouncer:6432/deepcut?sslmode=verify-full&sslrootcert=/run/deepcut/ca.crt
+      DATABASE_URL_PASSWORD_FILE: /run/deepcut/api_password
+      SIGN_UP: ${SIGN_UP:-open}                      # without this line only invited people can make an account
+      REDIS_URL: rediss://redis:6379/0?ssl_ca_certs=/run/deepcut/ca.crt
+      REDIS_URL_PASSWORD_FILE: /run/deepcut/redis_password
+      LIBRARY_FINGERPRINT: ${LIBRARY_FINGERPRINT:-}     # from `python3 server/send.py https://...` on the computer that collects
+    volumes: ["for-api:/run/deepcut:ro"]
+    stop_grace_period: 30s
+    healthcheck: { test: [CMD, python, -c, "import ssl, urllib.request as u; u.urlopen('https://127.0.0.1:8000/readyz', context=ssl._create_unverified_context(), timeout=3)"], interval: 5s, start_period: 20s }
+
+  worker:
+    <<: [*careful, *image]
+    command: [python, -m, hosted.worker]
+    depends_on: { migrate: { condition: service_completed_successfully }, pgbouncer: { condition: service_healthy } }
+    networks: [data, outside]
+    environment:
+      PUBLIC_ORIGIN: https://localhost:8443
+      DATABASE_URL: postgresql://deepcut_worker@pgbouncer:6432/deepcut?sslmode=verify-full&sslrootcert=/run/deepcut/ca.crt
+      DATABASE_URL_PASSWORD_FILE: /run/deepcut/worker_password
+      COLLECT: ${COLLECT:-off}                       # docs/hosted.md says why
+      SMTP_URL: smtp://mail:1025?starttls=never       # only here, where mail goes nowhere. Anywhere else it is encrypted or not sent
+      MAIL_FROM: Deepcut <no-reply@localhost>
+    volumes: ["for-worker:/run/deepcut:ro"]
+    stop_grace_period: 30s
+    healthcheck: { test: [CMD, python, -m, hosted.worker, check], interval: 20s, start_period: 30s, start_interval: 2s }
+
+  migrate:
+    <<: *image
+    command: [python, -m, hosted.migrate]
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [data]
+    environment:
+      OWNER_DATABASE_URL: postgresql://deepcut_owner@postgres:5432/deepcut?sslmode=verify-full&sslrootcert=/run/deepcut/ca.crt
+      OWNER_DATABASE_URL_PASSWORD_FILE: /run/deepcut/owner_password
+      API_DB_PASSWORD_FILE: /run/deepcut/api_password
+      WORKER_DB_PASSWORD_FILE: /run/deepcut/worker_password
+    volumes: ["for-migrate:/run/deepcut:ro"]
+
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    depends_on: { init: { condition: service_completed_successfully } }
+    networks: [data]
+    command: [postgres, -c, ssl=on, -c, ssl_cert_file=/run/deepcut/tls.crt, -c, ssl_key_file=/run/deepcut/tls.key, -c, ssl_min_protocol_version=TLSv1.2, -c, hba_file=/etc/pg_hba.conf, -c, max_connections=60, -c, log_error_verbosity=terse]      # terse: without DETAIL, which can hold an email
+    environment: { POSTGRES_USER: deepcut_owner, POSTGRES_DB: deepcut, POSTGRES_PASSWORD_FILE: /run/deepcut/owner_password }
+    volumes: ["for-postgres:/run/deepcut:ro", "./hosted/pg_hba.conf:/etc/pg_hba.conf:ro", "database:/var/lib/postgresql/data"]
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, deepcut_owner, -d, deepcut], interval: 3s, start_period: 20s }
+
+  pgbouncer:
+    <<: *careful
+    image: edoburu/pgbouncer:latest@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [data]
+    entrypoint: [sh, -c, 'umask 077; for r in api worker; do printf "\"deepcut_%s\" \"%s\"\n" $$r "$$(cat /run/deepcut/$${r}_password)"; done > /tmp/users.txt; exec pgbouncer /etc/pgbouncer.ini']
+    volumes: ["for-pgbouncer:/run/deepcut:ro", "./hosted/pgbouncer.ini:/etc/pgbouncer.ini:ro"]
+    healthcheck: { test: [CMD, nc, -z, 127.0.0.1, "6432"], interval: 3s }
+
+  redis:
+    <<: *careful
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: "999"
+    depends_on: { init: { condition: service_completed_successfully } }
+    networks: [data]
+    entrypoint: [sh, -c, 'umask 077; { echo "requirepass $$(cat /run/deepcut/redis_password)"; echo port 0; echo tls-port 6379; echo tls-cert-file /run/deepcut/tls.crt; echo tls-key-file /run/deepcut/tls.key; echo tls-auth-clients no; echo maxmemory 64mb; echo maxmemory-policy volatile-ttl; echo save \"\"; echo dir /tmp; } > /tmp/redis.conf; exec redis-server /tmp/redis.conf']
+    volumes: ["for-redis:/run/deepcut:ro"]
+    healthcheck: { test: [CMD-SHELL, "REDISCLI_AUTH=$$(cat /run/deepcut/redis_password) redis-cli --tls --cacert /run/deepcut/ca.crt -h redis ping"], interval: 3s }
+
+  mail:                                              # shows mail instead of sending it
+    <<: *careful
+    image: axllent/mailpit:latest@sha256:6193f8a6c9c055a0534a217790bfd6249f03d8ae08c3a12b92f6816c66459b88
+    environment: { MP_DATABASE: /tmp/mail.db }
+    networks: [data, public]
+    ports: ["127.0.0.1:8025:8025"]
+
+networks:
+  public: {}
+  outside: {}
+  private: { internal: true }
+  data: { internal: true }
+
+volumes:
+  { database: , made: , for-edge: , for-api: , for-worker: , for-migrate: , for-postgres: , for-pgbouncer: , for-redis:  }

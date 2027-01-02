@@ -57,7 +57,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: curl -fsSL https://blood-lang.org/install.sh -o /tmp/install.sh && sh /tmp/install.sh --version 0.0.30
+      - run: engine/install-blood.sh
       - run: engine/build.sh
       - run: python -m unittest tests.test_engine tests.test_rank -v
       - run: python server/eval.py
@@ -74,3 +74,35 @@ jobs:
       - run: node tests/mood.test.js
       - run: node tests/path.test.js
       - run: node tests/app.e2e.js
+
+  browsers:                                             # every screen at phone sizes, by keyboard and for screen readers: docs/browsers.md
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]            # WebKit is the engine of Safari
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm install --no-save playwright@1.63.0 axe-core@4.14.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node tests/browsers.e2e.js ${{ matrix.browser }}
+      - run: pip install -r hosted/requirements.txt pytest httpx
+      - name: Signing in, against the real server
+        run: python -m pytest tests/hosted/test_accounts_page.py -v
+        env:
+          BROWSER: ${{ matrix.browser }}
+          TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres

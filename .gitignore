@@ -3,3 +3,8 @@ server/state/
 engine/deepcut-engine
 .blood/
 *.tmp
+.pytest_cache/
+backups/
+.env
+trial/settings
+state/

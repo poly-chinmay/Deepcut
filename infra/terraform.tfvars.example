@@ -1,0 +1,9 @@
+domain = "deepcut.example"
+zone   = "deepcut.example"
+email  = "you@example.com" # every alarm and every warning about cost goes here
+
+# The smaller bill (docs/deploy.md)
+# highly_available = false
+# copies           = { least = 1, most = 4 }
+# database_class   = "db.t4g.micro"
+# monthly_budget   = 280

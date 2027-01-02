@@ -19,22 +19,29 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
 
 /** asked: the user pressed a button for this, so say that nothing came of it. The header can be out of sight. */
 function failed(error, asked) {
+  if (error.status === 401) return signedOut()
+  if (error.wait && !asked) {
+    if (state.live === null) say(error.message)          // nothing to look at yet
+    return rest(error.wait)
+  }
   if (!error.offline) { console.warn(error); return say(error.message || 'Something went wrong on this page.', { stay: true }) }
   const isNews = state.live !== false
   Object.assign(state, { live: false, collector: null })
   drawSide()
   if (isNews) screens[state.view].update?.()
   planPoll()
-  if (asked) say('The server is off, so that did not work. Start it and try again.', { stay: true })
+  if (asked) say(isHosted() ? 'Deepcut can’t be reached, so that did not work. Try again in a moment.' : 'The server is off, so that did not work. Start it and try again.', { stay: true })
 }
 
 const loading = text => h('p', { class: 'loading', role: 'status' }, text)
 
 /** Takes the place of a screen whose answer did not come. */
 function problem(error, again) {
+  if (error.status === 401) { setTimeout(signedOut); return loading('One moment.') }      // after the caller has put this on the page
   if (!error.offline) return emptyState('That did not work.', error.message, 'Try again', again)
   failed(error)
-  const node = emptyState('This needs the Deepcut server.', 'Start it as shown above. This screen fills by itself then.', 'Try again', again)
+  const node = isHosted() ? emptyState('Deepcut can’t be reached.', 'This screen fills by itself when it can.', 'Try again', again)
+    : emptyState('This needs the Deepcut server.', 'Start it as shown above. This screen fills by itself then.', 'Try again', again)
   node.dataset.off = ''
   return node
 }
@@ -74,8 +81,9 @@ function drawDays({ days = [], goal = 1 }) {
 }
 
 function drawSide() {
-  const { onboarded, picks, length } = state.settings, { collector, live, counts } = state
+  const { picks, length } = state.settings, { collector, live, counts } = state, onboarded = state.settings.onboarded && !state.out
   drawSections()
+  drawAccount()
   for (const node of [...$('nav').children, ...$('lanes').children]) {
     if (node.dataset.view === state.view) node.setAttribute('aria-current', 'page')
     else node.removeAttribute('aria-current')
@@ -95,14 +103,16 @@ function drawSide() {
     $('doing').textContent = words[0]
     $('doing-more').textContent = [words[1], collector.added_today ? `${count(collector.added_today, 'good new video')} today.` : ''].filter(Boolean).join(' ')
     drawDays(collector)
-    $('collect').hidden = collector.state !== 'idle' || isOff(collector) || !picks.length
+    $('collect').hidden = collector.state !== 'idle' || collector.by_itself || isOff(collector) || !picks.length
   }
   $('counts').textContent = live && onboarded && counts?.videos
     ? count(counts.videos, 'video') + (state.engine ? `, ranked by an engine written in ${state.engine}` : '') : ''
 }
 
 function draw() {
-  if (!state.settings.onboarded) state.view = 'topics'
+  if (state.out) state.view = 'signin'
+  else if (state.view === 'signin' || (state.view === 'account' && !state.account)) state.view = 'feed'
+  if (!state.settings.onboarded && !['signin', 'account'].includes(state.view)) state.view = 'topics'
   for (const { id } of sections()) screens[id] = screens.feed
   if (!screens[state.view] || (isFeed() && state.view !== 'feed' && !sectionOf(state.view))) state.view = 'feed'
   drawn = drawing()
@@ -163,7 +173,10 @@ $('collect').addEventListener('click', async () => {
 })
 $('close-note').addEventListener('click', () => { const run = onNoteClose; say(''); run?.(); $('title').focus({ preventScroll: true }) })
 $('done').addEventListener('click', () => {
-  if (!state.settings.onboarded) change('settings', [{ onboarded: true, picks: state.settings.picks }])
+  if (!state.settings.onboarded) {
+    if (state.account) store.set('welcome', true)
+    change('settings', [{ onboarded: true, picks: state.settings.picks }])
+  }
   show('feed')
 })
 $('copy').addEventListener('click', async () => {
@@ -176,6 +189,10 @@ $('copy').addEventListener('click', async () => {
   }
 })
 for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel']) $('view').addEventListener(event, () => { state.touched = true }, { passive: true })
+// By keyboard, all of what has focus is in sight. Browsers leave it half outside a row that slides sideways, and Safari under the message bar.
+document.addEventListener('focusin', ({ target }) => {
+  if (target.matches(':is(a, button, input, summary):focus-visible')) target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+})
 addEventListener('popstate', () => { state.view = place.get().view ?? 'feed'; say(''); draw() })
 addEventListener('pageshow', event => { if (event.persisted) { markCards(); connect() } })     // Back from a video
 addEventListener('storage', event => { if (event.key?.startsWith('deepcut.' + OUTBOX)) { applyOutbox(); drawSide(); markCards() } })
@@ -185,6 +202,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) conn
 function start() {
   if (/Win/.test(navigator.platform)) $('command').textContent = 'start.bat'
   $('demo').hidden = !api.demo
+  recallAccount()
   recall()
   state.view = place.get().view ?? 'feed'
   // Without anything remembered, wait a moment for the server instead of showing the first run to everyone.
@@ -192,6 +210,6 @@ function start() {
   else { $('title').textContent = 'Deepcut'; $('view').replaceChildren(loading('Starting.')) }
   const { opened: video } = place.get()
   if (video && isStarted(video.id)) askAfter(video)
-  connect().then(() => { if (!state.topics.length) draw() })
+  connect().then(() => { if (!state.topics.length && !state.out) draw() })
 }
 start()

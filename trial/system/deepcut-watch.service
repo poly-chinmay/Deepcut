@@ -1,0 +1,7 @@
+[Unit]
+Description=Looks for trouble in Deepcut
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/deepcut/trial/watch.sh

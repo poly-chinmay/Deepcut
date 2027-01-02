@@ -208,13 +208,14 @@ class Personal(LibraryCase):
     def test_taste_fades_and_learns_from_what_you_do(self):
         lib, now = self.lib, time.time()
         lib.rate("a", "alpha", True); lib.started("b", True); lib.save("b", True); lib.started("c", True)
-        for n in (1, 2, 3): lib.db.execute("INSERT INTO shown VALUES ('d', ?)", (library.day_of(now) - n,))
+        with lib.change() as db:
+            for n in (1, 2, 3): db.execute("INSERT INTO shown (video, day) VALUES ('d', ?)", (library.day_of(now) - n,))
         weights = lambda: {i: h["weight"] for i, h in lib.personal_input()["habits"].items()}
         self.assertEqual(weights(), {"b": .4, "c": .2, "d": -.1})
         lib.put_test({"id": "t", "answers": {"c": False, "a": False}, "done_at": now})
         self.assertEqual(weights()["c"], -.5)
         self.assertNotIn("a", weights())
-        lib.db.execute("UPDATE ratings SET at = ?", (now - 45 * 86400,)); lib.db.execute("UPDATE saved SET at = ?", (now - 4000 * 86400,))
+        with lib.change() as db: db.execute("UPDATE ratings SET at = ?", (now - 45 * 86400,)); db.execute("UPDATE saved SET at = ?", (now - 4000 * 86400,))
         self.assertEqual(lib.personal_input()["ratings"]["a"]["weight"], .5)
         self.assertEqual(weights()["b"], .2)                         # it was also opened, today
 

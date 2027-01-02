@@ -1,0 +1,131 @@
+name: Hosted
+# The version for many people (docs/hosted.md). Nothing here signs in to a cloud, puts anything online or asks YouTube for anything.
+on:
+  push:
+    branches: [main, product]
+  pull_request:
+    paths: [hosted/**, infra/**, load/**, edge/**, server/**, engine/**, app/**, data/**, tests/hosted/**, tests/test_library.py, trial/**, ops/**, compose.yaml, .dockerignore, .github/workflows/hosted.yml]
+permissions:
+  contents: read
+concurrency:
+  group: hosted-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["127.0.0.1:55432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["127.0.0.1:56379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:55432/postgres
+      TEST_REDIS_URL: redis://127.0.0.1:56379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: hosted/requirements.txt }
+      - run: pip install -r hosted/requirements.txt pytest httpx pip-audit
+      - run: python -m pytest tests/hosted -v --ignore tests/hosted/test_edge.py
+      - name: Known holes in the libraries
+        run: pip-audit -r hosted/requirements.txt
+
+  edge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r hosted/requirements.txt pytest httpx
+      - run: python -m pytest tests/hosted/test_edge.py -v --noconftest
+
+  whole:                                                # every part together, as on one's own machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f hosted/Dockerfile -t deepcut .
+      - run: docker build --build-context hosted=hosted -t deepcut-pooler infra/pooler
+      - run: docker compose --profile edge up --no-build --wait --wait-timeout 180
+      - name: The app opens, and nobody gets in without signing in
+        run: |
+          curl -fsSk https://localhost:8443/ | grep -qi '<title>'
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/api/state)" = 401
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/readyz)" != 200
+      - name: The same on a rented server, and unfinished legal pages don't go online
+        env: { COMPOSE_FILE: "compose.yaml:trial/compose.yaml", COMPOSE_PROJECT_NAME: trial, DOMAIN: deepcut.test, MAIL_FROM: no-reply@deepcut.test, SMTP_URL: "smtp://mail.test:2587", HTTP_PORT: "8080", HTTPS_PORT: "8444" }
+        run: |
+          mkdir -p state/watch && touch state/mail-password
+          docker compose up -d --no-build --wait --wait-timeout 180 edge
+          there() { curl -sk --noproxy deepcut.test -o /dev/null -w '%{http_code}' --resolve deepcut.test:8444:127.0.0.1 --resolve deepcut.test:8080:127.0.0.1 "$@"; }
+          test "$(there https://deepcut.test:8444/up)" = 200
+          test "$(there http://deepcut.test:8080/x)" = 301
+          for i in $(seq 20); do there https://deepcut.test:8444/up; done | grep -q 429         # has a limit, and not the one for signing in:
+          test "$(there -H 'X-Feed: 1' -H 'Origin: https://deepcut.test' -H 'Content-Type: application/json' -d '{"email":"a@example.com"}' https://deepcut.test:8444/api/account/code)" = 202
+          docker compose exec -T edge sh /etc/trial/edge.sh again
+          touch state/watch/trouble && test "$(there https://deepcut.test:8444/up)" = 503
+          docker compose down -v
+          printf 'SERVER=root@127.0.0.1\nDOMAIN=deepcut.example\n' > /tmp/settings
+          echo '<mark>[DATE]</mark>' >> hosted/pages/terms.html
+          ! SETTINGS=/tmp/settings trial/send.sh 2> /tmp/said && grep -q "aren't finished" /tmp/said
+          git checkout hosted/pages/terms.html
+      - if: failure()
+        run: docker compose --profile edge ps -a && docker compose --profile edge logs --tail 50
+      - if: always()
+        run: docker compose --profile edge down -v
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r hosted/requirements.txt pytest httpx
+      - name: A mailed code, a lost database, and releases that go back
+        run: python -m pytest tests/hosted/test_ops.py -v -s
+        env: { TEST_STACK: "1" }
+
+  cloud:                                                # the plan for AWS, checked against a pretend one
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: { CHECKPOINT_DISABLE: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Terraform
+        run: |
+          curl -fsSLo /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip
+          echo "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  /tmp/terraform.zip" | sha256sum -c
+          sudo unzip -qo /tmp/terraform.zip terraform -d /usr/local/bin
+      - run: terraform -chdir=infra fmt -check -recursive
+      - run: terraform -chdir=infra init -backend=false -input=false
+      - run: terraform -chdir=infra validate
+      - run: terraform -chdir=infra test
+      - run: GOBIN=/tmp/bin go install github.com/terraform-linters/tflint@v0.66.0 && cd infra && /tmp/bin/tflint
+      - run: pip install checkov==3.4.20 && checkov -d infra --config-file infra/.checkov.yaml
+      - run: shellcheck infra/*.sh infra/pooler/*.sh ops/*.sh trial/*.sh trial/deepcut engine/*.sh
+
+  load:                                                 # only whether the load test works. A shared machine says nothing about speed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["127.0.0.1:55432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r hosted/requirements.txt
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light pgbouncer redis-server && sudo systemctl stop nginx pgbouncer redis-server
+      - run: GOBIN=/tmp/bin go install go.k6.io/k6/v2@v2.4.0
+      - run: engine/install-blood.sh && engine/build.sh native
+      - run: PATH=/tmp/bin:$PATH python load/run.py --copies 1 --rates 1,2 --seconds 10 --people 30 --check
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:55432/postgres

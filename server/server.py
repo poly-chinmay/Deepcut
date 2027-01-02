@@ -9,6 +9,7 @@ from ask import candidates
 from engine import Engine, make_request
 from library import Library, Refused, topics_ok
 from rank import DEFAULTS, MAX_SECS
+from send import Sender
 from tastetest import TasteTest
 
 HERE = Path(__file__).resolve().parent
@@ -230,7 +231,7 @@ class Server(ThreadingHTTPServer):
         try:
             self.app, self.engine = Path(app).resolve(), engine or Engine()
             self.library = Library(Path(state_dir) / "library.db", topics, channels or {}, seed)
-            self.tastetest, self.collector = TasteTest(self.library, self.engine), collector(self.library)
+            self.tastetest, self.collector, self.sender = TasteTest(self.library, self.engine), collector(self.library), Sender(self.library, state_dir)
         except BaseException:
             self.server_close()
             raise
@@ -245,6 +246,7 @@ class Server(ThreadingHTTPServer):
 
     def finish(self):
         self.collector.stop()
+        self.sender.stop()
         self.server_close()
         self.library.close()
 
@@ -271,6 +273,7 @@ def main():
         server = Server(port, folder, topics, channels)
         try:
             server.collector.start()
+            server.sender.start()                                    # does nothing until an address is set: server/send.py
             print(f"Deepcut is running on http://127.0.0.1:{port}. Ranking with {server.engine.name}. Press Ctrl+C to stop.", flush=True)
             server.serve_forever()
         finally:

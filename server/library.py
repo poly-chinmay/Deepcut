@@ -157,7 +157,9 @@ def next_visit(dates, at):
 
 
 class Library:
-    """Thread-safe. A method that changes things either saves all of its changes or none."""
+    """Thread-safe. A method that changes things either saves all of its changes or none. hosted/library.py runs the same SQL on
+    Postgres, so names in an ON CONFLICT clause say which table they are from."""
+    WELCOME = "channel NOT IN (SELECT channel FROM rules WHERE rule = 'block')"      # which waiting videos may come in
 
     def __init__(self, path, topics, channels, seed=None):
         """topics: server/topics.json. channels: server/channels.json. seed: path of data/library.json, used only when empty."""
@@ -265,11 +267,11 @@ class Library:
             channel_id, name = text_or_none(v.get("channel_id")) or channel[0], text_or_none(v.get("channel")) or text_or_none(channel[1])
             if channel_id: self.learn_channel(v["id"], channel_id, name)
             self.db.execute("""INSERT INTO videos (id, title, channel, channel_id, views, secs, published_at, snippet, unit) VALUES (?,?,?,?,?,?,?,?,?)
-                ON CONFLICT (id) DO UPDATE SET title = excluded.title, channel = coalesce(excluded.channel, channel),
-                channel_id = coalesce(excluded.channel_id, channel_id), views = coalesce(excluded.views, views), secs = coalesce(excluded.secs, secs),
-                snippet = coalesce(excluded.snippet, snippet),
-                published_at = CASE WHEN unit IS NULL OR excluded.unit < unit THEN coalesce(excluded.published_at, published_at) ELSE published_at END,
-                unit = CASE WHEN unit IS NULL OR excluded.unit < unit THEN coalesce(excluded.unit, unit) ELSE unit END""",
+                ON CONFLICT (id) DO UPDATE SET title = excluded.title, channel = coalesce(excluded.channel, videos.channel),
+                channel_id = coalesce(excluded.channel_id, videos.channel_id), views = coalesce(excluded.views, videos.views), secs = coalesce(excluded.secs, videos.secs),
+                snippet = coalesce(excluded.snippet, videos.snippet),
+                published_at = CASE WHEN videos.unit IS NULL OR excluded.unit < videos.unit THEN coalesce(excluded.published_at, videos.published_at) ELSE videos.published_at END,
+                unit = CASE WHEN videos.unit IS NULL OR excluded.unit < videos.unit THEN coalesce(excluded.unit, videos.unit) ELSE videos.unit END""",
                 (v["id"], title, name, channel_id,
                  whole(v.get("views")), whole(v.get("secs")), published, text_or_none(v.get("snippet"), 500), unit))
             ids.append(v["id"])
@@ -304,10 +306,10 @@ class Library:
                 self.db.execute("DELETE FROM channels WHERE id = ?", old)
         dates = dates or [r[0] for r in self.db.execute("SELECT published_at FROM videos WHERE channel_id = ?", (channel_id,))]
         self.db.execute("""INSERT INTO channels (id, name, handle, at, next_at) VALUES (?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET
-            name = CASE WHEN excluded.at IS NULL THEN coalesce(name, excluded.name) ELSE coalesce(excluded.name, name) END,
-            handle = CASE WHEN excluded.at IS NULL THEN coalesce(handle, excluded.handle) ELSE coalesce(excluded.handle, handle) END,
-            at = coalesce(excluded.at, at),
-            next_at = CASE WHEN excluded.at IS NULL THEN next_at ELSE excluded.next_at END""",
+            name = CASE WHEN excluded.at IS NULL THEN coalesce(channels.name, excluded.name) ELSE coalesce(excluded.name, channels.name) END,
+            handle = CASE WHEN excluded.at IS NULL THEN coalesce(channels.handle, excluded.handle) ELSE coalesce(excluded.handle, channels.handle) END,
+            at = coalesce(excluded.at, channels.at),
+            next_at = CASE WHEN excluded.at IS NULL THEN channels.next_at ELSE excluded.next_at END""",
             (channel_id, name, handle, at and int(at), next_visit(dates, at) if at else 0))
 
     def link(self, topic_id, channel_id, name, handle, source):
@@ -423,7 +425,7 @@ class Library:
         with self.change() as db:
             db.execute("DELETE FROM waiting WHERE id IN (SELECT id FROM videos) OR channel NOT IN (SELECT channel FROM links)")
             by_topic, count = {t: [] for t in topic_ids}, {}
-            for i, channel, topic in db.execute("SELECT id, channel, topic FROM waiting WHERE channel NOT IN (SELECT channel FROM rules WHERE rule = 'block') ORDER BY score DESC, id"):
+            for i, channel, topic in db.execute(f"SELECT id, channel, topic FROM waiting WHERE {self.WELCOME} ORDER BY score DESC, id"):
                 if topic not in by_topic or count.get(channel, 0) >= per_channel: continue
                 count[channel] = count.get(channel, 0) + 1
                 by_topic[topic].append(i)

@@ -18,7 +18,7 @@ screens.topics = {
     $('title').textContent = isFirst ? 'What do you want to go deep on?' : 'Topics'
     const input = h('input', { id: 'name', autocomplete: 'off', maxlength: 60, placeholder: 'For example, compiler design' })
     $('view').replaceChildren(
-      isFirst && h('p', { class: 'intro' }, 'Pick a few topics. Deepcut fills this page with small, lasting videos on them, and says why each one is there. The number is how many videos it already has.') || '',
+      isFirst && h('p', { class: 'intro' }, state.account ? 'Welcome to Deepcut. ' : '', 'Pick a few topics. Deepcut fills this page with small, lasting videos on them, and says why each one is there. The number is how many videos it already has.') || '',
       field('Add your own topic', 'Add topic', () => addTopic(input), input, { id: 'add' }), h('div', { class: 'groups', id: 'groups' }))
     this.update(true)
   },
@@ -33,7 +33,7 @@ screens.topics = {
     this.drawn = now
     $('add').hidden = !state.live
     $('groups').replaceChildren(...[...groups(state.topics.filter(t => !t.section))].map(([name, topics]) => h('section', { class: 'group' }, h('h2', {}, name), h('ul', {}, topics.map(topicItem)))))
-    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState('Deepcut is not running yet.', 'Start the server as shown above. Your topics appear here by themselves.') : loading('Getting the topics.'))
+    if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState(...isHosted() ? ['Deepcut can’t be reached.', 'Your topics appear here by themselves when it can.'] : ['Deepcut is not running yet.', 'Start the server as shown above. Your topics appear here by themselves.']) : loading('Getting the topics.'))
     if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   },
 }

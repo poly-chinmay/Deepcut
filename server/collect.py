@@ -30,6 +30,7 @@ FIRST_LOOK = 40                             # but a topic with nothing in it yet
 FRESH = 14 * DAY                            # a good video this new never waits
 PER_CHANNEL = 10                            # the most one channel takes from the reserve at a time
 RESERVE = 3000                              # with this many waiting, shared by the topics, only new uploads are read, which saves channels for later
+NEED_HOLDS = 3 * DAY                        # without news from the online Deepcut for so long, all of GOAL is collected again
 MISSED = 3                                  # days whose gap the reserve still fills
 FEW = 3                                     # a found channel with fewer good videos than this is dropped
 ENOUGH_GOOD = 10                            # a channel with this many good new videos also gets its most watched ones read
@@ -143,7 +144,7 @@ class Collector:
         by_time = lambda rows: [job for _, job in sorted(rows, key=lambda r: r[0])]
         empty, wanted, new, due, old, deep = [], [], [], [], [], []
         lists, reads, waiting = self.kept["lists"], self.kept["reads"], self.library.waiting()
-        growing = {t["id"] for t, *_ in rows if self.grow and waiting.get(t["id"], 0) < RESERVE / len(rows)}
+        growing = {t["id"] for t, *_ in rows if self.grow and waiting.get(t["id"], 0) < RESERVE / len(rows) and self.needed(t["id"])}
         for t, channels, searches in rows:
             read = {s["query"]: s["fetched_at"] for s in searches if when(s["fetched_at"])}
             pages = sorted((when(c["fetched_at"]), c["id"], c["name"]) for c in channels)
@@ -218,12 +219,22 @@ class Collector:
 
     # How many to keep
 
+    def needed(self, topic_id):
+        """0 to 1: how much of a topic's new videos this computer still has to find. 1, unless the online Deepcut said otherwise in
+        the last days because people bring some themselves (send.py)."""
+        said = self.library.get_kv("needed") or {}
+        return min(1, max(0, said["topics"].get(topic_id, 1))) if said.get("at", 0) > self.now() - NEED_HOLDS else 1
+
+    def goal(self):
+        active = self.active()
+        return round(GOAL * sum(map(self.needed, active)) / len(active)) if active else GOAL
+
     def missing(self):
         """Videos until today's goal, plus what the last days fell short of it."""
-        today = day_of(self.now())
+        today, goal = day_of(self.now()), self.goal()
         counts = {int(d): n for d, n in self.kept["days"].items()}
         past = range(max(min(counts, default=today), today - MISSED), today)
-        return max(0, GOAL + min(GOAL, max(0, sum(GOAL - counts.get(d, 0) for d in past))) - counts.get(today, 0))
+        return max(0, goal + min(goal, max(0, sum(goal - counts.get(d, 0) for d in past))) - counts.get(today, 0))
 
     def count(self, n):
         today = str(day_of(self.now()))
@@ -233,7 +244,7 @@ class Collector:
         """When there is nothing to read, the reserve brings today's count up to the goal."""
         n = self.missing() if self.grow else 0
         if not n: return
-        got = self.library.add_waiting(n, self.active(), PER_CHANNEL)
+        got = self.library.add_waiting(n, [t for t in self.active() if self.needed(t)], PER_CHANNEL)
         if got: self.count(got); self.keep()
 
     def active(self):
@@ -413,5 +424,5 @@ class Collector:
             else: state, message = "idle", "Everything is up to date."
             return {"state": state, "message": message, "resting_until": k["rest_until"] if resting else None,
                     "searches_left": self.left("search"), "pages_left": self.left("channel"),
-                    "added_today": k["days"].get(str(day_of(now)), 0), "goal": GOAL, "waiting": sum(n for t, n in self.library.waiting().items() if t in self.active()),
+                    "added_today": k["days"].get(str(day_of(now)), 0), "goal": self.goal(), "waiting": sum(n for t, n in self.library.waiting().items() if t in self.active()),
                     "days": [{"day": datetime.date.fromordinal(d).isoformat(), "count": k["days"].get(str(d), 0)} for d in range(day_of(now) - 6, day_of(now) + 1)], "queued": len(jobs), "done": self.done, "last_at": k["last_at"]}
