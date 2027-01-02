@@ -11,7 +11,7 @@ SIZE=${SIZE:-Standard_B2ats_v2}                          # free for 12 months wi
 get() { az "$@" --only-show-errors --output tsv; }
 quiet() { az "$@" --only-show-errors --output none; }
 
-[ "$(get account show --query state)" = Enabled ] || { echo "Sign in first: az login --use-device-code" >&2; exit 2; }
+[ "$(get account show --query state)" = Enabled ] || { echo "Sign in first: az login" >&2; exit 2; }
 
 case ${1:-} in
 server)
