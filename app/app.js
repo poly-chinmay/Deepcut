@@ -8,7 +8,7 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
   clearTimeout(noteTimer)
   onNoteClose = onclose
   const hadFocus = $('bar').contains(document.activeElement)
-  $('note').textContent = text
+  $('note').textContent = noEmoji(text)
   $('note-acts').replaceChildren(...actions.map(([label, run]) => button(label, () => { say(''); run() })))
   // Only hidden from sight: screen readers need the message area to exist before its text changes.
   $('bar').classList.toggle('sr', !text)
@@ -59,7 +59,7 @@ function drawSections() {
   for (const node of shown) node.remove()
   nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, icon(t.id), t.name)))
   // On a small screen the bar at the bottom has no room for them, so there they sit above the videos.
-  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
+  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, { id: 'learn', name: 'Learn' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
 }
 
 /** A bar for each of the last 7 days. A full one means the day's goal was reached. */
@@ -81,7 +81,7 @@ function drawSide() {
     else node.removeAttribute('aria-current')
   }
   $('nav').hidden = !onboarded
-  $('lanes').hidden = !onboarded || !isFeed() || !sections().length
+  $('lanes').hidden = !onboarded || !(isFeed() || state.view === 'learn')
   $('go').hidden = state.view !== 'topics' || !state.topics.length
   $('saved-count').textContent = state.actions.saved.length || ''
   $('length').hidden = !onboarded || !isFeed()
@@ -113,7 +113,7 @@ function draw() {
 }
 
 function show(view) {
-  if (view !== state.view) place.push({ view })
+  if (view !== state.view || place.get().path) place.push({ view })
   state.view = view
   say('')
   draw()

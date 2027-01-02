@@ -70,7 +70,7 @@ class Endpoints(ServerCase):
         self.assertEqual(set(state), {"version", "engine", "topics", "settings", "collector", "actions", "counts"})
         self.assertEqual((state["version"], state["engine"], state["counts"]), (2, "Python", {"videos": 52, "channels": 1}))
         self.assertEqual(state["topics"][0], {"id": "alpha", "name": "Alpha", "group": "Tests", "custom": False, "count": 52, "at": NOW})
-        self.assertEqual(state["actions"], {"ratings": {}, "saved": [], "started": [], "watched": [], "channels": {}})
+        self.assertEqual(state["actions"], {"ratings": {}, "saved": [], "started": [], "watched": [], "channels": {}, "paths": {}})
 
     def test_feed(self):
         data = self.get("feed?topics=alpha,beta,nope")
@@ -95,6 +95,22 @@ class Endpoints(ServerCase):
         self.assertEqual([(v["id"], v["topic"]) for v in self.get("state")["actions"]["saved"]], [(seen["id"], "alpha")])
         self.post("rate", {"id": bad["id"], "topic": "alpha", "good": None})
         self.assertIn(bad["id"], [v["id"] for v in self.feed()])
+
+    def test_learning_paths(self):
+        bad, hidden, seen, *_ = self.feed()
+        self.post("rate", {"id": bad["id"], "topic": "alpha", "good": False})
+        self.post("watched", {"id": seen["id"], "on": True})
+        self.post("channel", {"id": hidden["channel_id"], "rule": "block"})
+        found = self.get("path?topic=alpha")["videos"]
+        self.assertTrue({bad["id"], seen["id"]} <= {v["id"] for v in found}, "what was watched is still part of the topic")
+        self.assertNotIn(hidden["channel_id"], {v["channel_id"] for v in found})
+        self.assertEqual(found[0]["topic"], "alpha")
+        for path in ("path", "path?topic=nope"): self.assertEqual(self.call("GET", "/api/" + path)[0], 404)
+        self.post("path", {"topic": "alpha", "path": {"steps": [{"name": "One", "videos": [seen["id"]]}], "out": []}})
+        self.assertEqual(self.get("state")["actions"]["paths"]["alpha"]["steps"][0]["videos"][0]["title"], seen["title"])
+        self.assertEqual(self.call("POST", "/api/path", {"topic": "alpha"})[0], 400)
+        self.post("path", {"topic": "alpha", "path": None})
+        self.assertEqual(self.get("state")["actions"]["paths"], {})
 
     def test_the_feed_moves_on_after_a_day(self):
         first = self.feed()[0]["id"]

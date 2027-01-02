@@ -12,7 +12,7 @@ const state = {
   live: null,              // null until the first answer, then whether the server answered the last time
   topics: [], feeds: {}, feedKey: '',
   settings: { picks: [], length: 'any', tuning: {}, onboarded: false },
-  actions: { ratings: {}, saved: [], started: [], watched: [], channels: {} },
+  actions: { ratings: {}, saved: [], started: [], watched: [], channels: {}, paths: {} },
   collector: null, counts: null, engine: '',
   view: 'feed',
   deck: [], shown: 0,      // the feed as drawn; newer rankings wait for the next draw
@@ -35,9 +35,12 @@ function take(data) {
     started: list(actions.started, isVideo),
     watched: list(actions.watched, id => typeof id === 'string'),
     channels: isObject(actions.channels) ? { ...actions.channels } : {},
+    paths: takePaths(actions.paths),
   }
   state.counts = isObject(data.counts) ? data.counts : null
 }
+const takePaths = paths => Object.fromEntries(Object.entries(isObject(paths) ? paths : {}).filter(([, p]) => isObject(p)).map(([id, p]) => [id, { at: p.at, out: list(p.out, x => typeof x === 'string'),
+  steps: list(p.steps, s => isObject(s) && typeof s.name === 'string').map(s => ({ name: s.name, videos: list(s.videos, isVideo) })).filter(s => s.videos.length) }]).filter(([, p]) => p.steps.length))
 const takeFeeds = feeds => Object.fromEntries(Object.entries(isObject(feeds) ? feeds : {}).map(([id, videos]) => [id, list(videos, isVideo)]))
 
 function remember() {
@@ -65,6 +68,7 @@ const APPLY = {
   started([id, on], { video } = {}) { state.actions.started = [...(on && isVideo(video) ? [video] : []), ...without(state.actions.started, id)] },
   watched([id, on]) { if (on) APPLY.started([id, false]); state.actions.watched = [...without(state.actions.watched, id), ...(on ? [id] : [])] },
   channel([id, rule], { name } = {}) { if (rule) state.actions.channels[id] = { rule, name }; else delete state.actions.channels[id] },
+  path([topic, path], { full } = {}) { if (path && full) state.actions.paths[topic] = full; else if (!path) delete state.actions.paths[topic] },   // full has the videos, path only their ids
   settings([changes]) { Object.assign(state.settings, changes) },
   shown() {},              // only the server needs to know
 }
@@ -85,7 +89,7 @@ function change(method, args, info) {
   if (method === 'settings' && earlier) args = [{ ...earlier.args[0], ...args[0] }]
   keep(method, args, info)
   for (const c of same) store.remove(c.key)
-  if (method !== 'settings') state.feedKey = ''           // the same topics now rank differently
+  if (method !== 'settings' && method !== 'path') state.feedKey = ''     // the same topics now rank differently
   remember()
   if (state.live !== false) return sync(method !== 'settings')
 }
