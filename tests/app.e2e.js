@@ -404,7 +404,7 @@ async function main() {
     const moment = page.locator('.moments .jump')
     await moment.waitFor()
     assert.match(await moment.getAttribute('href'), /&t=3725s$/)
-    assert.match(await moment.textContent(), /^1:02:05<img/)
+    assert.match(await moment.textContent(), /^Play from 1:02:05: <img/)
     await shot(page, 'moments')
     await page.getByLabel('Search all videos').fill('zzz')
     await page.getByText('Nothing for “zzz”.').waitFor()

@@ -190,6 +190,10 @@ What the edge allows one address. Many people can share one, so this only stops 
 
 [operations.md](operations.md): what to do when something is wrong, releases and going back, backups and putting them back, the support address, and a trial by invitation. `hosted/support.py` and `migrations/4*.sql` belong to it. Without `SIGN_UP=open` only invited people can make an account.
 
+## Phones and browsers
+
+[browsers.md](browsers.md) says which browsers work, what is checked on every push in Chromium, Firefox and WebKit, and what a person still has to try on a real phone.
+
 ## Run it
 
     docker compose up --build --wait            # then open https://localhost:8443

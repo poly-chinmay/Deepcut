@@ -16,7 +16,7 @@
   --vinyl: light-dark(#18131b, #4a4152);
   --sans: Archivo, system-ui, sans-serif;
   --display: Besley, Rockwell, Georgia, serif;
-  --side: max(clamp(16px, 4vw, 48px), (100% - 1240px) / 2);
+  --side: max(clamp(16px, 4vw, 48px), (100% - 1240px) / 2, env(safe-area-inset-left), env(safe-area-inset-right)); /* the insets: beside the camera of a phone held sideways */
 }
 /* A colour always stands for a topic. tone: the sleeve; on: what is printed on it; second: the other ink. */
 .ink-0 { --tone: light-dark(#f2542d, #a63414); --on: light-dark(#150805, #fff); --second: light-dark(#ffd3bf, #ffb294); }
@@ -29,7 +29,7 @@
 
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-html { scroll-padding: 24px 0 160px; } /* keeps focus clear of the dock */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding: 24px 0 160px; } /* keeps focus clear of the dock */
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--page); color: var(--text); font: 16px/1.45 var(--sans); }
 h1, h2, h3, p, ul, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
 ul { list-style: none; }
@@ -145,14 +145,14 @@ article h2 { margin: 14px 0 8px; }
 .meta, .why { font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
 .meta { margin-top: 2px; }
 .meta:has(+ .acts) { margin-bottom: 14px; }
-.jump { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--text); overflow-wrap: anywhere; text-decoration: none; }
+.jump { display: flex; gap: 8px; margin-top: 4px; padding-block: 4px; font-size: 14px; color: var(--text); overflow-wrap: anywhere; text-decoration: none; }
 .jump b { flex: none; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; }
 .jump:hover bdi { text-decoration: underline; text-underline-offset: 3px; }
 .moments { margin: 0 0 40px; }
 .moments ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px 32px; }
 .moments .jump { margin: 0; font-size: 16px; }
 .why { margin: 8px 0 14px; color: var(--text); }
-.why summary { cursor: pointer; list-style: none; }
+.why summary { margin-block: -4px; padding-block: 4px; cursor: pointer; list-style: none; }
 .why summary::-webkit-details-marker { display: none; }
 .why summary::after { content: 'Scores'; margin-left: 6px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .why[open] summary::after { content: 'Close'; }
@@ -436,7 +436,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #side { padding-block: 16px 10px; }
   #lanes { display: flex; }
   .to-test { display: block; }
-  #nav { position: fixed; z-index: 3; inset: auto 0 0; margin: 0; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: var(--bar); color: var(--bar-dim); border-top: 1px solid light-dark(#d5ced9, #2f2b33); }
+  #nav { position: fixed; z-index: 3; inset: auto 0 0; margin: 0; height: calc(62px + env(safe-area-inset-bottom)); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: var(--bar); color: var(--bar-dim); border-top: 1px solid light-dark(#d5ced9, #2f2b33); }
   #nav .icon { display: block; }
   #nav button, #nav button:hover { position: relative; flex-direction: column; gap: 3px; padding: 6px 0 4px; border-radius: 0; font-size: 12px; background: none; }
   #nav :is([data-section], [data-view=tonight], [data-view=learn], [data-view=test]) { display: none; }
@@ -445,6 +445,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #nav :focus-visible { outline-offset: -3px; }
   #saved-count { position: absolute; top: 4px; left: calc(50% + 8px); background: var(--bar-text); color: var(--bar); border-radius: 9px; padding: 0 5px; line-height: 1.35; }
   #saved-count:empty { display: none; }
+  body:has(#nav[hidden]) #go { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  body:has(#nav[hidden]) #bar:not(.sr):has(+ #go[hidden]) { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   body:has(#nav:not([hidden])) #dock { bottom: calc(62px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 599px) {
