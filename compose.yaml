@@ -69,10 +69,11 @@ services:
       DATABASE_URL: postgresql://deepcut_worker@pgbouncer:6432/deepcut?sslmode=verify-full&sslrootcert=/run/deepcut/ca.crt
       DATABASE_URL_PASSWORD_FILE: /run/deepcut/worker_password
       COLLECT: ${COLLECT:-off}                       # docs/hosted.md says why
-      SMTP_URL: smtp://mail:1025
+      SMTP_URL: smtp://mail:1025?starttls=never       # only here, where mail goes nowhere. Anywhere else it is encrypted or not sent
       MAIL_FROM: Deepcut <no-reply@localhost>
     volumes: ["for-worker:/run/deepcut:ro"]
     stop_grace_period: 30s
+    healthcheck: { test: [CMD, python, -m, hosted.worker, check], interval: 20s, start_period: 30s, start_interval: 2s }
 
   migrate:
     <<: *image
