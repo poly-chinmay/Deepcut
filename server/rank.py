@@ -3,8 +3,8 @@
 rank(request) -> response, in the format of docs/architecture.md. Pure functions, and every part of a score is a
 plain number you can inspect:
 
-    score = sum of weight * part, the same for everyone, + taste, a small nudge from your ratings and follows,
-            - seen, for the days your feed has shown it already
+    score = sum of weight * part, the same for everyone, + taste, a small nudge from your ratings, habits and follows,
+            - seen, for the days your feed has shown it already, - repeat, for the better videos of its channel in this feed
 
 Two habits keep both versions equal. Text is compared after fold(), which uses a fixed table instead of everything
 Unicode can do. Numbers are added one by one (Python's sum() changed in 3.12) and rounded half up by thousandths().
@@ -19,6 +19,7 @@ MAX_SECS = 5 * 3600                        # no all-day streams or loops
 DEPTH_SECS, LONG_SECS = 8 * 60, 45 * 60    # depth grows from 0 to 1 between these lengths
 FOLLOW = .10
 SEEN, MOST_SEEN = .08, 10                   # taken off for each earlier day the feed showed a video, so the top does not stand still
+REPEAT = .10                               # taken off for each better video of the same channel, so one channel can't fill the top
 FOCUSED = .5                               # from this share of on-topic titles, a channel counts as being about the topic
 SAME_TITLE = .7                            # share of title words in common that counts as the same talk
 MOST_TASTE = 12
@@ -32,7 +33,7 @@ LIMITS = dict(match=(0, 1), found=(0, 1), niche=(0, 1), lasting=(0, 1), depth=(0
 # The most each kind of taste can move a score. The full swing (2 * .10) stays under what a title match
 # is worth over a description match (.65 * .35 = .23), so taste alone never outranks being on topic.
 TASTE = dict(channels=.05, words=.025, lengths=.025)
-# Imaginary neutral ratings added to each average, so one or two real ratings move little.
+# Imaginary neutral ratings, each of full weight, added to each average, so one or two real ratings move little.
 DOUBT = dict(channels=2, words=3, lengths=5)
 
 # Phrases, looked for in folded text. | is the edge of a word, N a digit, D a whole number, . any character,
@@ -212,37 +213,47 @@ def traits(name, words, secs):
     return dict(channels=[name] if name else [], words=told, lengths=size)
 
 
-def learn(ratings):
-    """({kind: {trait: {videoId: 1 or -1}}}, {folded channel name: the name to show})"""
+def hundredths(weight, low):
+    """Weights count in whole hundredths, so that both versions add them up without rounding."""
+    return math.floor(min(1.0, max(low, weight)) * 100 + .5)
+
+
+def learn(ratings, habits):
+    """({kind: {trait: {videoId: (vote, rated)}}}, {folded channel name: the name to show}). A vote goes from -100 to 100.
+    Habits are what you did with a video you didn't rate."""
     votes, names = {kind: defaultdict(dict) for kind in TASTE}, {}
-    for id, r in ratings.items():
+    told = [(id, r, hundredths(get(r, "weight", float, 1.0), 0.0) * (1 if get(r, "good", bool, False) else -1), True) for id, r in ratings.items()]
+    told += [(id, r, hundredths(get(r, "weight", float, 0.0), -1.0), False) for id, r in habits.items() if id not in ratings]
+    for id, r, vote, rated in told:
         channel = get(r, "channel", str, "").strip(SPACE)
-        name, good = fold(channel).strip(SPACE), get(r, "good", bool, False)
+        name = fold(channel).strip(SPACE)
         for kind, found in traits(name, set(WORD.findall(fold(get(r, "title", str, "")))), get(r, "secs", float, 0.0)).items():
             for trait in found:
-                votes[kind][trait][id] = 1 if good else -1
+                votes[kind][trait][id] = vote, rated
         names[name] = min(names.get(name, channel), channel)
     return votes, names
 
 
 def effect(kind, votes):
-    return sum(votes) / (len(votes) + DOUBT[kind])
+    return sum(x for x, _ in votes) / (sum(abs(x) for x, _ in votes) + 100 * DOUBT[kind])
 
 
 def taste(video, votes):
     """(nudge, [(size, reason)]). A video's own rating is left out, so a like never counts as evidence for itself."""
     total, reasons = 0.0, []
     for kind, found in traits(video["name"], video["words"], video["secs"]).items():
-        effects = [(effect(kind, [x for id, x in votes[kind].get(t, {}).items() if id != video["id"]]), t) for t in found]
+        others = {t: [x for id, x in votes[kind].get(t, {}).items() if id != video["id"]] for t in found}
+        effects = [(effect(kind, others[t]), t) for t in found]
         if not effects:
             continue
         nudge = TASTE[kind] * add(e for e, _ in effects) / len(effects)
         total += nudge
         best, trait = max(effects)
+        liked = any(x > 0 and rated for x, rated in others[trait])             # say "liked" only when you said so
         if kind == "channels" and best > 0:
-            reasons.append((nudge, "from a channel you liked"))
+            reasons.append((nudge, "from a channel you liked" if liked else "from a channel you chose before"))
         elif kind == "words" and best > .25 and nudge > 0:                     # one like is not enough
-            reasons.append((nudge, 'shares "%s" with videos you liked' % trait))
+            reasons.append((nudge, 'shares "%s" with videos you %s' % (trait, "liked" if liked else "chose")))
         elif kind == "lengths" and best > .25 and trait != "long":             # long videos already say "45 minutes or longer"
             reasons.append((nudge, "a length you often like"))
     return total, reasons
@@ -253,7 +264,8 @@ def learned(votes, names):
     out = {}
     for kind, found in votes.items():
         rows = [dict(name=names[t] if kind == "channels" else t, effect=rounded(effect(kind, v.values()), 2),
-                     good=sum(x > 0 for x in v.values()), bad=sum(x < 0 for x in v.values())) for t, v in found.items()]
+                     good=sum(x > 0 and rated for x, rated in v.values()), bad=sum(x < 0 and rated for x, rated in v.values()),
+                     habits=sum(x != 0 and not rated for x, rated in v.values())) for t, v in found.items()]
         rows = sorted((r for r in rows if r["effect"]), key=lambda r: (-abs(r["effect"]), r["name"]))
         out[kind] = rows[:MOST_TASTE]
     return out
@@ -327,15 +339,17 @@ def feed(videos, topic, weights, n, per_channel):
     scored.sort(key=lambda s: (-s[0], s[1]["id"]))
     out, titles, count = [], [], defaultdict(int)
     for total, v, (_, parts, reasons) in scored:
-        if len(out) >= n:
+        if sum(s["score"] * 1000 >= total for s in out) >= n:                  # nothing that is left can get in
             break
         if v["owner"] and count[v["owner"]] >= per_channel or any(same_title(v["words"], t) for t in titles):
             continue
         titles.append(v["words"])
+        repeat = count[v["owner"]] * thousandths(REPEAT) if v["owner"] else 0
         count[v["owner"]] += 1
-        out.append(dict(id=v["id"], score=total / 1000, parts={k: rounded(x, 2) for k, x in parts.items()},
+        out.append(dict(id=v["id"], score=(total - repeat) / 1000, repeat=repeat / 1000, parts={k: rounded(x, 2) for k, x in parts.items()},
                         why=why(reasons, v["taste"][1]), taste=rounded(v["taste"][0]), seen=rounded(v["seen"])))
-    return out
+    out.sort(key=lambda s: (-s["score"], s["id"]))
+    return out[:max(0, math.ceil(n))]
 
 
 def rank(request):
@@ -350,7 +364,7 @@ def rank(request):
     watched, follow, block = (set(strings(request, k)) for k in ("watched", "follow", "block"))
     days = get(request, "seen", dict, {})
     days = {id: min(float(MOST_SEEN), max(0.0, need(days, id, float))) for id in days}
-    votes, names = learn(ratings)
+    votes, names = learn(ratings, get(request, "habits", dict, {}))
     peak = math.log10(weights["niche_views"])
 
     videos, seen = [], set()

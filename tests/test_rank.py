@@ -205,10 +205,32 @@ class Taste(unittest.TestCase):
                    ratings={str(i): rating(True, secs=1800) for i in range(3)})
         self.assertEqual({v["id"] for v in got if "a length you often like" in v["why"]}, {"a"})
 
+    def test_recent_ratings_count_more(self):
+        old = {f"o{i}": {**rating(True, channel="Geo"), "weight": .2} for i in range(3)}
+        self.assertEqual(ids(self.two({**old, "new": rating(True, channel="Rocks")})), ["b", "a"])
+
+    def test_habits_count_less_than_a_rating_and_hide_nothing(self):
+        pair = video("a", "Glacier ice", channel="Geo"), video("b", "Glacier rock", channel="Rocks")
+        did = lambda weight, channel: {**rating(True, channel=channel), "weight": weight}
+        got = feed(*pair, habits={"x": did(.4, "Rocks")})
+        self.assertEqual(ids(got), ["b", "a"])
+        self.assertIn("from a channel you chose before", got[0]["why"])
+        self.assertEqual(ids(feed(*pair, habits={"x": did(.4, "Rocks")}, ratings={"y": rating(True, channel="Geo")})), ["a", "b"])
+        self.assertEqual(ids(feed(*pair, habits={"a": did(-.1, "Geo"), "x": did(-.1, "Geo")})), ["b", "a"])
+        learned = ask(habits={"x": did(.4, "Rocks")}, ratings={"x": rating(False, channel="Geo")})["taste"]["channels"]
+        self.assertEqual([c["name"] for c in learned], ["Geo"])      # a rating replaces what was guessed from the same video
+
+    def test_one_channel_does_not_fill_the_top(self):
+        same = [video(f"a{i}", f"Glacier {w}", channel="Geo", channel_id="UCg") for i, w in enumerate(["ice", "moraine", "valley"])]
+        got = feed(*same, video("b", "Glacier rock", channel="Rocks", channel_id="UCr", views=3000), n=3)
+        self.assertEqual(ids(got)[:2], ["a0", "b"])
+        self.assertEqual([v["repeat"] for v in got], [0, 0, .1])
+        self.assertEqual([v["score"] for v in got], sorted((v["score"] for v in got), reverse=True))
+
     def test_what_was_learned(self):
         ratings = {"1": rating(True, "Moraine walk", "Geo", 600), "2": rating(True, "Moraine talk", " GEO", 700), "3": rating(False, "Lava walk", "Fire", 9000)}
         taste = ask(ratings=ratings)["taste"]
-        self.assertEqual(taste["channels"], [dict(name="GEO", effect=.5, good=2, bad=0), dict(name="Fire", effect=-.33, good=0, bad=1)])
+        self.assertEqual(taste["channels"], [dict(name="GEO", effect=.5, good=2, bad=0, habits=0), dict(name="Fire", effect=-.33, good=0, bad=1, habits=0)])
         self.assertEqual([w["name"] for w in taste["words"]], ["moraine", "lava"])                                   # "walk" is even, "talk" is common
         self.assertEqual([x["name"] for x in taste["lengths"]], ["short", "long"])
         many = ask(ratings={str(i): rating(True, f"word{i}", f"Channel {i}") for i in range(50)})["taste"]
