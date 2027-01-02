@@ -172,4 +172,5 @@ A deep cut is a track that few people have heard, so each video is a record in i
 - **The first video has a Play button.** Good, Not for me and Save are icons on the other cards, with their names for screen readers (`app/icons.js`, drawn from Lucide).
 - **Below 900 pixels, five places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). On wider screens all of them are in the header.
 - A video without a thumbnail gets a sleeve drawn from its id, so it always looks the same.
+- **No emoji anywhere**, also not in titles from YouTube: `h()` and `say()` take them out (`noEmoji` in `app/store.js`).
 - Besley is for names and titles, Archivo for everything else. Both are in `app/fonts/` (SIL Open Font License), because the extension and the demo load nothing from font sites.

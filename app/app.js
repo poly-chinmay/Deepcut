@@ -8,7 +8,7 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
   clearTimeout(noteTimer)
   onNoteClose = onclose
   const hadFocus = $('bar').contains(document.activeElement)
-  $('note').textContent = text
+  $('note').textContent = noEmoji(text)
   $('note-acts').replaceChildren(...actions.map(([label, run]) => button(label, () => { say(''); run() })))
   // Only hidden from sight: screen readers need the message area to exist before its text changes.
   $('bar').classList.toggle('sr', !text)

@@ -562,10 +562,14 @@ async function main() {
   await step('odd videos: long, right to left, no views, no channel, three digits', async () => {
     const odd = (id, rest) => ({ ...makeVideo('jazz', 'Jazz', 2), id, ...rest })
     mock.videos.jazz = [odd('odd1', { title: 'W'.repeat(100), channel: 'C'.repeat(90), views: 0, secs: 6660, published_at: Date.now() / 1000 - 400 * 86400 }),
-      odd('odd2', { title: 'مقدمة في قواعد البيانات', channel: 'قناة', views: 1 }), odd('odd3', { title: 'データベース入門', channel: null, channel_id: null, views: 5, published_at: null }), odd('odd4', { secs: 6660 })]
+      odd('odd2', { title: 'مقدمة في قواعد البيانات', channel: 'قناة', views: 1 }), odd('odd3', { title: 'データベース入門', channel: null, channel_id: null, views: 5, published_at: null }), odd('odd4', { secs: 6660 }),
+      odd('odd5', { title: '🚀 Rocket ❤️ 👩‍💻 talk™ 1️⃣ क्‍ष 🇮🇳', channel: 'Fire 🔥', views: 7 }), odd('odd6', { title: '🔥🔥', views: 8 })]
     await wake(page)
     await page.getByText('データベース入門').waitFor()
     assert.match(await page.locator('.grid li', { hasText: 'WWW' }).innerText(), /, 0 views, 1 year ago/)
+    assert.equal((await page.locator('h2 a', { hasText: 'Rocket' }).textContent()).trim(), 'Rocket talk™ 1 क्‍ष', 'no emoji')
+    await page.getByRole('link', { name: 'Untitled', exact: true }).waitFor()
+    assert.ok(!/(?![©®™])\p{Extended_Pictographic}/u.test(await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('[aria-label]')].map(n => n.ariaLabel).join())), 'no emoji anywhere')
     assert.equal(await page.getByText('مقدمة').evaluate(a => getComputedStyle(a).direction), 'rtl')
     assert.ok(await page.locator('.mins').evaluateAll(all => all.every(m => m.getBoundingClientRect().right <= m.parentElement.getBoundingClientRect().right)), 'minutes cut off')
   })
