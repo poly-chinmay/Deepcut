@@ -24,11 +24,12 @@ server)
         # A student account may only use a few regions. Of those, the nearest to India that has this size
         allowed=$(get policy assignment list --disable-scope-strict-match --query '[].parameters.listOfAllowedLocations.value[]' || true)
         place=
+        echo "Ask Azure where there is room, which takes a few minutes"
+        # Once for all regions, as each question takes as long as this one. Being closed in one zone of a region doesn't matter: the server asks for no zone
+        rooms=$(get vm list-skus --size "$SIZE" --resource-type virtualMachines --query "[?name=='$SIZE' && length(restrictions[?type=='Location'])==\`0\`].locations[]" | tr '[:upper:]' '[:lower:]')
         for region in centralindia southindia southeastasia uaenorth eastasia polandcentral germanywestcentral italynorth francecentral swedencentral westeurope northeurope koreacentral japaneast $allowed; do
             [ -z "$allowed" ] || echo "$allowed" | grep -qx "$region" || continue
-            echo "Is there room in $region?"
-            found=$(get vm list-skus --location "$region" --size "$SIZE" --resource-type virtualMachines --query "[?name=='$SIZE' && length(restrictions)==\`0\`].name")
-            if [ -n "$found" ]; then place=$region; break; fi
+            if echo "$rooms" | grep -qx "$region"; then place=$region; break; fi
         done
         [ -n "$place" ] || { echo "No region of this account has the size $SIZE." >&2; exit 1; }
         quiet group create --name $group --location "$place"
