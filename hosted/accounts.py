@@ -63,7 +63,7 @@ def enter(db, browser, email, hashed, device, old, agreed):
     """Uses up the code, makes the account if there is none, and replaces this browser's session."""
     now = int(time.time())
     if not db.execute("DELETE FROM codes WHERE browser = %s RETURNING 1", (browser,)).fetchone(): raise Refused(400, GONE)       # two at once: one gets in
-    person, email = db.execute("INSERT INTO people (email, created_at, seen_at) VALUES (%s, %s, %s) ON CONFLICT (lower(email)) DO UPDATE SET seen_at = excluded.seen_at RETURNING id, email", (email, now, now)).fetchone()
+    person, email = db.execute("INSERT INTO people (email, created_at, seen_at) VALUES (%s, %s, %s) ON CONFLICT (lower(email)) DO UPDATE SET seen_at = greatest(people.seen_at, excluded.seen_at) RETURNING id, email", (email, now, now)).fetchone()
     show(db, email=email)
     db.execute("DELETE FROM invited")                                # the database shows only this email's
     if agreed == legal.TERMS: db.execute("UPDATE people SET terms = %s, agreed_at = %s WHERE id = %s AND terms IS DISTINCT FROM %s", (agreed, now, person, agreed))
@@ -97,7 +97,7 @@ def find(database, secret):
         if now - seen >= SEEN:
             show(db, person=person)
             db.execute("UPDATE sessions SET seen_at = %s WHERE id = %s", (now, session))
-            db.execute("UPDATE people SET seen_at = %s WHERE id = %s", (now, person))
+            db.execute("UPDATE people SET seen_at = %s WHERE id = %s AND seen_at < %s", (now, person, now))       # never back: migrations/300_totals.sql counts each new week once
     return person, email, str(session)
 
 

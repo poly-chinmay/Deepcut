@@ -19,7 +19,7 @@ screens.feed = {
     state.shown = Math.min(Math.max(PAGE, place.get().shown ?? 0), state.deck.length)
     const section = sectionOf(state.view)
     $('title').textContent = section?.name ?? (shortList(names(state.settings.picks)) || 'Your feed')
-    const top = section ? [h('p', { class: 'intro about-section' }, section.about)] : [...(api.demo ? [introduction()] : []), shelf()]
+    const top = section ? [h('p', { class: 'intro about-section' }, section.about)] : [...(api.demo ? [introduction()] : store.get('welcome', x => x === true, false) ? [welcome()] : []), shelf()]
     watching.disconnect()
     document.body.className = ''
     if (!state.deck.length) return $('view').replaceChildren(...top, whyEmpty())
@@ -143,6 +143,18 @@ function introduction() {
     ' Deepcut ranked these in your browser just now. Press Good or Not for me on a few, and the feed learns. Press Scores to see why a video is here.'),
   h('div', { class: 'acts' }, button('Change topics', () => { close(); show('topics') }, { class: 'solid' }),
     button('Got it', () => { close(); $('title').focus({ preventScroll: true }) })))
+  return box
+}
+
+/** The same for someone who has just made an account on the hosted version, above their first feed. Only this browser remembers it. */
+function welcome() {
+  const close = () => { store.remove('welcome'); box.remove() }
+  const box = h('section', { class: 'hello', 'aria-labelledby': 'welcome' },
+    h('div', {}, h('h2', { id: 'welcome' }, 'Three things to know'), h('ul', {},
+      h('li', {}, 'The two thumbs, Good and Not for me, teach your feed. Scores tells you why a video is here.'),
+      h('li', {}, 'Videos open on YouTube. What you did not finish waits for you here.'),
+      h('li', {}, 'Tonight has one pick for this evening. Learn puts a topic in order, from the basics up.'))),
+    h('div', { class: 'acts' }, button('Got it', () => { close(); $('title').focus({ preventScroll: true }) }, { class: 'solid' }), button('Change topics', () => { close(); show('topics') })))
   return box
 }
 

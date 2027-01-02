@@ -173,7 +173,10 @@ $('collect').addEventListener('click', async () => {
 })
 $('close-note').addEventListener('click', () => { const run = onNoteClose; say(''); run?.(); $('title').focus({ preventScroll: true }) })
 $('done').addEventListener('click', () => {
-  if (!state.settings.onboarded) change('settings', [{ onboarded: true, picks: state.settings.picks }])
+  if (!state.settings.onboarded) {
+    if (state.account) store.set('welcome', true)
+    change('settings', [{ onboarded: true, picks: state.settings.picks }])
+  }
   show('feed')
 })
 $('copy').addEventListener('click', async () => {

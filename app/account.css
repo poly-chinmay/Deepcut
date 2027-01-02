@@ -21,6 +21,7 @@
 .wrong:empty { padding: 0; }
 .account-field:has([aria-invalid]) .line div { outline: 2px solid var(--text); }
 .said { font-size: 18px; font-weight: 600; margin-bottom: 20px; }
+.intro a { color: var(--text); text-underline-offset: 3px; }
 .intro b { color: var(--text); overflow-wrap: anywhere; }
 .promise { max-width: 64ch; margin-top: 8px; font-size: 15px; color: var(--dim); text-wrap: pretty; }
 .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

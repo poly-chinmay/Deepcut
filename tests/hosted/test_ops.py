@@ -100,20 +100,23 @@ def releases(run):
 @pytest.fixture
 def using(run):
     """Someone who looks and changes something all the time. Gives the list of what went wrong."""
-    c, stop, wrong, done = person(new("dan")), threading.Event(), [], []
+    c, stop, wrong, done, waits = person(new("dan")), threading.Event(), [], [], []
     def go():
         n = 0
         while not stop.wait(.1):
             n += 1
-            try: r = c.get("/api/account") if n % 2 else c.post("/api/settings", json={"length": "long"})
-            except httpx.HTTPError as e: wrong.append(type(e).__name__); continue
-            (done if r.status_code == 200 else wrong).append(r.status_code)
+            for again in (2, 1, 0):                                  # a 503 that says when to try again is tried twice more, as app/api.js does
+                try: r = c.get("/api/account") if n % 2 else c.post("/api/settings", json={"length": "long"})
+                except httpx.HTTPError as e: wrong.append(type(e).__name__); break
+                if r.status_code == 200: done.append(200); break
+                if r.status_code != 503 or not again: wrong.append(r.status_code); break
+                waits.append(503); time.sleep(int(r.headers["Retry-After"]))
     t = threading.Thread(target=go); t.start()
-    yield wrong, done
+    yield wrong, done, waits
     stop.set(); t.join()
 
 def test_releases(run, using):
-    wrong, done = using
+    wrong, done, waits = using
     def image(name, *lines): run("docker", "build", "-q", "-t", f"deepcut:{name}", "-", input="\n".join(["FROM deepcut:latest", *lines]))
     image("drill-good", "LABEL release=good"); image("drill-broken", 'CMD ["python", "-c", "raise SystemExit(1)"]')
     assert releases(run) == ["deepcut:latest"] * 3
@@ -123,6 +126,5 @@ def test_releases(run, using):
     assert failed.returncode == 1 and "goes on as before" in failed.stderr and releases(run) == ["deepcut:drill-good"] * 3
     began = time.time()
     run("ops/deploy.sh", "--back")
-    print(f"back in {time.time() - began:.0f} s, {len(done)} requests answered, wrong: {wrong}")
-    if wrong: print("\n".join(l for l in run("docker", "compose", "logs", "--no-log-prefix", "edge").stdout.splitlines() if '"status":5' in l))
-    assert releases(run) == ["deepcut:latest"] * 3 and len(done) > 50 and not wrong
+    print(f"back in {time.time() - began:.0f} s, {len(done)} requests answered, {len(waits)} after a wait, wrong: {wrong}")
+    assert releases(run) == ["deepcut:latest"] * 3 and len(done) > 50 and not wrong and len(waits) < len(done) / 20
