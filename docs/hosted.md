@@ -43,6 +43,7 @@ Three networks. `public`: the edge only. `private`: edge, api. `data`: api, work
 | **Accounts and personal data** | `hosted/identity.py`, `hosted/accounts.py`, `migrations/1*.sql`, `app/account.js`, `app/account.css`, `docs/privacy.md`, `tests/hosted/test_accounts*.py` |
 | **Edge and limits** | `edge/`, `hosted/limits.py`, retrying in `app/api.js` and `app/state.js`, `tests/hosted/test_limits*.py`, `tests/hosted/test_edge*.py` |
 | **Jobs** | `hosted/jobs.py`, `hosted/worker.py`, `hosted/mail.py`, `migrations/2*.sql`, `tests/hosted/test_jobs*.py` |
+| **Welcome and totals** | `hosted/about/`, `hosted/totals.py`, `migrations/3*.sql`, `welcome()` in `app/feed.js`, `tests/hosted/test_totals.py`, `tests/hosted/test_about.py` |
 | **Cloud and load** | `infra/`, `load/`, `.github/workflows/hosted.yml`, `docs/deploy.md` |
 
 Work on your own branch from `claude/project-thread-bmmypa`, and open the pull request against that branch. Need a change in another part's file? Make it small and name it in the pull request.
@@ -94,6 +95,8 @@ A job runs at least once, so doing it twice must do no harm. It is taken with `F
 
 **Accounts**: `people` (id, email, created_at, seen_at), and what the accounts part adds.
 
+**Totals**, about everybody together: `weeks`, one row a week. No role but the owner reads it, and the worker may call `totals()`.
+
 | Role | May |
 |---|---|
 | `deepcut_owner` | own the tables. Used only by `migrate.py` |
@@ -120,7 +123,13 @@ The calls of architecture.md, unchanged, each needing a session. Differences: `s
 
 **Signing in** is an emailed code of 8 digits: 10 minutes, one use, 5 tries, and only in the browser that asked for it (cookie `__Host-deepcut-code`), so a stranger can't use up someone's tries. No passwords, so there are none to steal. Passkeys can come later. **The session** is 32 random bytes in the cookie `__Host-deepcut` (Secure, HttpOnly, SameSite=Lax, Path=/). The database has only its SHA-256. It ends after 30 days without use and 90 days in any case, and is replaced at each sign-in.
 
+`/about.html` says what Deepcut does and is open to everyone, like the legal pages. Its looks are in `/about/`.
+
 The Chrome extension stays with the local version.
+
+## How many people come back
+
+`docker compose exec worker python -m hosted.totals` shows how many people used Deepcut in each week that is over, how many were new, and how many of those came back 1, 4 and 12 weeks later. The database counts by itself whenever `people.seen_at` moves into a new week, so **`seen_at` may never go back**, or someone counts twice. Numbers are rounded to 5, and groups under 10 are hidden by the database, not by the program. [privacy.md](privacy.md) says what this means for people.
 
 ## Legal pages
 

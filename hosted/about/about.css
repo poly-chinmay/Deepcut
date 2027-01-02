@@ -1,0 +1,39 @@
+/* What Deepcut does, for people who haven't signed in. Loaded after app.css, which has the colours, the fonts and the record. */
+.top { background: var(--tone); color: var(--on); padding-bottom: clamp(40px, 6vw, 80px); }
+.top .watch { background: var(--on); color: var(--tone); }
+.top .watch:hover { background: color-mix(in srgb, var(--on) 84%, var(--tone)); }
+header { display: flex; align-items: center; justify-content: space-between; padding: 18px var(--side); }
+.brand { color: inherit; text-decoration: none; }
+.opening { display: grid; gap: 40px 56px; align-items: center; padding: clamp(20px, 4vw, 52px) var(--side) 0; }
+h1 { font: 800 clamp(38px, 5.6vw, 68px)/1.04 var(--display); letter-spacing: -.035em; text-wrap: balance; }
+.opening p { margin-top: 22px; font-size: clamp(18px, 1.6vw, 21px); max-width: 46ch; text-wrap: pretty; }
+.opening p .watch, main p .watch { min-height: 52px; padding-inline: 26px; font-size: 17px; }
+.opening .tile { --w: .74; --out: 26cqw; }
+.opening .tile .disc { background-color: light-dark(#18131b, #0d0b0f); translate: none; }
+.opening .sleeve { background: var(--on); color: var(--tone); }
+
+main { display: grid; gap: clamp(56px, 8vw, 96px); padding: clamp(48px, 7vw, 88px) var(--side); }
+main h2 { font: 700 clamp(28px, 3vw, 38px)/1.12 var(--display); letter-spacing: -.025em; text-wrap: balance; }
+main h3 { margin: 0 0 6px; font-size: 19px; line-height: 1.25; }
+main :is(li, dd) { color: var(--dim); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
+main h3 { color: var(--text); }
+.about { margin-top: 12px; max-width: 66ch; font-size: 18px; line-height: 1.55; text-wrap: pretty; }
+.about + p:not(.about) { margin-top: 28px; }
+.about a, footer a { color: inherit; text-underline-offset: 3px; }
+
+.three-steps { margin: 28px 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 32px 40px; }
+.three-steps li { counter-increment: step; }
+/* The label of a record */
+.three-steps li::before { content: counter(step); display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 50%; background: var(--text); color: var(--page); font: 800 24px/1 var(--display); }
+.parts { margin-top: 28px; }
+.parts div { display: grid; gap: 2px 40px; padding: 16px 0; border-top: 1px solid var(--line); }
+.parts dt { font-size: 19px; font-weight: 650; }
+.ways { margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 32px 40px; }
+footer { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 20px var(--side) 48px; font-size: 15px; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; }
+
+@media (min-width: 760px) {
+  .three-steps { grid-template-columns: repeat(3, 1fr); }
+  .parts div { grid-template-columns: 260px 1fr; align-items: baseline; }
+}
+@media (min-width: 900px) { .opening { grid-template-columns: 1fr 1fr; } }

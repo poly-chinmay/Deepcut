@@ -3,7 +3,7 @@ import contextlib, json, logging, secrets, sys, time, traceback
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 from . import api, config, identity, legal, limits as limiting
@@ -14,6 +14,7 @@ from .limits import TooMany
 from engine import Engine
 
 ROOT = Path(__file__).resolve().parent.parent
+ABOUT = ROOT / "hosted" / "about"
 MAX_BODY = 20_000
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://i.ytimg.com; connect-src 'self'; "
@@ -97,6 +98,9 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app", limit
 
     app.include_router(identity.router)                              # before api.router, which answers everything else under /api
     app.include_router(api.router)
+    @app.api_route("/about.html", methods=["GET", "HEAD"])           # says what Deepcut does, to anyone
+    def about(): return FileResponse(ABOUT / "index.html")
+    app.mount("/about", StaticFiles(directory=ABOUT))
     app.mount("/legal", StaticFiles(directory=legal.PAGES))
     app.mount("/", StaticFiles(directory=static, html=True))
     app.add_middleware(Border, origin=origin)

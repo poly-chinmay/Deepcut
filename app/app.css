@@ -225,6 +225,8 @@ article h2 { margin: 14px 0 8px; }
 .hello { margin-bottom: 44px; display: flex; flex-wrap: wrap; gap: 16px 48px; align-items: center; justify-content: space-between; }
 .hello p { max-width: 68ch; flex: 1 1 320px; text-wrap: pretty; }
 .hello .acts { margin: 0; }
+.hello > div:first-child { flex: 1 1 320px; max-width: 68ch; }
+.hello ul { display: grid; gap: 6px; margin-top: 10px; text-wrap: pretty; }
 .shelf { margin-bottom: 48px; }
 .shelf > h2 { margin-bottom: 14px; }
 .shelf ul { display: grid; gap: 24px 28px; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }

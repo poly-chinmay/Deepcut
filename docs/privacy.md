@@ -6,7 +6,8 @@ This is for whoever runs or reads the hosted version. The local version has no a
 
 | What | Why | How long |
 |---|---|---|
-| Email, and when the account was made and last used | To sign in. It is used for codes and nothing else | Until the account is deleted |
+| Email | To sign in. It is used for codes and nothing else | Until the account is deleted |
+| When the account was made and last used | To show it, and to count how many people come back | Until the account is deleted |
 | The version of the terms agreed to, and when | To show that someone agreed | Until the account is deleted |
 | Topics, settings, ratings, saved, started and watched videos, followed and hidden channels, nights, learning paths, taste tests | To choose videos and continue where one was | Until the person removes it or deletes the account |
 | Which videos were shown, by day | So the feed moves on | 30 days, removed while using Deepcut |
@@ -14,11 +15,12 @@ This is for whoever runs or reads the hosted version. The local version has no a
 | A code to sign in, as a slow hash, without the email it is for | To check the code | 10 minutes, then the hourly sweep removes it |
 | The mail that carries the code: the email and the code | To send it | Until it is sent, or 10 minutes |
 | A topic that someone added, in lower case, **without who added it** | So two people with the same topic cost YouTube one request | Stays after the account is deleted |
+| How many people used Deepcut in a week, how many joined, and how many of those came back 1, 4 and 12 weeks later. **Totals only** | To know whether Deepcut is worth coming back to | Stays, because it says nothing about anyone |
 | Backups | To repair a broken database | 7 days |
 
-The last but one is the only thing someone typed that stays. So a topic's name shouldn't say who someone is.
+The added topic is the only thing someone typed that stays. So a topic's name shouldn't say who someone is.
 
-**Not kept:** passwords (there are none), names, IP addresses beside an account, the full description that a browser gives of itself, what someone searched for or asked, and anything for advertising or measuring visitors.
+**Not kept:** passwords (there are none), names, IP addresses beside an account, the full description that a browser gives of itself, what someone searched for or asked, and anything for advertising. No outside service counts visitors, and which weeks someone came isn't kept either, only the last time.
 
 ## Who sees it
 
@@ -28,6 +30,14 @@ The last but one is the only thing someone typed that stays. So a topic's name s
 - **YouTube** never hears from Deepcut's server about a person. But pictures come straight from `i.ytimg.com`, and videos open on YouTube, so there Google sees the person's browser, as on any page with a YouTube picture.
 - **Logs** have the request id, the route, the status and the time taken. No email, no search words, no video.
 - **Whoever runs the database as its owner** can read it. That is true for every service like this that isn't encrypted end to end.
+
+## Counting who comes back
+
+`hosted/migrations/300_totals.sql` keeps one row for each week, with six columns: the week and five totals. The database adds to them itself when someone's last use moves into a new week, so each person counts at most once a week, and no list of visits exists. Counting needs no cookie and nothing new about a person.
+
+- **Nobody reads the exact totals** except the database's owner, who can read everything anyway. The api can't read them at all. The worker can ask for `totals()`, which gives only weeks that are over, rounded to 5, and nothing for fewer than 10 people. A week without anyone looks the same as a week with nine.
+- **To see them:** `docker compose exec worker python -m hosted.totals`. There is no page for it, so there is none to break into.
+- **What it doesn't say:** a tab left open in sight counts as use. Someone who deletes their account stays in the totals of the weeks before.
 
 ## What people can do themselves
 
@@ -49,4 +59,4 @@ Everything is on the Account screen.
 
 ## Cookies
 
-Two, both needed to sign in: `__Host-deepcut` (up to 90 days) and `__Host-deepcut-code` (10 minutes). The browser's own storage has a copy of the last feed and of changes that aren't sent yet.
+Two, both needed to sign in: `__Host-deepcut` (up to 90 days) and `__Host-deepcut-code` (10 minutes). The browser's own storage has the email, a copy of the last feed and of changes that aren't sent yet, and for someone new whether the welcome is still open.
