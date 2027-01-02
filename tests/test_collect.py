@@ -127,11 +127,11 @@ class Growth(CollectorCase):
         for t in TOPICS:
             for n in range(200): self.library.link_channel(t["id"], uc(f"{t['id']}{n}"), "C", None, "curated")
         self.pick("alpha", "beta")
-        self.run_for(DAY)
+        self.run_for(HOUR)                                           # a day's pages. The rest of it is only waiting
         before = dict(self.collector.kept["reads"])
         self.assertEqual(set(before), {"alpha", "beta"})             # nothing is sent, so nobody else counts
         self.assertEqual(self.collector.status()["goal"], collect.GOAL)
-        self.online(); self.run_for(DAY)
+        self.clock += DAY; self.online(); self.run_for(HOUR)
         reads = self.collector.kept["reads"]
         new = {t: reads[t] - before.get(t, before["alpha"] // 2) for t in reads}      # gamma starts level, and doesn't get everything at first
         self.assertAlmostEqual(new["gamma"], new["alpha"] / 2, delta=6, msg=new)
