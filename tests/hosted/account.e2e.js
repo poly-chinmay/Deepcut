@@ -1,4 +1,4 @@
-// The browser's half of test_accounts_page.py: node account.e2e.js <origin> <folder with the codes>. SHOTS=folder saves screenshots.
+// The browser's half of test_accounts_page.py: node account.e2e.js <origin> <folder with the codes>. SHOTS=folder saves screenshots, BROWSER=firefox or webkit uses another browser.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -13,9 +13,9 @@ const ask = async name => { fs.writeFileSync(path.join(folder, name), ''); await
 const code = async email => { const file = path.join(folder, email); await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').length === 8, 'a code'); const text = fs.readFileSync(file, 'utf8'); fs.unlinkSync(file); return text }
 
 async function main() {
-  const browser = await playwright.chromium.launch(), problems = []
+  const browser = await playwright[process.env.BROWSER ?? 'chromium'].launch(), problems = []
   const open = async (options = {}) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options })
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true, ...options })
     await context.route('https://i.ytimg.com/**', route => route.abort())
     context.on('weberror', e => problems.push(e.error().message))
     context.on('console', m => { if (/Content Security|Uncaught/.test(m.text())) problems.push(m.text()) })

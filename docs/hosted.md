@@ -160,6 +160,10 @@ What the edge allows one address. Many people can share one, so this only stops 
 - **Bots** are slowed by these limits, known attack tools are refused, and `robots.txt` asks the others to stay away. A bot that behaves like a person, from many addresses, isn't stopped here; in the cloud AWS WAF can add that.
 - **The app waits:** after 429 or 503 it asks again by itself up to twice if the wait is 5 seconds or less. Otherwise it pauses for the time given, keeps what is on the page, and keeps changes in its outbox.
 
+## Phones and browsers
+
+[browsers.md](browsers.md) says which browsers work, what is checked on every push in Chromium, Firefox and WebKit, and what a person still has to try on a real phone.
+
 ## Run it
 
     docker compose up --build --wait            # then open https://localhost:8443
