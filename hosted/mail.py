@@ -79,6 +79,7 @@ class Mailer:
 
     def send(self, job_id, to, template, values):
         """job_id makes the Message-ID, so that a mail which goes out twice after a crash can be recognised as one."""
+        if template not in TEMPLATES: raise LookupError("no such template")      # from a newer api, during an update: the new worker takes it at the next try
         try: (subject, text), to_header = write(to, template, values, self.origin), Address(addr_spec=to)
         except (ValueError, MessageError) as e:                       # such as a..b@example.com, which looks like an address and isn't one
             raise GiveUp from e

@@ -260,6 +260,17 @@ def test_a_template_without_a_letter_is_plain_text(mail_server, monkeypatch):
     mailer(s).send("1", **{**CODE, "template": "bare"})
     assert "multipart" not in s.mails[0]
 
+def test_a_template_of_a_newer_version_waits_for_the_new_worker(add, mail_server, databases, owner, later, monkeypatch):
+    s = mail_server()
+    with monkeypatch.context() as newer:
+        newer.setitem(mail.TEMPLATES, "later", ("Hello", "{code}"))
+        add(payload={**CODE, "template": "later"})
+    w = Worker(databases["worker"], mailer(s).send)
+    assert w.one() and not s.said and [r[1] for r in rows(owner)] == ["waiting"]
+    monkeypatch.setitem(mail.TEMPLATES, "later", ("Hello", "{code}"))
+    later(60)
+    assert w.one() and len(s.mails) == 1 and rows(owner) == []
+
 def test_nothing_is_sent_without_encryption(mail_server):
     s = mail_server()                                                # offers no STARTTLS
     with pytest.raises(Exception): mailer(s, "").send("1", **CODE)
