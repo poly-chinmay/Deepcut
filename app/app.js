@@ -173,7 +173,10 @@ $('collect').addEventListener('click', async () => {
 })
 $('close-note').addEventListener('click', () => { const run = onNoteClose; say(''); run?.(); $('title').focus({ preventScroll: true }) })
 $('done').addEventListener('click', () => {
-  if (!state.settings.onboarded) change('settings', [{ onboarded: true, picks: state.settings.picks }])
+  if (!state.settings.onboarded) {
+    if (state.account) store.set('welcome', true)
+    change('settings', [{ onboarded: true, picks: state.settings.picks }])
+  }
   show('feed')
 })
 $('copy').addEventListener('click', async () => {
@@ -186,6 +189,10 @@ $('copy').addEventListener('click', async () => {
   }
 })
 for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel']) $('view').addEventListener(event, () => { state.touched = true }, { passive: true })
+// By keyboard, all of what has focus is in sight. Browsers leave it half outside a row that slides sideways, and Safari under the message bar.
+document.addEventListener('focusin', ({ target }) => {
+  if (target.matches(':is(a, button, input, summary):focus-visible')) target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+})
 addEventListener('popstate', () => { state.view = place.get().view ?? 'feed'; say(''); draw() })
 addEventListener('pageshow', event => { if (event.persisted) { markCards(); connect() } })     // Back from a video
 addEventListener('storage', event => { if (event.key?.startsWith('deepcut.' + OUTBOX)) { applyOutbox(); drawSide(); markCards() } })

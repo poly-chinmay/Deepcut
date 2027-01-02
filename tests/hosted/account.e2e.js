@@ -1,4 +1,4 @@
-// The browser's half of test_accounts_page.py: node account.e2e.js <origin> <folder with the codes>. SHOTS=folder saves screenshots.
+// The browser's half of test_accounts_page.py: node account.e2e.js <origin> <folder with the codes>. SHOTS=folder saves screenshots, BROWSER=firefox or webkit uses another browser.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -13,9 +13,9 @@ const ask = async name => { fs.writeFileSync(path.join(folder, name), ''); await
 const code = async email => { const file = path.join(folder, email); await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').length === 8, 'a code'); const text = fs.readFileSync(file, 'utf8'); fs.unlinkSync(file); return text }
 
 async function main() {
-  const browser = await playwright.chromium.launch(), problems = []
+  const browser = await playwright[process.env.BROWSER ?? 'chromium'].launch(), problems = []
   const open = async (options = {}) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options })
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true, ...options })
     await context.route('https://i.ytimg.com/**', route => route.abort())
     context.on('weberror', e => problems.push(e.error().message))
     context.on('console', m => { if (/Content Security|Uncaught/.test(m.text())) problems.push(m.text()) })
@@ -55,6 +55,16 @@ async function main() {
     assert.equal(links.length, 4)
     for (const link of links) assert.equal((await page.request.get(link)).status(), 200, link)
     await shot(page, 'sign-in')
+    await page.getByRole('link', { name: 'What Deepcut does' }).click()
+    await title(page, 'Long, useful videos that few people have seen')
+    for (const width of [1280, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the about page is too wide at ' + width)
+      await shot(page, 'about-' + width)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.getByRole('link', { name: 'Start with your email' }).first().click()
+    await title(page, 'Sign in to Deepcut')
   })
   await step('a wrong code is explained, the right one opens the topics', async () => {
     await page.getByLabel('Email').fill(ANN)
@@ -70,10 +80,24 @@ async function main() {
     await title(page, 'What do you want to go deep on?')
     assert.equal(await page.evaluate(() => document.cookie), '')
   })
-  await step('the app works as before', async () => {
+  await step('someone new is welcomed once', async () => {
+    await page.getByText('Welcome to Deepcut.').waitFor()
+    await shot(page, 'welcome-topics')
     await page.locator('.pick').first().click()
     await page.locator('#done').click()
+    await page.getByRole('heading', { name: 'Three things to know' }).waitFor()
+    await page.reload()
+    await page.getByRole('heading', { name: 'Three things to know' }).waitFor()
+    await shot(page, 'welcome')
+    await page.setViewportSize({ width: 390, height: 800 })
+    await shot(page, 'welcome-phone')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.getByRole('button', { name: 'Got it' }).click()
+    await page.reload()
     await page.locator('article').first().waitFor()
+    assert.equal(await page.locator('.hello').count(), 0)
+  })
+  await step('the app works as before', async () => {
     await page.getByRole('button', { name: /^Good/ }).first().click()
     await until(() => page.evaluate(() => !outbox().length), 'sending')
     for (const width of [900, 1100, 1340, 390]) {
@@ -92,6 +116,7 @@ async function main() {
     await shot(phone, 'sign-in-phone')
     await enter(phone, ANN)
     await phone.locator('article').first().waitFor()
+    assert.equal(await phone.locator('.hello').count(), 0)          // not new, only on another device
     await page.getByRole('button', { name: 'Account' }).click()
     await page.getByRole('heading', { name: ANN }).waitFor()
     assert.equal(await page.locator('#devices li').count(), 2)

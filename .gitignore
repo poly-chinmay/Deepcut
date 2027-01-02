@@ -4,3 +4,5 @@ engine/deepcut-engine
 .blood/
 *.tmp
 .pytest_cache/
+backups/
+.env

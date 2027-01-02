@@ -1,0 +1,7 @@
+.terraform/
+*.tfstate*
+*.tfplan
+*.auto.tfvars
+terraform.tfvars
+backend.hcl
+releases.log

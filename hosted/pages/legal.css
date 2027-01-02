@@ -13,6 +13,7 @@
   --gap-text: light-dark(#211703, #fff);
 }
 * { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0 auto; max-width: 760px; padding: 18px clamp(16px, 4vw, 48px) 80px; background: var(--page); color: var(--text); font: 17px/1.6 Archivo, system-ui, sans-serif; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-bottom: 40px; }
 .brand { font: 800 30px/1 Besley, Rockwell, Georgia, serif; letter-spacing: -.035em; text-decoration: none; }

@@ -18,7 +18,7 @@ screens.topics = {
     $('title').textContent = isFirst ? 'What do you want to go deep on?' : 'Topics'
     const input = h('input', { id: 'name', autocomplete: 'off', maxlength: 60, placeholder: 'For example, compiler design' })
     $('view').replaceChildren(
-      isFirst && h('p', { class: 'intro' }, 'Pick a few topics. Deepcut fills this page with small, lasting videos on them, and says why each one is there. The number is how many videos it already has.') || '',
+      isFirst && h('p', { class: 'intro' }, state.account ? 'Welcome to Deepcut. ' : '', 'Pick a few topics. Deepcut fills this page with small, lasting videos on them, and says why each one is there. The number is how many videos it already has.') || '',
       field('Add your own topic', 'Add topic', () => addTopic(input), input, { id: 'add' }), h('div', { class: 'groups', id: 'groups' }))
     this.update(true)
   },

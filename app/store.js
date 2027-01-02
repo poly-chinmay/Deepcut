@@ -53,6 +53,7 @@ function noEmoji(text) {
 /** Makes an element. Strings become text nodes, so data can never turn into markup. */
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag)
+  if (tag === 'ul' || tag === 'ol') node.setAttribute('role', 'list')          // Safari stops calling a list without bullets a list
   for (const [name, value] of Object.entries(attrs)) {
     if (name.startsWith('on')) node.addEventListener(name.slice(2), value)
     else if (name.startsWith('aria-') || typeof value !== 'boolean') { if (value !== undefined) node.setAttribute(name, typeof value === 'string' && name !== 'value' ? noEmoji(value) : value) }

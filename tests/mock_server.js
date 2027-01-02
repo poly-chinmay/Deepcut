@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
 
-const APP = path.join(__dirname, '..', 'app')
+const APP = path.join(__dirname, '..', 'app'), HOSTED = path.join(__dirname, '..', 'hosted')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' }
 const now = () => Math.floor(Date.now() / 1000)
 const DEFAULTS = { match: .35, found: .25, niche: .25, lasting: .15, depth: .2, hype: -.3, niche_views: 8000, min_secs: 480, max_views: 100000 }
@@ -27,8 +27,10 @@ function makeMock() {
     ratings: {}, saved: [], started: [], watched: [], shown: {}, channels: {}, nights: [], paths: {}, tests: [],
     collector: { state: 'idle', message: 'The next look for new videos is tonight.', resting_until: null, searches_left: 9, pages_left: 55, queued: 0, done: 4, last_at: now() - 7200 },
     calls: [],             // every change the app asked for, like "rate ai-agents-1 true"
+    headers: {},           // sent with the app's files
     refused: [],           // requests that the real server would refuse
     feeds: 0, slow: 0, broken: '',   // how often the feed was read, ms before each answer, and a path that fails
+    accounts: null,        // the hosted version when this is {code, people: {email: terms agreed?}, email: who is signed in or null, sessions: []}
     busy: [],              // one [status, seconds] for each of the next requests: too much to do, as a hosted server says it
     addVideo(topic, rest) {
       mock.videos[topic].unshift({ ...makeVideo(topic, topic, 1), ...rest })
@@ -66,7 +68,7 @@ function makeMock() {
   }
 
   const routes = {
-    'GET state': () => ({ version: 2, engine: 'Blood', settings: mock.settings, collector: mock.collector, counts: { videos: all().length, channels: 8 },
+    'GET state': () => ({ version: 2, ...(mock.accounts && { account: { email: mock.accounts.email } }), engine: 'Blood', settings: mock.settings, collector: mock.collector, counts: { videos: all().length, channels: 8 },
       topics: mock.topics.map(t => ({ ...t, count: count(t.id) })),
       actions: { ratings: Object.fromEntries(Object.entries(mock.ratings).map(([id, r]) => [id, r.good])), saved: mock.saved.map(byId).filter(Boolean), started: mock.started.map(byId).filter(Boolean), watched: mock.watched, channels: mock.channels,
         nights: mock.nights.map(n => ({ ...n, picks: n.picks.map(p => ({ ...byId(p.id), ...p })) })),
@@ -114,12 +116,36 @@ function makeMock() {
     },
   }
 
+  /** What hosted/identity.py answers, for one browser. Gives [status, answer], or nothing when the request can go on. */
+  function account(method, name, id, body) {
+    const a = mock.accounts
+    if (!a) return
+    if (`${method} ${name} ${id}` === 'POST account code') return [202, { ok: true }]
+    if (`${method} ${name} ${id}` === 'POST account session') {
+      if (body.code !== a.code) return [400, { error: 'That is not the code, or it is too old. Ask for a new one.' }]
+      if (!a.people[body.email] && !body.agreed) return [409, { error: 'Agree to the terms first.', needs: 'terms', version: '2027-01-02' }]
+      a.people[body.email] = true
+      a.email = body.email
+      a.sessions = [{ id: 's1', started_at: now(), seen_at: now(), device: 'Safari on iPhone', current: true }, { id: 's2', started_at: now() - 86400, seen_at: now() - 3600, device: 'Firefox on Windows', current: false }]
+      return [201, { account: { email: a.email } }]
+    }
+    if (!a.email) return [401, { error: 'Sign in first.' }]
+    if (name !== 'account') return
+    if (method === 'GET') return [200, { email: a.email, created_at: now() - 86400, agreed: { terms: '2027-01-02', at: now() }, sessions: a.sessions }]
+    if (id === 'sessions') a.sessions = a.sessions.filter(s => s.current)
+    else { if (!id) delete a.people[a.email]; a.email = null }
+    return [200, { ok: true }]
+  }
+
   function answer(req, res, text) {
     const url = new URL(req.url, 'http://x'), send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)) }
     if (!url.pathname.startsWith('/api/')) {
-      const file = path.join(APP, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname))
-      if (!file.startsWith(APP) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, { error: 'There is nothing at this address.' })
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' })
+      // As hosted/app.py does it: the pages that anyone may read are not in the app's folder.
+      const asked = { '/': '/index.html', '/about.html': '/about/index.html' }[url.pathname] ?? path.normalize(url.pathname)
+      const root = asked.startsWith('/legal/') || asked.startsWith('/about/') ? HOSTED : APP
+      const file = path.join(root, root === HOSTED ? asked.replace('/legal/', '/pages/') : asked)
+      if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, { error: 'There is nothing at this address.' })
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', ...mock.headers })
       return res.end(fs.readFileSync(file))
     }
     const { origin, host } = req.headers
@@ -141,6 +167,8 @@ function makeMock() {
       test.answers = body.answers
       return send(200, { result: result(test), overall: overall() })
     }
+    const ofAccount = account(req.method, name, id, body)
+    if (ofAccount) return send(...ofAccount)
     const said = routes[`${req.method} ${name}`]?.(body, url.searchParams) ?? [404, { error: 'There is nothing at this address.' }]
     Array.isArray(said) ? send(...said) : send(200, said)
   }

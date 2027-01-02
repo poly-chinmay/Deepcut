@@ -1,8 +1,9 @@
 """Accounts in the database: codes, sessions, and deleting everything. identity.py is the same from the browser's side."""
-import hashlib, hmac, secrets, time
+import hashlib, hmac, json, logging, secrets, time
 from . import jobs, legal
 from .library import Refused
 
+log = logging.getLogger("deepcut")
 CODE_LIFE, TRIES = 10 * 60, 5
 SEEN = 5 * 60                        # how exactly "last used" is known. Writing it down at every request would be a lot of writing
 FRESH = 10 * 60                      # deleting an account needs a sign-in younger than this
@@ -36,8 +37,9 @@ def send_code(database, email):
     return browser
 
 
-def sign_in(database, browser, email, code, device, old=None, agreed=None):
-    """Gives (the new session's secret, email). old: the secret of the session that this browser had. agreed: a version of the terms."""
+def sign_in(database, browser, email, code, device, old=None, agreed=None, invited_only=False):
+    """Gives (the new session's secret, email). old: the secret of the session that this browser had. agreed: a version of the terms.
+    invited_only: no new accounts but for those invited. Said only after a right code, so nobody learns who is."""
     if not browser: raise Refused(400, GONE)
     browser = known_as(browser)
     with database.transaction() as db:                               # counted before it is looked at, so many guesses at once are not more guesses
@@ -48,6 +50,7 @@ def sign_in(database, browser, email, code, device, old=None, agreed=None):
     secret = secrets.token_urlsafe(32)
     with database.transaction() as db:
         show(db, browser=browser, email=email)
+        if invited_only and not db.execute("SELECT 1 FROM people UNION ALL SELECT 1 FROM invited").fetchone(): raise Refused(403, "Deepcut is only open to invited people for now.")
         must_agree = agreed != legal.TERMS and not may_enter(db, old)
         show(db, browser=browser)
         if must_agree: db.execute("UPDATE codes SET tries = tries - 1 WHERE browser = %s", (browser,))         # a right code is no guess
@@ -60,7 +63,9 @@ def enter(db, browser, email, hashed, device, old, agreed):
     """Uses up the code, makes the account if there is none, and replaces this browser's session."""
     now = int(time.time())
     if not db.execute("DELETE FROM codes WHERE browser = %s RETURNING 1", (browser,)).fetchone(): raise Refused(400, GONE)       # two at once: one gets in
-    person, email = db.execute("INSERT INTO people (email, created_at, seen_at) VALUES (%s, %s, %s) ON CONFLICT (lower(email)) DO UPDATE SET seen_at = excluded.seen_at RETURNING id, email", (email, now, now)).fetchone()
+    person, email = db.execute("INSERT INTO people (email, created_at, seen_at) VALUES (%s, %s, %s) ON CONFLICT (lower(email)) DO UPDATE SET seen_at = greatest(people.seen_at, excluded.seen_at) RETURNING id, email", (email, now, now)).fetchone()
+    show(db, email=email)
+    db.execute("DELETE FROM invited")                                # the database shows only this email's
     if agreed == legal.TERMS: db.execute("UPDATE people SET terms = %s, agreed_at = %s WHERE id = %s AND terms IS DISTINCT FROM %s", (agreed, now, person, agreed))
     if old:
         show(db, browser=known_as(old))
@@ -92,7 +97,7 @@ def find(database, secret):
         if now - seen >= SEEN:
             show(db, person=person)
             db.execute("UPDATE sessions SET seen_at = %s WHERE id = %s", (now, session))
-            db.execute("UPDATE people SET seen_at = %s WHERE id = %s", (now, person))
+            db.execute("UPDATE people SET seen_at = %s WHERE id = %s AND seen_at < %s", (now, person, now))       # never back: migrations/300_totals.sql counts each new week once
     return person, email, str(session)
 
 
@@ -115,3 +120,4 @@ def delete(database, who, email):
         if not db.execute("SELECT 1 FROM sessions WHERE id = %s AND started_at > %s", (who.session, int(time.time()) - FRESH)).fetchone():
             raise Refused(403, "To delete your account, sign in again first.")
         db.execute("DELETE FROM people WHERE id = %s", (who.id,))
+    log.info(json.dumps({"erased": str(who.id)}))                    # for ops/restore.sh, should the database be lost. The id means nothing any more

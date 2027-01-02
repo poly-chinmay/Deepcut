@@ -148,9 +148,9 @@ screens.signin = {
     const said = place.get().said
     $('view').replaceChildren(
       said ? h('p', { class: 'said', role: 'status' }, said) : '',
-      h('p', { class: 'intro' }, state.account ? 'You were signed out because it has been a while. What you did here is kept and sent after you sign in.' : 'Small, lasting videos on the topics you pick. There is no password: we email you a code. If you are new, this also makes your account.'),
+      h('p', { class: 'intro' }, state.account ? 'You were signed out because it has been a while. What you did here is kept and sent after you sign in.' : 'Small, lasting videos on the topics you pick. There is no password: we email you a code. If you are new, this also makes your account. ', state.account ? '' : h('a', { href: '/about.html' }, 'What Deepcut does')),
       emailField(async text => { await accountApi.sendCode(text); this.askCode(text) }, email),
-      h('p', { class: 'promise' }, 'Deepcut keeps your email and what you pick, rate and watch here, and uses it only to choose videos for you. You can download all of it or delete it at any time. The only cookies are the ones that keep you signed in.'), legalLinks())
+      h('p', { class: 'promise' }, 'Deepcut keeps your email and what you pick, rate and watch here, and uses it to choose videos for you. It also counts how many people come back each week, as a total without names. You can download all of it or delete it at any time. The only cookies are the ones that keep you signed in.'), legalLinks())
     if (isBack) $('email').focus()
   },
   askCode(email) {
@@ -218,7 +218,7 @@ function devicesPart({ sessions }) {
 function dataPart() {
   const link = h('a', { download: 'deepcut-export.json' }, 'Download everything Deepcut knows about you')
   api.exportLink().then(href => { link.href = href })
-  return part('Your data', 'Your email, and what you picked, rated, saved, watched and were shown. Nobody else sees it, and it only chooses your videos. The pictures come from YouTube, which can see that your browser asks for them.', h('p', { class: 'export' }, link))
+  return part('Your data', 'Your email, and what you picked, rated, saved, watched and were shown. Nobody else sees it. It chooses your videos, and your visits count once a week in a total without names. The pictures come from YouTube, which can see that your browser asks for them.', h('p', { class: 'export' }, link))
 }
 
 function deletePart({ email, sessions }) {
