@@ -126,6 +126,8 @@ Accounts deleted between that moment and now are back. Delete them again **befor
     aws logs filter-log-events --log-group-name /deepcut/api --filter-pattern '"erased"' --start-time MOMENT-IN-MILLISECONDS --query 'events[].message' --output text
     infra/support.sh us-east-1 erase-again ID ID ...
 
+Run it also when there are none, with `00000000-0000-0000-0000-000000000000`: it also makes the computer that sends the videos send again what came after that moment.
+
 Delete the old database when nothing is missing.
 
 ## Support

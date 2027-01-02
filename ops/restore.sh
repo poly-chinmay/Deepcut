@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 file=$1; shift
 switch=; erased=/dev/null
 while [ $# -gt 0 ]; do case $1 in --switch) switch=1;; --erased) erased=$2; shift;; *) echo "What is $1?" >&2; exit 2;; esac; shift; done
-[ -s "$file" ] && [ -r "$erased" ] || { echo "Can't read $file or $erased." >&2; exit 2; }
+if [ ! -s "$file" ] || [ ! -r "$erased" ]; then echo "Can't read $file or $erased." >&2; exit 2; fi
 psql() { docker compose exec -T postgres psql -U deepcut_owner -v ON_ERROR_STOP=1 -qAt "$@"; }
 ids() { grep -Eio '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' || true; }
 
@@ -26,6 +26,9 @@ has() { [ "$(psql -d "$1" -c "SELECT to_regclass('$2') IS NOT NULL")" = t ]; }
 again=$( { ids < "$erased"; if has deepcut erased; then psql -d deepcut -c 'SELECT id FROM erased'; fi; } | sort -u)
 for id in $again; do echo "DELETE FROM people WHERE id = '$id';"; done | psql -d deepcut_restored
 
+# The computer that sends the videos sees a new library then, and sends again what came after the backup.
+psql -d deepcut_restored -c "UPDATE kv SET value = (value::jsonb || jsonb_build_object('id', md5(random()::text), 'batches', '[]'::jsonb))::text WHERE key = 'received'"
+
 echo "                 today   restored"
 for table in people sessions ratings saved watched personal_kv my_topics videos; do
     now=-; if has deepcut $table; then now=$(psql -d deepcut -c "SELECT count(*) FROM $table"); fi
@@ -40,7 +43,8 @@ if [ -z "$switch" ]; then
 fi
 old=deepcut_before_$(date -u +%Y%m%d%H%M%S)
 psql -d postgres --single-transaction -c "ALTER DATABASE deepcut RENAME TO $old" -c 'ALTER DATABASE deepcut_restored RENAME TO deepcut'
+trap '[ $? = 0 ] || echo "The backup is in place, but Deepcut did not start with it. The old database is $old. Look at: docker compose logs migrate api worker" >&2' EXIT
 docker compose run --rm -T migrate                       # the tables of this release, if the backup is older
-docker compose start --wait pgbouncer api worker
+docker compose up -d --no-deps --no-build --no-recreate --wait pgbouncer api worker      # older versions of compose have no start --wait
 echo "Deepcut runs with the backup. The old database is still there, with people's data, so delete it within 7 days:"
 echo "  docker compose exec postgres dropdb -U deepcut_owner $old"
