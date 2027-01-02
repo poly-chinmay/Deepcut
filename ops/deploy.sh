@@ -19,6 +19,7 @@ export RELEASE="$release"                                # goes before what $env
 
 old=$(compose ps -q api)
 copies=$(echo "$old" | grep -c . || true); [ "$copies" -gt 0 ] || copies=2
+# shellcheck disable=SC2086  # several ids
 drop() { [ -z "$1" ] || { docker stop -t 30 $1 > /dev/null; docker rm $1 > /dev/null; }; }
 # The database only ever gains things in a release, so the release before works with it too, and going back leaves it alone.
 [ "${1:-}" = --back ] || compose run --rm -T migrate

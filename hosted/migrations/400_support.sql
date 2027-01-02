@@ -9,8 +9,8 @@ CREATE FUNCTION remember_erased() RETURNS trigger LANGUAGE plpgsql SECURITY DEFI
     RETURN NULL;
 END $$;
 CREATE TRIGGER erased AFTER DELETE ON people FOR EACH ROW EXECUTE FUNCTION remember_erased();
--- So that hosted/support.py can delete the account of someone who writes. As the owner, and only the one whose email it names.
-CREATE POLICY support ON people TO CURRENT_USER USING (lower(email) = (SELECT this_email()));
+-- So that hosted/support.py can delete an account. As the owner, and only the one whose email or id it names.
+CREATE POLICY support ON people TO CURRENT_USER USING (lower(email) = (SELECT this_email()) OR id = (SELECT this_person()));
 
 -- Videos and channels that someone with the right to it wanted out. The database itself keeps them out, whichever way they would come back.
 CREATE TABLE removed (id text PRIMARY KEY, at bigint NOT NULL DEFAULT extract(epoch FROM now()));

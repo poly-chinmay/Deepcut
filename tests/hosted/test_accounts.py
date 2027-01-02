@@ -2,7 +2,7 @@
 import json, threading, time, uuid
 import psycopg, pytest
 from psycopg.conninfo import make_conninfo
-from hosted import accounts, legal
+from hosted import accounts, legal, support
 from hosted.db import PERSONAL, Busy, Database
 from hosted.identity import CODE, SESSION, Person
 from hosted.library import Library
@@ -295,6 +295,9 @@ def test_it_works_for_an_owner_who_is_not_a_superuser(urls, mails):
                 db.execute("UPDATE sessions SET seen_at = 0")
         finally: database.close()
         with psycopg.connect(worker, autocommit=True) as db: assert db.execute("SELECT sweep_accounts()").fetchone() == (1,)
+        support.main(plain, ["invite", "carol@example.com"]); support.main(plain, ["uninvite", "carol@example.com"])
+        support.main(plain, ["erase-again", str(who["bob@example.com"].id)])
+        with psycopg.connect(plain) as db: assert db.execute("SELECT count(*) FROM erased").fetchone() == (2,) and db.execute("SELECT count(*) FROM personal_kv").fetchone() == (0,)
     finally:
         with psycopg.connect(urls["owner"], autocommit=True) as db:
             db.execute(f"DROP DATABASE {name} WITH (FORCE)")

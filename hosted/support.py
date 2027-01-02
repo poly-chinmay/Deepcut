@@ -2,7 +2,7 @@
 
     docker compose run --rm migrate python -m hosted.support <what> <whom>
 """
-import re, sys
+import re, sys, uuid
 import psycopg
 from .config import address
 from .identity import Address
@@ -42,6 +42,21 @@ def delete_account(db, text):
     gone = db.execute("DELETE FROM people WHERE lower(email) = %s RETURNING id", (email_of(text),)).fetchone()
     return f"Deleted, with everything in it. Backups follow within 7 days. Write this down for 7 days, in case the database is lost: {gone[0]}" if gone else "There is no account with this email."
 
+def erase_again(db, text):
+    """For a restored database: someone who deleted their account after the backup."""
+    id = str(uuid.UUID(text))
+    # The computer that sends the videos sees a new library then, and sends again what came after the backup.
+    db.execute("""UPDATE kv SET value = (value::jsonb || jsonb_build_object('id', md5(random()::text), 'batches', '[]'::jsonb))::text WHERE key = 'received'""")
+    db.execute("SELECT set_config('app.person', %s, true)", (id,))
+    gone = db.execute("DELETE FROM people WHERE id = %s RETURNING 1", (id,)).fetchone()
+    return f"{id}: " + ("deleted again." if gone else "isn't in this database.")
+
+def sign_out(db, text):
+    """Ends every session. Nobody loses anything: they sign in again with a code."""
+    if text != "everyone": raise SystemExit("Only: sign-out everyone. A single person can do it under Your account.")
+    db.execute("SELECT set_config('app.sign_out', 'everyone', true)")
+    return f"Ended {db.execute('DELETE FROM sessions').rowcount} sessions. Everybody signs in again."
+
 def invite(db, text):
     db.execute("INSERT INTO invited (email) VALUES (%s) ON CONFLICT (lower(email)) DO UPDATE SET at = excluded.at", (email_of(text),))
     return "May make an account within 60 days. Deepcut doesn't write to them, so you do."
@@ -51,7 +66,7 @@ def uninvite(db, text):
     return "No longer invited." if gone else "There is no open invitation for this email."
 
 
-DO = {"remove": remove, "allow": allow, "delete-account": delete_account, "invite": invite, "uninvite": uninvite}
+DO = {"remove": remove, "allow": allow, "delete-account": delete_account, "erase-again": erase_again, "sign-out": sign_out, "invite": invite, "uninvite": uninvite}
 
 
 def main(url, args):
@@ -59,7 +74,7 @@ def main(url, args):
     with psycopg.connect(url) as db:                                 # everything asked for, or nothing
         for text in args[1:]:
             try: print(DO[args[0]](db, text))
-            except ValueError: raise SystemExit("That is not an email address.") from None
+            except ValueError: raise SystemExit("That is not an email address, or not an id.") from None
 
 
 if __name__ == "__main__": main(address("OWNER_DATABASE_URL"), sys.argv[1:])

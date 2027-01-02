@@ -281,9 +281,10 @@ async function main() {
     await wake(page)
     await page.locator('.crate li', { hasText: first }).waitFor()
     assert.notEqual(await pick(page), first)
+    await until(() => mock.nights.length === 2, 'the new night on the server')         // or it arrives after the next line
     mock.nights = []
-    await wake(page)
-    await page.locator('.crate').waitFor({ state: 'hidden' })
+    // The page may still be busy with the last time it woke up. Then it doesn't ask again, so wake it until it does.
+    await until(async () => { await wake(page); return page.locator('.crate').isHidden() }, 'no earlier nights')
     await go(page, 'feed')
   })
 
