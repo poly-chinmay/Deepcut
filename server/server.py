@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
+import inside
 from engine import Engine, make_request
 from library import Library, Refused, topics_ok
 from rank import DEFAULTS
@@ -135,12 +136,15 @@ class Handler(BaseHTTPRequestHandler):
         ids = [t for t in query.get("topics", "").split(",") if t][:MAX_TOPICS]
         found = library.rank_input(ids)
         feeds = self.server.engine.feeds(found, library.personal_input())
+        picks = library.settings()["picks"]
+        if set(picks) <= set(ids): library.want_inside(inside.to_read(feeds, [t for t in found["topics"] if t["id"] in picks]))     # not for a preview of one topic
+        feeds = inside.add(feeds, found["topics"], library.inside())
         videos = {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
         self.reply(200, {"feeds": {t: [{**videos[v["id"]], **v} for v in feed] for t, feed in feeds.items()}, "at": int(time.time())})
 
     def get_find(self, query):
         library = self.server.library
-        self.reply(200, {"videos": library.with_topic(library.find(query.get("q", "")))})
+        self.reply(200, {"videos": library.with_topic(library.find(query.get("q", ""))), "moments": library.find_moments(query.get("q", ""))})
 
     def get_taste(self, query):
         library = self.server.library

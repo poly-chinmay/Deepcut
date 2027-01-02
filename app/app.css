@@ -141,6 +141,12 @@ article h2 { margin: 14px 0 8px; }
 .meta, .why { font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
 .meta { margin-top: 2px; }
 .meta:has(+ .acts) { margin-bottom: 14px; }
+.jump { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--text); overflow-wrap: anywhere; text-decoration: none; }
+.jump b { flex: none; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; }
+.jump:hover bdi { text-decoration: underline; text-underline-offset: 3px; }
+.moments { margin: 0 0 40px; }
+.moments ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px 32px; }
+.moments .jump { margin: 0; font-size: 16px; }
 .why { margin: 8px 0 14px; color: var(--text); }
 .why summary { cursor: pointer; list-style: none; }
 .why summary::-webkit-details-marker { display: none; }
@@ -183,16 +189,17 @@ article h2 { margin: 14px 0 8px; }
 .mins { position: absolute; inset: 0; margin: auto; width: 15cqw; height: 15cqw; border-radius: 50%; display: grid; align-content: center; justify-items: center; background: var(--tone); color: var(--on); font: 800 6.2cqw/.9 var(--display); letter-spacing: -.04em; }
 .mins small { font: 600 max(11px, 2.1cqw)/1 var(--sans); letter-spacing: 0; }
 .lead h2 { font: 700 clamp(24px, 3.5cqw, 42px)/1.1 var(--display); letter-spacing: -.025em; margin: 20px 0 14px; text-wrap: balance; }
-.lead :is(.meta, .why) { font-size: 16px; }
+.lead :is(.meta, .why, .jump) { font-size: 16px; }
 .lead .why { max-width: 56ch; margin: 10px 0 22px; }
 @container (min-width: 720px) {
-  .lead article { display: grid; grid-template: 1fr auto auto auto auto auto 1fr / minmax(0, 1.5fr) minmax(0, 1fr); column-gap: clamp(28px, 4cqw, 56px); }
+  .lead article { display: grid; grid-template: 1fr auto auto auto auto auto auto 1fr / minmax(0, 1.5fr) minmax(0, 1fr); column-gap: clamp(28px, 4cqw, 56px); }
   .lead .tile { grid-area: 1 / 1 / -1 / 2; align-self: center; }
   .lead article > :not(.tile, .seen) { grid-column: 2; }
   .lead h2 { grid-row: 2; margin-top: 0; }
   .lead .meta { grid-row: 3; }
-  .lead .why { grid-row: 4; }
-  .lead .acts { grid-row: 5; }
+  .lead .jump { grid-row: 4; }
+  .lead .why { grid-row: 5; }
+  .lead .acts { grid-row: 6; }
 }
 
 /* A first word in the demo, and videos that were opened but not finished */

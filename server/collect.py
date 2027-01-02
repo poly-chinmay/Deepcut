@@ -9,7 +9,7 @@ import parse
 from rank import fold, matcher
 
 HOUR, DAY = 3600, 86400
-LIMITS = {"search": 12, "channel": 90}      # pages in 24 hours
+LIMITS = {"search": 12, "channel": 90, "watch": 40}      # pages in 24 hours
 PAUSE = (6, 10)                             # seconds between two requests
 RESTS = (6, 48)                             # hours after the first block, and at most
 OLD_SEARCH = 14 * DAY
@@ -144,7 +144,8 @@ class Collector:
             explored = self.kept["explored"]
             more = [(explored.get(t["id"], 0), self.job("explore", q[explored.get(t["id"], 0) % len(q)], t)) for t, *_ in rows for q in [explore_queries(t)] if q]
         ready, seen = [], set()
-        for job in empty + wanted + due + new + by_time(old) + by_time(more):
+        watch = [("watch", v["id"], None, f"Looking inside “{v['title']}”.") for v in self.library.unread_inside(LIMITS["watch"])]
+        for job in empty + wanted + due + new + by_time(old) + by_time(more) + watch:
             key = self.key(job)
             if key in seen or self.kept["skip"].get(key, 0) > now: continue
             seen.add(key)
@@ -158,10 +159,10 @@ class Collector:
     @staticmethod
     def key(job):
         kind, page, topic, _ = job                                       # "explore" is a search that is not saved as one
-        return f"channel {page}" if kind == "channel" else f"{kind} {topic['id']} {page}"
+        return f"{kind} {page}" if kind in ("channel", "watch") else f"{kind} {topic['id']} {page}"
 
     @staticmethod
-    def budget(kind): return "channel" if kind == "channel" else "search"
+    def budget(kind): return kind if kind in LIMITS else "search"
 
     def left(self, kind):
         kind = self.budget(kind)
@@ -211,7 +212,7 @@ class Collector:
         try:
             problem = None
             try:
-                html = self.download(parse.channel_url(page) if kind == "channel" else parse.search_url(page))
+                html = self.download({"channel": parse.channel_url, "watch": parse.watch_url}.get(kind, parse.search_url)(page))
                 if ended and ended.is_set(): return 0
                 before = self.library.counts()["videos"]
                 self.save(kind, page, topic, html)
@@ -228,7 +229,10 @@ class Collector:
 
     def save(self, kind, page, topic, html):
         at = int(self.now())
-        if kind != "channel":
+        if kind == "watch":
+            found = parse.parse_watch(html)
+            self.library.save_inside(page, found["chapters"], found["chapters_by"], at)
+        elif kind != "channel":
             videos = parse.parse_search(html)["videos"]
             if not videos and not parse.nothing_found(html): raise parse.BadPage(parse.UNREADABLE)
             if kind == "search": self.library.save_search(topic["id"], page, parse.dated(videos, at), at)

@@ -38,9 +38,9 @@ YouTube stopped answering after about 40 searches in a row, so searching is the 
 
 - **Channel page** `https://www.youtube.com/channel/<UC id>/videos?hl=en&gl=US`, or `/@handle/videos` the first time. Its data is in `ytInitialData` as `lockupViewModel` (older pages: `videoRenderer`).
 - **Search page**, as in the prototype. The parser now also reads the channel id. A video without one is given out with `channel_id: "name:<channel>"`, and rules on it move to the real id when a page gives it.
-- **Budget per rolling 24 hours:** 12 searches and 90 channel pages. One request at a time, 6 to 10 seconds apart. Kept in the library, so a restart doesn't reset it.
+- **Budget per rolling 24 hours:** 12 searches, 90 channel pages and 40 videos' own pages. One request at a time, 6 to 10 seconds apart. Kept in the library, so a restart doesn't reset it.
 - **A block** (captcha, consent page, 403, 429) stops everything for 6 hours, then 12, 24, at most 48. A successful page resets the next rest to 6. Nothing is retried during a rest, not even by a click.
-- **Order of work:** 1. picked topics with no videos; 2. topics the user asked to refresh; 3. channels that are due; 4. searches older than 14 days; 5. searches that explore. Sections count as picked. While new channels wait, every 4th page goes to a channel that is due. A channel is due after 1 to 14 days, depending on how often it posts.
+- **Order of work:** 1. picked topics with no videos; 2. topics the user asked to refresh; 3. channels that are due; 4. searches older than 14 days; 5. searches that explore; 6. videos to look inside. Sections count as picked. While new channels wait, every 4th page goes to a channel that is due. A channel is due after 1 to 14 days, depending on how often it posts.
 - **New channels:** a channel with an on-topic video in one topic's search results is added to that topic as `found`. When its page is read, it is dropped again if fewer than 10% of its titles are on topic or more than 10% have a word to avoid. Exploring searches come from `explore_queries()`, one topic after the other, until 120 new channels wait. Curated ones come from `server/channels.json`: `{topicId: [{id, handle, name}]}`.
 - **New custom topic:** 3 searches, then its found channels.
 
@@ -77,6 +77,18 @@ Thread-safe. Every public method is one transaction. `:memory:` works for tests.
 
     {version: 2, at, searches: [{topic, query, at, ids: [...]}], channels: [{id, name, handle, at, topics: [{id, source}]}],
      videos: [video without snippet longer than 200 characters]}
+
+## Inside a video (`server/inside.py`)
+
+Titles don't tell how good a video is, so Deepcut looks at its chapters: parts with a start time and a title, made by the creator or by YouTube. They are on the video's own page (`parse.parse_watch`), for one request.
+
+**Why not transcripts:** YouTube answers a transcript request with an empty page unless it carries a token that proves it comes from a real browser. Making one would be getting around a check, which the rules above forbid. Chapters are titles of parts, not the spoken words, so never write that Deepcut knows what is said.
+
+- **Which videos:** the first 20 of each picked topic's feed, best first, not the sections. Each page is read once. The library keeps the chapters in `inside`.
+- **Substance** is 0 to 1: up to 0.5 for eight chapters with telling titles, 0.2 for their share of all chapters, and 0.3 for two that show something, like an example, a proof or results. It is null for fewer than 3 chapters. The weights were set by hand and have not been tested against ratings.
+- **Effect:** the server adds `0.16 * (substance - 0.5)` to the engine's score and sorts again. A video without chapters, or not read yet, keeps its score.
+- **Moment:** the chapter to jump to, if one is about the topic or shows something. Cards link to it with `&t=`.
+- **For other parts:** `library.inside()` gives `{videoId: [{at, title}]}`, `inside.substance(chapters)` the score, and `inside.moment(chapters, matcher(terms))` the chapter.
 
 ## Engine
 
@@ -119,8 +131,8 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | Call | Body | Answer |
 |---|---|---|
 | `GET /api/state` | | `{version: 2, engine: "Blood"\|"Python", topics: [{id, name, group, custom, count, at}], settings, collector, actions, counts: {videos, channels}}` |
-| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen`; n = 60 per topic |
-| `GET /api/find?q=` | | `{videos: [video + topic]}` |
+| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen`, and `inside: {substance, moment: {at, title} or null}` when it is known; n = 60 per topic |
+| `GET /api/find?q=` | | `{videos: [video + topic], moments: [{video, at, title}]}`. Moments are chapters about the words |
 | `GET /api/taste` | | `{taste, tuning, defaults, ratings: [{id, title, channel, good, topic}]}` |
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
 | `POST /api/save`, `/api/started`, `/api/watched` | `{id, on}` | `{ok}`. Watched ends started |

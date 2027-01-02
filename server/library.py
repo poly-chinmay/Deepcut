@@ -4,6 +4,7 @@ The public methods of Library are the interface that the collector and the serve
 """
 import contextlib, datetime, json, os, re, sqlite3, sys, threading, time, unicodedata
 from pathlib import Path
+import inside
 from rank import LIMITS               # how far each tuning value can go
 
 SCHEMA = 2
@@ -58,6 +59,8 @@ STARTED_AND_SHOWN = """
 CREATE TABLE started (n INTEGER PRIMARY KEY AUTOINCREMENT, video TEXT UNIQUE NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE shown (video TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (video, day)) WITHOUT ROWID;
 """
+# Chapters of videos whose own page was read: [{at, title}], empty if it has none. Made whenever it is missing, so it needs no new version.
+INSIDE = "CREATE TABLE IF NOT EXISTS inside (video TEXT PRIMARY KEY, at INTEGER NOT NULL, source TEXT, chapters TEXT NOT NULL)"
 FULL_TEXT = """
 CREATE VIRTUAL TABLE words USING fts5(title, channel, snippet, content='videos', content_rowid='n', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER words_add AFTER INSERT ON videos BEGIN
@@ -195,6 +198,7 @@ class Library:
                 try: db.executescript(f"BEGIN;{FULL_TEXT}COMMIT;")
                 except sqlite3.OperationalError:                    # this SQLite was built without full text search
                     if db.in_transaction: db.execute("ROLLBACK")
+            db.execute(INSIDE)
             self.full_text = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'words'").fetchone())
             return db
         except BaseException:
@@ -414,6 +418,25 @@ class Library:
         done = dict(self.rows("SELECT query, at FROM searches WHERE topic = ?", topic_id))
         return [{"query": q, "fetched_at": done.get(q)} for q in self.all_topics().get(topic_id, {}).get("queries", ())]
 
+    def want_inside(self, ids):
+        """The videos whose chapters are worth reading, best first."""
+        if ids != self.get_kv("want_inside"): self.set_kv("want_inside", ids)
+
+    def unread_inside(self, n):
+        """The first n wanted videos whose page was not read yet: [{id, title, ...}]."""
+        wanted, read = self.get_kv("want_inside", []), {r[0] for r in self.rows("SELECT video FROM inside")}
+        return self.videos([i for i in wanted if i not in read])[:n]
+
+    def save_inside(self, video, chapters, source, at):
+        """source is "creator", "youtube", or None without chapters."""
+        kept = [{"at": whole(c["at"]), "title": clean(c["title"], 200)} for c in chapters[:200]]
+        with self.change() as db:
+            db.execute("INSERT OR REPLACE INTO inside VALUES (?,?,?,?)", (video, int(at), source, json.dumps([c for c in kept if c["title"]], ensure_ascii=False)))
+
+    def inside(self):
+        """{videoId: [{at, title}]} for every video that has chapters."""
+        return {v: json.loads(c) for v, c in self.rows("SELECT video, chapters FROM inside WHERE chapters != '[]'")}
+
     def put(self, key, value):
         self.db.execute("INSERT INTO kv VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
 
@@ -572,6 +595,15 @@ class Library:
             found = self.rows(f"SELECT {columns} FROM videos WHERE {every} AND {allowed} ORDER BY title LIKE ? DESC, n LIMIT ?",
                               *(f"%{w}%" for w in words for _ in range(3)), f"%{words[0]}%", n)
         return [dict(zip(FIELDS, r)) for r in found]
+
+    def find_moments(self, text, n=12):
+        """Places inside videos: [{video, at, title}], where title is the chapter's."""
+        words = re.findall(r"[^\W_]+", clean(text, 200)) if isinstance(text, str) else []
+        rows = self.rows(f"""SELECT videos.id, videos.title, chapters FROM inside JOIN videos ON videos.id = video
+            WHERE chapters != '[]' AND coalesce({CHANNEL}, '') NOT IN (SELECT channel FROM rules WHERE rule = 'block')""") if words else []
+        found = inside.search(words, [(i, t, json.loads(c)) for i, t, c in rows], n)
+        videos = {v["id"]: v for v in self.with_topic(self.videos(list(dict.fromkeys(f["id"] for f in found))))}
+        return [{"video": videos[f["id"]], "at": f["at"], "title": f["title"]} for f in found]
 
     # Taste tests, as tastetest.py makes them
 

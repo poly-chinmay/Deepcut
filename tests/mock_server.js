@@ -47,7 +47,7 @@ function makeMock() {
     return mock.videos[topic].map((v, i) => {
       const parts = { match: 1, found: 1 - i / 40, niche: Math.exp(-((Math.log10(v.views) - Math.log10(tuning.niche_views)) ** 2)), lasting: .5, depth: Math.min(1, Math.max(0, v.secs - 480) / 2220), hype: 0 }
       const taste = (mock.ratings[v.id]?.good ? .1 : 0) + (mock.channels[v.channel_id]?.rule === 'follow' ? .1 : 0)
-      return { ...v, parts, taste, score: Object.entries(parts).reduce((sum, [k, x]) => sum + tuning[k] * x, taste), why: ['topic is in the title', 'under 25,000 views', i % 2 ? 'a year or more old' : 'found in 2 searches'] }
+      return { ...v, parts, taste, score: Object.entries(parts).reduce((sum, [k, x]) => sum + tuning[k] * x, taste), ...(i % 3 === 2 && topic !== 'comedy' && { inside: { substance: .8, moment: { at: 760, title: `Worked example ${i}` } } }), why: ['topic is in the title', 'under 25,000 views', i % 2 ? 'a year or more old' : 'found in 2 searches'] }
     }).filter(v => v.secs >= tuning.min_secs && mock.ratings[v.id]?.good !== false && !mock.watched.includes(v.id) && !mock.started.includes(v.id) && mock.channels[v.channel_id]?.rule !== 'block')
       .sort((a, b) => b.score - a.score).slice(0, 60)
   }
@@ -69,7 +69,8 @@ function makeMock() {
       topics: mock.topics.map(t => ({ ...t, count: count(t.id) })),
       actions: { ratings: Object.fromEntries(Object.entries(mock.ratings).map(([id, r]) => [id, r.good])), saved: mock.saved.map(byId).filter(Boolean), started: mock.started.map(byId).filter(Boolean), watched: mock.watched, channels: mock.channels } }),
     'GET feed': (_, query) => { mock.feeds++; return { at: now(), feeds: Object.fromEntries((query.get('topics') || '').split(',').filter(id => mock.videos[id]).map(id => [id, rank(id)])) } },
-    'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40) }),
+    'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40),
+      moments: query.get('q').toLowerCase() === 'worked' ? [{ video: all().find(v => v.topic === 'databases'), at: 3725, title: EVIL }] : [] }),
     'GET taste': () => {
       const ratings = Object.entries(mock.ratings).map(([id, r]) => ({ ...byId(id), ...r })).reverse(), good = ratings.filter(r => r.good).length
       return { defaults: DEFAULTS, tuning: mock.settings.tuning, ratings,
