@@ -130,4 +130,29 @@ class Download(unittest.TestCase):
         with mock.patch.object(parse, "MAX_PAGE", 1000), self.assertRaises(parse.BadPage): self.get("x" * 5000)
 
 
+def watch_page(panels=(), status=None, description="About it"):
+    player = f"<script>var ytInitialPlayerResponse = {json.dumps({'playabilityStatus': status or {'status': 'OK'}})};</script>"
+    return player + page({"description": {"attributedDescription": {"content": description}}, "engagementPanels": [
+        {"engagementPanelSectionListRenderer": {"panelIdentifier": "engagement-panel-macro-markers-" + kind, "content": [
+            {"macroMarkersListItemRenderer": {"title": {"simpleText": t}, "timeDescription": {"simpleText": at}}} for at, t in rows]}} for kind, rows in panels]})
+
+
+class Watch(unittest.TestCase):
+    def test_chapters_in_order_and_once(self):
+        got = parse.parse_watch(watch_page([("auto-chapters", [("12:40", "Evals"), ("0:00", "Intro"), ("12:40", "Evals")])]))
+        self.assertEqual(got, {"description": "About it", "chapters": [{"at": 0, "title": "Intro"}, {"at": 760, "title": "Evals"}], "chapters_by": "youtube"})
+
+    def test_the_creators_own_chapters_win(self):
+        got = parse.parse_watch(watch_page([("auto-chapters", [("0:00", "A")]), ("description-chapters", [("0:00", "B")])]))
+        self.assertEqual((got["chapters"][0]["title"], got["chapters_by"]), ("B", "creator"))
+
+    def test_no_chapters(self):
+        self.assertEqual(parse.parse_watch(watch_page())["chapters"], [])
+
+    def test_a_bot_check_is_a_block_and_an_age_check_is_not(self):
+        with self.assertRaises(parse.Blocked):
+            parse.parse_watch(watch_page(status={"status": "LOGIN_REQUIRED", "messages": ["x"], "reason": "Sign in to confirm you\u2019re not a bot"}))
+        parse.parse_watch(watch_page(status={"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm your age"}))
+
+
 if __name__ == "__main__": unittest.main()

@@ -72,6 +72,11 @@ def channel_url(name):
     return f"https://www.youtube.com/{urllib.parse.quote(name, safe='@') if name.startswith('@') else 'channel/' + name}/videos?hl=en&gl=US"
 
 
+def watch_url(video):
+    """The page a video plays on."""
+    return f"https://www.youtube.com/watch?v={urllib.parse.quote(video, safe='')}&hl=en&gl=US"
+
+
 def download(url):
     """The HTML of one page. Raises Blocked, Offline or BadPage when there is no usable page."""
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"})
@@ -166,6 +171,31 @@ def parse_channel(data):
     videos = [lockup(v) for v in walk(tab, "lockupViewModel") if v.get("contentType") == "LOCKUP_CONTENT_TYPE_VIDEO"]
     videos = videos or [old_video(v) for v in walk(tab, "videoRenderer") if v.get("videoId")]
     return {"videos": [{**v, "channel": who["name"], "channel_id": who["id"]} for v in videos]}
+
+
+def parse_watch(html):
+    """{"description", "chapters": [{"at": seconds, "title"}], "chapters_by": "creator"|"youtube"|None} of a video's own page.
+    The page can arrive whole and still ask to sign in to prove you are human. That is a block like any other."""
+    if re.search(r'"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"LOGIN_REQUIRED"[^{}]*not a bot', html): raise Blocked(BLOCKED)
+    return watch_data(html)
+
+
+@reader
+def watch_data(data):
+    description = (first(data, "attributedDescription") or {}).get("content") or ""
+    lists = {p.get("panelIdentifier"): chapters(p) for p in walk(data, "engagementPanelSectionListRenderer")}
+    for name, by in (("engagement-panel-macro-markers-description-chapters", "creator"), ("engagement-panel-macro-markers-auto-chapters", "youtube")):
+        if lists.get(name): return {"description": description, "chapters": lists[name], "chapters_by": by}
+    return {"description": description, "chapters": [], "chapters_by": None}
+
+
+def chapters(panel):
+    """In order of time. The page repeats some of them."""
+    found = {}
+    for c in walk(panel, "macroMarkersListItemRenderer"):
+        at, title = seconds(text(c.get("timeDescription"))), text(c.get("title")).strip()
+        if at is not None and title: found.setdefault(at, title)
+    return [{"at": at, "title": found[at]} for at in sorted(found)]
 
 
 @reader
