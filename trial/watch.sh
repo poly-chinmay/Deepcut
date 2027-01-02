@@ -19,6 +19,7 @@ found=$(
     sql() { docker compose exec -T postgres psql -U deepcut_owner -qAt -d deepcut -c "$1" 2>/dev/null; }
     late=$(sql "SELECT count(*) FROM jobs WHERE kind = 'mail' AND (state = 'failed' AND added_at > unix_now() - 3600 OR state = 'waiting' AND added_at < unix_now() - 300)")
     [ "${late:-0}" = 0 ] || echo "$late mails with codes did not go out in the last hour."
+    docker compose logs --since 10m --no-log-prefix api 2>/dev/null | grep -q '"too_many_codes"' && echo "Very many codes were asked for. Someone may be flooding: deepcut logs"
     ends() { docker compose exec -T edge sh -c "openssl x509 -checkend $2 -noout -in $1 || echo soon" 2>/dev/null | grep -q soon; }
     ends /tmp/tls.crt 1209600 && echo "The certificate for the website ends within 14 days: docker compose logs certificate"
     [ -z "$(find .env -mmin +60)" ] || ! docker compose exec -T edge openssl x509 -noout -issuer -in /tmp/tls.crt 2>/dev/null | grep -q "on this machine" ||

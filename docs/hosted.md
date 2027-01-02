@@ -174,7 +174,7 @@ The Chrome extension stays with the local version.
 |---|---|---|
 | Request body | 20 kB, at the edge and in the api | as in the local server |
 | `read` / `change` / `heavy` | 300 / 300 / 60 a minute and person | the app sends several calls for one screen |
-| `sign_in` | 5 codes an hour for an email, 20 for an address | |
+| `sign_in` | 5 codes an hour for an email, 20 for an address, and 300 for everyone together (`CODES_AN_HOUR`) | The last one stops a flood from very many addresses, and raises an alarm. A browser that signed in with the email before has 5 of its own outside the first and the last count, so strangers can't keep someone out of their account. On a new device they still can, for as long as they go on |
 | `collect` | 6 an hour and person | the budget is shared |
 | `topic` | 10 a day and person | each added topic is collected for, for 30 days, also after it was deleted |
 | Heavy requests at once | 4 in each copy, 2 more may wait for 2 seconds, and one person has 3 of these 6 at most | ranking uses a whole core |

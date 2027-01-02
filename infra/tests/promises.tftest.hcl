@@ -213,7 +213,7 @@ run "releases_and_alarms" {
     error_message = "A bad release must go back by itself."
   }
   assert {
-    condition     = toset(keys(aws_cloudwatch_metric_alarm.all)) == toset(["no-copy-works", "errors", "slow", "database-busy", "database-full", "jobs-are-stuck"]) && alltrue([for a in aws_cloudwatch_metric_alarm.all : length(a.alarm_actions) == 1]) && aws_cloudwatch_metric_alarm.all["jobs-are-stuck"].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.down[0].treat_missing_data == "breaching"
+    condition     = toset(keys(aws_cloudwatch_metric_alarm.all)) == toset(["no-copy-works", "errors", "slow", "database-busy", "database-full", "jobs-are-stuck", "code-flood"]) && alltrue([for a in aws_cloudwatch_metric_alarm.all : length(a.alarm_actions) == 1]) && aws_cloudwatch_metric_alarm.all["jobs-are-stuck"].treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.down[0].treat_missing_data == "breaching"
     error_message = "An alarm is missing, tells nobody, or takes silence for good news."
   }
   assert {

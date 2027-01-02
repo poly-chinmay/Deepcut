@@ -62,4 +62,4 @@ Everything is on the Account screen.
 
 ## Cookies
 
-Two, both needed to sign in: `__Host-deepcut` (up to 90 days) and `__Host-deepcut-code` (10 minutes). The browser's own storage has the email, a copy of the last feed and of changes that aren't sent yet, and for someone new whether the welcome is still open.
+Three, all for signing in: `__Host-deepcut` (up to 90 days), `__Host-deepcut-code` (10 minutes) and `__Host-deepcut-known` (a year). The last one stays after signing out. It is a random number with a seal over it and the email, so it shows that this browser signed in with this email before, and the email can't be read from it. Nothing about it is stored on the server. The browser's own storage has the email, a copy of the last feed and of changes that aren't sent yet, and for someone new whether the welcome is still open.

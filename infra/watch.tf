@@ -30,6 +30,18 @@ resource "aws_cloudwatch_log_metric_filter" "jobs" {
   }
 }
 
+# hosted/limits.py writes it when all people together asked for more codes than an hour allows
+resource "aws_cloudwatch_log_metric_filter" "codes" {
+  name           = "deepcut-too-many-codes"
+  log_group_name = aws_cloudwatch_log_group.part["api"].name
+  pattern        = "{ $.too_many_codes = * }"
+  metric_transformation {
+    namespace = "Deepcut"
+    name      = "TooManyCodes"
+    value     = "1"
+  }
+}
+
 locals {
   balancer = { LoadBalancer = aws_lb.api.arn_suffix }
   copies   = merge(local.balancer, { TargetGroup = aws_lb_target_group.api.arn_suffix })
@@ -43,6 +55,7 @@ locals {
     database-busy  = { text = "The database has been busy for 15 minutes.", space = "AWS/RDS", metric = "CPUUtilization", by = local.database, statistic = "Average", is = "GreaterThanThreshold", than = 80, times = 3, silence = "missing" }
     database-full  = { text = "The database has less than 3 GB left.", space = "AWS/RDS", metric = "FreeStorageSpace", by = local.database, statistic = "Minimum", is = "LessThanThreshold", than = 3000000000, times = 1, silence = "missing" }
     jobs-are-stuck = { text = "A job is overdue by 10 minutes, or the worker is gone. Nobody gets a code to sign in.", space = "Deepcut", metric = "OldestJobSeconds", by = {}, statistic = "Maximum", is = "GreaterThanThreshold", than = 600, times = 2, silence = "breaching" }
+    code-flood     = { text = "More sign-in codes were asked for than an hour allows. Someone may be flooding, and new people can't sign in.", space = "Deepcut", metric = "TooManyCodes", by = {}, statistic = "Sum", is = "GreaterThanThreshold", than = 0, times = 1, silence = "notBreaching" }
   }
 }
 

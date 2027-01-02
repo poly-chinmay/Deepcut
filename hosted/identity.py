@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from . import accounts, legal
 from .library import Refused
-from .limits import limit                # limits.py needs known(), and has to import it inside a function, because this line comes first
+from .limits import KNOWN, limit                # limits.py needs known(), and has to import it inside a function, because this line comes first
 
 # __Host-: a browser takes it only over HTTPS, and never from or for another name, such as a subdomain.
 SESSION, CODE = "__Host-deepcut", "__Host-deepcut-code"
@@ -74,6 +74,7 @@ def sign_in(request: Request, response: Response, body: SignIn):
     except accounts.MustAgree: return JSONResponse({"error": "Agree to the terms first.", "needs": "terms", "version": legal.TERMS}, 409)
     keep(response, SESSION, value, 90 * 86400, "lax")                # the database decides when it is over, which can be sooner
     forget(response, CODE)
+    if limits := request.app.state.limits: keep(response, KNOWN, limits.remember(email), 365 * 86400, "strict")        # stays after signing out: limits.py says why
     return {"account": {"email": email}}
 
 @router.get("", dependencies=READ)
@@ -94,4 +95,5 @@ def sign_out_there(request: Request, who: Me, session: uuid.UUID):
 def delete(request: Request, response: Response, who: Me, body: Address):
     accounts.delete(request.app.state.database, who, body.email)
     forget(response, SESSION)
+    forget(response, KNOWN)
     return OK

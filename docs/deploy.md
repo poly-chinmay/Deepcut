@@ -54,7 +54,7 @@ Worked out on 2 January 2027 from AWS's price lists for us-east-1, without tax, 
 
 - Each further copy of the api is $36 for a whole month. All 10 would be $290 more.
 - Traffic costs little: the first 1 TB and 10 million requests a month of CloudFront are free, and WAF is $0.60 for a million requests. A domain is about $15 a year.
-- **For a trial with 10 to 20 people this is too much.** The same containers run on one rented server with `docker compose up`, for about $30 a month (a machine with 2 cores and 4 GB) plus a mail service. That loses the second data center, scaling and CloudFront. Move here when one machine isn't enough or an outage of some hours isn't acceptable.
+- **For a trial with 10 to 20 people this is too much.** The same containers run on one rented server, for about $10 a month: [trial.md](trial.md). That loses the second data center, scaling and CloudFront. Move here when one machine isn't enough or an outage of some hours isn't acceptable.
 
 **What keeps the bill from running away.** A budget and a watch for sudden jumps send mail to `email`, but AWS doesn't stop spending when a budget is reached. What really caps it are limits on what can grow: `copies.most` (10 copies), the database's storage (100 GB), one worker, one NAT gateway, and WAF's limit per address. What has no cap is the number of requests in a large attack, at about $1.60 for a million with CloudFront and WAF together. To stop spending, see "Turning it off".
 
@@ -137,7 +137,7 @@ Delete the old database when nothing is missing.
 
 ## Support
 
-`infra/support.sh us-east-1 invite ann@example.com` and the other commands of [operations.md](operations.md). `sign_up` is `invited`, so at first only people you invite can make an account. `sign_up = "open"` in `terraform.tfvars` opens it to everyone.
+`infra/support.sh us-east-1 invite ann@example.com` and the other commands of [operations.md](operations.md). `sign_up` is `invited`, so at first only people you invite can make an account. `sign_up = "open"` in `terraform.tfvars` opens it to everyone. Amazon's activity log (CloudTrail) may keep the words of these commands, with emails, for 90 days. Look there once after the first command. If it does, the privacy page has to say so.
 
 ## Alarms
 

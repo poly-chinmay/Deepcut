@@ -11,7 +11,7 @@ services:
     volumes: ["./trial:/etc/trial:ro", "certificate:/run/certificate:ro", "${WATCH:-./state/watch}:/run/watch:ro"]
 
   api:
-    environment: { PUBLIC_ORIGIN: "https://${DOMAIN:?}", SIGN_UP: "${SIGN_UP:-invited}" }
+    environment: { PUBLIC_ORIGIN: "https://${DOMAIN:?}", SIGN_UP: "${SIGN_UP:-invited}", CODES_AN_HOUR: "${CODES_AN_HOUR:-40}" }       # the free plan of the mail service sends 100 a day
 
   worker:
     environment:

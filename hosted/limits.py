@@ -1,7 +1,7 @@
 """How much one person, one address and one copy of the server may do (docs/hosted.md, "Sizes to start with").
 
 Counts are in Redis, so all copies count together. Losing them loses nothing but the counts."""
-import collections, hashlib, ipaddress, json, logging, threading, time
+import collections, hashlib, hmac, ipaddress, json, logging, secrets, threading, time
 import redis
 from fastapi import Request
 from redis.backoff import NoBackoff
@@ -12,10 +12,12 @@ from .db import Busy
 
 log = logging.getLogger("deepcut")
 MINUTE, HOUR = 60, 3600
-SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "topic": (10, 24 * HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR)}
+SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "topic": (10, 24 * HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR), "sign_in_known": (5, HOUR),
+         "sign_in_all": (300, HOUR)}              # all codes together. CODES_AN_HOUR changes it
 SLOTS = {"heavy": (4, 2, 2, 3)}         # at once in this copy, how many more may wait, for how many seconds, and how many of all these one person may have
-LATER = {"sign_in": "That was a lot of sign-in codes. Try again later.", "collect": "Deepcut has just looked for new videos. Try again later.",
+LATER = {"sign_in_all": "Too many people are asking for codes right now. Try again in a while.", "sign_in": "That was a lot of sign-in codes. Try again later.", "collect": "Deepcut has just looked for new videos. Try again later.",
          "topic": "You added a lot of topics today. Try again tomorrow."}
+KNOWN = "__Host-deepcut-known"          # the cookie of a browser that signed in before
 OUT = 1                                 # seconds without asking Redis again after it failed, so that an outage slows no one down
 
 # A sliding window made of two counts: this window's, and the part of the last one that is still within reach. So after a burst room comes back
@@ -75,10 +77,34 @@ class Limits:
                 log.error(json.dumps({"error": type(e).__name__, "at": ["limits"]}))
             if name.startswith("sign_in"): raise Busy(5, "Signing in doesn't work right now. Try again in a moment.") from e
             return                                                   # the edge's own limits still hold
-        if wait: raise TooMany(wait, *[LATER[n] for n in LATER if name.startswith(n)])
+        if wait: raise TooMany(wait, *[LATER[n] for n in LATER if name.startswith(n)][:1])
+
+    # Strangers can use up the codes of someone's email. So a browser that signed in with it before has a count of its own, and strangers
+    # can't touch that. It keeps a random number with a seal that only this side can make, and nothing about it is kept here.
+
+    def seal(self, number, email): return hashlib.blake2b(json.dumps([number, email.lower()]).encode("utf8", "replace"), key=self.secret, digest_size=32, person=b"known").hexdigest()
+
+    def remember(self, email):
+        number = secrets.token_hex(16)
+        return f"{number}.{self.seal(number, email)}"
+
+    def remembers(self, value, email):
+        """The browser's number if it signed in with this email before, or None."""
+        number, _, seal = value.partition(".")
+        return number if seal and hmac.compare_digest(self.seal(number, email).encode(), seal.encode("utf8", "replace")) else None
+
+    def count_code(self, where, email, value):
+        """One more code, asked for from this address, for this email, by a browser with this value."""
+        self.count("sign_in", where)
+        if number := email and self.remembers(value, email): return self.count("sign_in_known", number)
+        if email: self.count("sign_in_email", email)
+        try: self.count("sign_in_all", "")
+        except TooMany:
+            log.error(json.dumps({"too_many_codes": self.sizes["sign_in_all"][0]}))        # an alarm looks for this
+            raise
 
 
-def start(): return Limits(config.address("REDIS_URL"))
+def start(): return Limits(config.address("REDIS_URL"), {**SIZES, "sign_in_all": (config.number("CODES_AN_HOUR", SIZES["sign_in_all"][0], 1, 100_000), HOUR)})
 
 
 def email_in(body):
@@ -99,8 +125,7 @@ def limit(name):
     async def count_sign_in(request: Request):
         limits, email = request.app.state.limits, email_in(await request.body())
         if not limits: return
-        await run_in_threadpool(limits.count, name, address(request))
-        if email: await run_in_threadpool(limits.count, name + "_email", email)
+        await run_in_threadpool(limits.count_code, address(request), email, request.cookies.get(KNOWN, ""))
 
     if name not in SIZES: raise KeyError(name)
     return count_sign_in if name == "sign_in" else count

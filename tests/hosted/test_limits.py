@@ -123,6 +123,36 @@ def test_sign_in_counts_email_and_address(limits, client):
     c.app.state.limits = Limits(NOWHERE)
     assert ask("new@example.com", "192.0.2.1").status_code == 503
 
+def test_strangers_cannot_use_up_the_codes_of_someone_who_was_here(limits, client):
+    from hosted import accounts, legal
+    from hosted.limits import KNOWN
+    mine, sent = client(), []
+    mine.app.state.limits = limits
+    add, accounts.jobs.add = accounts.jobs.add, lambda db, kind, payload, key=None: sent.append(payload["values"]["code"]) or True
+    def ask(browser, ip, email="ann@example.com"): return browser.post("/api/account/code", json={"email": email}, headers={"X-Deepcut-Address": ip}).status_code
+    try:
+        assert ask(mine, "203.0.113.1") == 202
+        r = mine.post("/api/account/session", json={"email": "ann@example.com", "code": sent[-1], "agreed": legal.TERMS})
+        cookie = next(x for x in r.headers.get_list("set-cookie") if x.startswith(KNOWN))
+        assert all(w in cookie for w in ("Secure", "HttpOnly", "SameSite=strict", "Max-Age=31536000")) and "ann" not in cookie
+        value = mine.cookies[KNOWN]
+        mine.delete("/api/account/session")
+        other = client()
+        other.app.state.limits = limits
+        assert [ask(other, f"198.51.100.{n}") for n in range(6)][-1] == 429                    # a stranger uses up Ann's codes
+        assert [ask(mine, "203.0.113.1", e) for e in ["ANN@example.com"] * 6] == [202] * 5 + [429]      # she still gets hers, and not without end
+        other.cookies.set(KNOWN, value, domain="deepcut.test", path="/")
+        assert [ask(other, f"192.0.2.{n}", "bob@example.com") for n in range(6)][-1] == 429       # it is worth nothing for another email
+        for made_up in ("", ".", "x.y", "0" * 32 + "." + "0" * 64, "\u00e9.\u00e9"): assert limits.remembers(made_up, "ann@example.com") is None
+    finally: accounts.jobs.add = add
+
+def test_all_codes_together_have_a_ceiling(limits, caplog):
+    limits.sizes = {**limits.sizes, "sign_in_all": (3, 3600)}
+    for n in range(3): limits.count_code(f"10.0.0.{n}", f"p{n}@example.com", "")
+    with pytest.raises(TooMany, match="Too many people"): limits.count_code("10.0.0.9", "p9@example.com", "")
+    assert '"too_many_codes": 3' in caplog.text and "example.com" not in caplog.text
+    limits.count_code("10.0.0.9", "ann@example.com", limits.remember("ann@example.com"))          # who was here before still gets in
+
 def test_every_call_has_a_limit():
     from hosted.api import router
     for r in (*router.routes, *identity.router.routes):

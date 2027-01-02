@@ -57,7 +57,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: curl -fsSL https://blood-lang.org/install.sh -o /tmp/install.sh && sh /tmp/install.sh --version 0.0.30
+      - run: engine/install-blood.sh
       - run: engine/build.sh
       - run: python -m unittest tests.test_engine tests.test_rank -v
       - run: python server/eval.py
