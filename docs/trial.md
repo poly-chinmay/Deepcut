@@ -70,11 +70,11 @@ Putting a backup back is as in [operations.md](operations.md), in the folder `/o
 - **Only three doors are open:** ssh with a key, and ports 80 and 443. Passwords don't work for ssh.
 - **Security updates** of Ubuntu, with a restart at 3:00 at night in India when one needs it. Docker's images are pinned, so those change only with a new version of Deepcut.
 - **The certificate** from Let's Encrypt, and its successors.
-- **Backups** at 2:00 at night in India, kept for 7 days. They are on the same disk, so keep copies outside the server too, and let those go after 7 days, because the privacy page promises it.
+- **Backups** at 2:00 at night in India, kept for 7 days. They are on the same disk, so keep copies outside the server too, and let those go after 7 days, because the privacy page promises that deleted data is gone after 15: a copy of the disk also has the backups of the week before in it.
 - **Logs** go after a year, as the privacy page says.
 
 **After 11 months** the certificates between the parts need to be made again, and the watcher says so: `deepcut new-certificates`. Deepcut is closed for about a minute, and nothing is lost.
 
 ## End it
 
-Tell people 30 days before, so that they can download their data. Then delete the server, its copies at the company, and the keys at the mail service.
+Tell people 30 days before, so that they can download their data. Then delete the server, its copies at the company, and the keys at the mail service. Azure holds deleted copies for 14 more days.

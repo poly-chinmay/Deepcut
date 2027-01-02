@@ -28,7 +28,7 @@ New copies start beside the old ones, and the old ones stop only when every new 
     ops/restore.sh backups/<file>.dump --switch      # use it
 
 - **A backup has people's emails in it**, and isn't encrypted by this script. Keep it on an encrypted disk, and a copy on another machine. In the cloud both happen by themselves.
-- **They go after 7 days**, because the privacy page says so. Copies elsewhere have to go too.
+- **They go after 7 days**, and so do copies elsewhere. Together that is 15 days at most for deleted data, as the privacy page says, because a copy of the disk also has the backups of the week before in it.
 - **What is lost** is everything since the backup, so up to a day here, and about 5 minutes in the cloud.
 - **Deleted accounts stay deleted.** The database keeps the bare ids of accounts that were deleted in the last 30 days, and a restore deletes those again. If the database itself is lost, the ids are in the api's logs: `--erased <file with those lines>`. Those that `support delete-account` deleted aren't there, so it prints the id, and you write it down for 7 days and add it to that file.
 - **Who signed out stays signed out, and what was removed stays removed**, as long as the running database can still be read. If it is lost, nobody knows any more, so add `--sign-out`, which makes everybody sign in again, and repeat `support remove` for what your list has since the backup.
@@ -62,7 +62,7 @@ Three answers to start from:
 
 > You asked me to delete your account. That removes your topics, ratings, lists and sign-ins at once, and can't be undone. Shall I do it? Please answer from this address.
 
-> Your account is deleted. The last backup with your data is gone in 7 days. Nothing else is left but the names of topics you added, without any link to you.
+> Your account is deleted. The last backup with your data is gone in 15 days at most. Nothing else is left but the names of topics you added, without any link to you.
 
 ## A trial with 10 to 20 people
 

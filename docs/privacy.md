@@ -19,7 +19,7 @@ This is for whoever runs or reads the hosted version. The local version has no a
 | Counters for an account, an address on the internet and an email, scrambled | To stop attacks and overload | Two days at most |
 | During a trial: the email of someone who is invited and has no account yet | So that they can make one | Until they do, 60 days at most |
 | The bare id of a deleted account, a random number that leads to nobody | So that a backup that is put back doesn't bring the account back | 30 days in the database, and as long as the logs there |
-| Backups | To repair a broken database | 7 days |
+| Backups | To repair a broken database | 7 days each. 15 at most until deleted data is gone from all of them, see below |
 
 The added topic is the only thing someone typed that stays. So a topic's name shouldn't say who someone is.
 
@@ -48,7 +48,7 @@ Everything is on the Account screen.
 
 - **See and take along:** "Download everything Deepcut knows about you" gives one JSON file. The only thing left out is an unfinished taste test, because it would tell the answers. Finish it, and it is in there.
 - **Sign out** here, on one other device, or everywhere else. It works at once. Signing out here also clears what this browser remembered.
-- **Delete the account.** It needs a sign-in younger than 10 minutes and the email typed again, so an unlocked computer isn't enough. Everything goes in one transaction. Backups follow after 7 days, and putting one back deletes the accounts again that were deleted since ([operations.md](operations.md)).
+- **Delete the account.** It needs a sign-in younger than 10 minutes and the email typed again, so an unlocked computer isn't enough. Everything goes in one transaction. Backups follow after 15 days at most: 7 for the one on the server, and 7 more for a copy of the disk that has it in it, and putting one back deletes the accounts again that were deleted since ([operations.md](operations.md)).
 
 ## How signing in is protected
 

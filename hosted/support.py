@@ -40,7 +40,7 @@ def allow(db, text):
 def delete_account(db, text):
     db.execute("SELECT set_config('app.email', %s, true)", (email_of(text),))
     gone = db.execute("DELETE FROM people WHERE lower(email) = %s RETURNING id", (email_of(text),)).fetchone()
-    return f"Deleted, with everything in it. Backups follow within 7 days. Write this down for 7 days, in case the database is lost: {gone[0]}" if gone else "There is no account with this email."
+    return f"Deleted, with everything in it. Backups follow within 15 days. Write this down for 15 days, in case the database is lost: {gone[0]}" if gone else "There is no account with this email."
 
 def erase_again(db, text):
     """For a restored database: someone who deleted their account after the backup."""

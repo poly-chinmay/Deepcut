@@ -108,7 +108,7 @@ More in [Jobs](#jobs).
 - **The worker never learns who wants what.** It gets topic ids. So ratings no longer influence what is collected, only what each person is shown. For the same reason the worker chooses the videos to look inside from a ranking without anyone's ratings.
 - **A topic someone adds** goes to `shared_topics` under an id made from its name, without a link to the person, because two people with the same topic should cost YouTube's budget once. The link is in `my_topics`. At most 5 each. A topic that no one has opened for 30 days is no longer collected for (`wanted_at`).
 - **Row level security is the wall**, not a filter in each query, so a forgotten filter shows nothing instead of everything. The service refuses to start if its role could get around it.
-- **Deleting an account** deletes the row in `people`, and everything personal with it, in one transaction. Backups go after 7 days.
+- **Deleting an account** deletes the row in `people`, and everything personal with it, in one transaction. Backups go after 15 days at most.
 
 ## Jobs
 

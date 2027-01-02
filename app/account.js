@@ -247,7 +247,7 @@ function deletePart({ email, sessions }) {
     $('really').focus()
   }
   start()
-  return part('Delete your account', 'This deletes your email, ratings, saved videos and everything else at once. It also takes back your agreement to the terms. Nobody can bring it back. Copies in backups are gone after 7 days.', body)
+  return part('Delete your account', 'This deletes your email, ratings, saved videos and everything else at once. It also takes back your agreement to the terms. Nobody can bring it back. Copies in backups are gone after 15 days at most.', body)
 }
 
 // In the header
