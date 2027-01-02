@@ -21,7 +21,7 @@ Check about once a week at most, and not again and again until it says yes. Each
 
 ## What to ask of people
 
-**Four taste tests of different topics and about 15 ratings each** are enough to find a large mistake most of the time. Twice as much finds it almost always. Taste tests are worth more than ratings, because they also show videos that Deepcut would not have picked, so they can show what it misses. 10 liked and disliked pairs within topics are the least with which someone counts.
+**Four taste tests of different topics and about 15 ratings each** are enough to find a large mistake most of the time. Twice as much finds it almost always. Taste tests are worth more than ratings, because they also show videos that Deepcut would not have picked, so they can show what it misses. The app asks for them above the feed after 3 ratings, until four are done or someone says no. 10 liked and disliked pairs within topics are the least with which someone counts.
 
 ## When the weights change
 

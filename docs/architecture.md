@@ -177,7 +177,7 @@ One video a night, with the case for it. `app/tonight.js` chooses it and words t
 A blind comparison, to answer whether Deepcut beats YouTube's own order. The old evaluation could not, because Deepcut had picked every rated video.
 
 - YouTube's side: the top 5 of the topic's search results in YouTube's order, taking one from each search in turn, with no Deepcut filter.
-- Deepcut's side: the engine's top 5 from the same search results, without ratings, follows or tuning.
+- Deepcut's side: the engine's top 5 from the same search results, without ratings, follows or tuning. On the hosted version, with the weights learned for everyone ([learning.md](learning.md)).
 - The up to 10 videos are mixed and shown without source, score or reason. Videos already rated, watched or used in an earlier test are left out of both sides. A video on both sides counts for both.
 - Result: how many of each five the person would watch. Overall: both rates, the difference, and a 95% bootstrap interval that resamples sessions, widened for the small number of sessions. Below 8 sessions it says that it is too early to tell. Never claim a winner when the interval includes 0.
 

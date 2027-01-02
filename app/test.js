@@ -71,6 +71,7 @@ async function finishTest(event) {
   try {
     const { result, overall } = await api.finishTest(test.id, test.answers)
     test = null
+    tests.done = overall.sessions
     if (state.view === 'test') drawResult(result, overall)
   } catch (error) { node.disabled = false; failed(error, true) }
 }
