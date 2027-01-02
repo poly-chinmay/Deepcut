@@ -8,9 +8,13 @@ function comingWords() {
   if (c?.state === 'resting') return `YouTube asked for a break, so Deepcut goes on at ${when(c.resting_until)}.`
   if (c?.state === 'offline') return 'Deepcut goes on when the internet is back.'
   if (isOff(c)) return c.message
+  if (c?.by_itself) return 'New videos come in every day, and one that fits shows up here by itself.'
   if (c?.searches_left === 0) return 'Today’s searches are used up, so this goes on tomorrow.'
   return 'Deepcut reads a few pages a minute, so the first videos can take some minutes.'
 }
+
+/** What adding a topic does for something that isn't in the library. */
+const addHint = () => state.collector?.by_itself ? 'New videos come in every day. Add it as a topic, and one that fits shows up in your feed.' : 'To collect videos on it, add it as a topic.'
 
 screens.topics = {
   draw() {
@@ -32,7 +36,7 @@ screens.topics = {
     if (now === this.drawn && !always) return
     this.drawn = now
     $('add').hidden = !state.live
-    $('groups').replaceChildren(...[...groups(state.topics.filter(t => !t.section))].map(([name, topics]) => h('section', { class: 'group' }, h('h2', {}, name), h('ul', {}, topics.map(topicItem)))))
+    $('groups').replaceChildren(...[...groups(state.topics)].map(([name, topics]) => h('section', { class: 'group' }, h('h2', {}, name), h('ul', {}, topics.map(topicItem)))))
     if (!state.topics.length) $('groups').replaceChildren(state.live === false ? emptyState(...isHosted() ? ['Deepcut can’t be reached.', 'Your topics appear here by themselves when it can.'] : ['Deepcut is not running yet.', 'Start the server as shown above. Your topics appear here by themselves.']) : loading('Getting the topics.'))
     if (focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   },
@@ -42,7 +46,7 @@ screens.topics = {
 function groups(topics) {
   const byGroup = new Map()
   for (const topic of [...topics].sort((a, b) => Boolean(b.custom) - Boolean(a.custom))) {
-    const name = topic.custom ? 'Your own' : topic.group || 'Other'
+    const name = topic.custom ? 'Your own' : topic.section ? 'Easy watching' : topic.group || 'Other'
     byGroup.set(name, [...(byGroup.get(name) ?? []), topic])
   }
   return byGroup

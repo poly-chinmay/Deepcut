@@ -122,7 +122,7 @@ async function main() {
     await mock.start(PORT)
     await wake(page)
     await page.locator('.pick').first().waitFor()
-    assert.equal(await page.locator('.group h2').count(), 4)
+    assert.equal(await page.locator('.group h2').count(), 5)
     assert.ok(await page.locator('#done').isDisabled())
     await button(page, /^AI agents/).focus()
     await page.keyboard.press('Space')
@@ -233,7 +233,7 @@ async function main() {
     await until(async () => (await ids(page)).includes('fresh-2'), 'the newest video')
   })
 
-  await step('a section has its own screen, stays out of the topics, and Back leaves it', async () => {
+  await step('a section has its own screen, is in the feed only when picked, and Back leaves it', async () => {
     await go(page, 'comedy')
     await page.getByRole('heading', { name: 'Comedy', exact: true }).waitFor()
     await page.getByText('Stand-up and sketches.').waitFor()
@@ -246,7 +246,14 @@ async function main() {
     assert.ok(!(await titles(page)).some(title => title.startsWith('Comedy')), 'the feed is only the picked topics')
     await go(page, 'topics')
     await page.locator('#view .pick').first().waitFor()
-    assert.equal(await page.locator('#view').getByRole('button', { name: /^Comedy/ }).count(), 0, 'not among the topics')
+    const before = await page.evaluate(() => state.settings.picks), comedy = page.locator('#view').getByRole('button', { name: /^Comedy/ })
+    await comedy.click()
+    await page.locator('#done').click()
+    await until(async () => (await titles(page)).some(title => title.startsWith('Comedy')), 'the picked section in the feed')
+    await page.evaluate(() => { change('settings', [{ picks: ['comedy'] }]); draw() })          // all that someone picked on the early access page
+    await until(async () => { const all = await titles(page); return all.length && all.every(title => title.startsWith('Comedy')) }, 'a feed of only a section')
+    await page.evaluate(picks => { change('settings', [{ picks }]); show('topics') }, before)
+    await comedy.and(page.locator('[aria-pressed=false]')).waitFor()
     await page.setViewportSize({ width: 1440, height: 800 })
     assert.ok(await page.locator('#nav [data-view=comedy]').isVisible(), 'in the menu when it has room')
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -770,7 +777,7 @@ async function main() {
     await page.keyboard.press('Enter')
     await page.getByText('at least 2 letters').waitFor()
     await button(page, 'Add topic').focus()
-    for (let i = 0; i < mock.topics.filter(t => !t.section).length; i++) {
+    for (let i = 0; i < mock.topics.length; i++) {
       await page.keyboard.press('Tab')
       assert.ok(await page.evaluate(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('dock').getBoundingClientRect().top), await focused(page))
     }

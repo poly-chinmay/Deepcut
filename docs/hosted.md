@@ -142,7 +142,7 @@ Not from a cloud server. The owner's own computer collects as it always did, and
 - **Who brought a video first** is in `videos.source`: `deepcut` (came with the release), `mac`, or later `people`, for those who will share what they see. Never which person.
 - **How many are still needed**: 1,000 a day, spread over all topics, minus what `people` brought there as an average of the last 7 days. That computer lowers its own goal to the same share. A topic that wasn't picked there and needs none isn't collected for. Today nobody else brings any, so it stays 1,000. After 3 days without news it goes back to 1,000.
 - **Every topic that comes with Deepcut gets new videos**, whoever picked it. The answer above names them all, always, so that computer learns nothing about what people here picked, however few they are. It shares its usual day among them: the same pages, the same 1,000 videos, and half as much for a topic that wasn't picked there. In a made-up run with 8 topics picked there, those and the three sections got about 47 new videos a day each, and the 20 others about 23.
-- **Topics that people added** get none this way, and aren't sent to that computer: a name that someone typed can be private, and it would search YouTube for it.
+- **Topics that people added** get none this way, and aren't sent to that computer: a name that someone typed can be private, and it would search YouTube for it. They show what the library already has: every video with all the words of the name in its title, channel or description, as `Library.about` finds them, and new ones as they come in.
 
 ## The API
 

@@ -27,11 +27,17 @@ const code = email => { const file = path.join(folder, email), text = fs.readFil
   await page.waitForSelector('#hook:not([hidden])'); await page.keyboard.press('Enter')
   await fill(page, 'ann@example.com')
   await page.click('#skip'); await page.waitForSelector('#code')
+  await page.reload(); await page.waitForSelector('#code')                                                       // a phone does this while someone reads their mail
+  assert.equal(await page.textContent('#sent-to'), 'ann@example.com')
   await page.fill('#code', '00000000'); await page.waitForFunction(() => /not the code/.test(document.querySelector('section[data-step=code] .wrong').textContent))
   await page.fill('#code', code('ann@example.com')); await page.waitForURL(URL + '/', { timeout: 20000 })
   assert.equal(await page.evaluate(() => fetch('/api/state').then(r => r.json()).then(s => s.settings.picks.join() === [s.topics[1].id, s.topics[0].id].join())), true)
   assert(await page.evaluate(() => fetch('/api/account').then(r => r.json()).then(a => a.helps_since)))
   await page.waitForFunction(() => document.getElementById('title').textContent !== 'Your topics' && !document.getElementById('nav').hidden, null, { timeout: 15000 })      // the feed, not the first run
+
+  await page.getByRole('heading', { name: 'Three things to know' }).waitFor()
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0)
+  await page.goto(URL + '/early'); await page.click('text=Open my feed'); await page.waitForURL(URL + '/')      // the same link on another day
 
   page = await visit({ ...calm, viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true })      // a phone, and without movement
   await fill(page, 'bob@example.com'); await page.click('#skip'); await page.waitForSelector('#code')

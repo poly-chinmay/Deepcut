@@ -24,7 +24,7 @@ function take(data) {
   const { settings = {}, actions = {} } = data
   state.topics = list(data.topics, isTopic)
   state.settings = {
-    picks: list(settings.picks, id => state.topics.some(t => t.id === id && !t.section)),
+    picks: list(settings.picks, id => state.topics.some(t => t.id === id)),
     length: Object.hasOwn(LENGTHS, settings.length) ? settings.length : 'any',
     tuning: isObject(settings.tuning) ? settings.tuning : {},
     onboarded: settings.onboarded === true,
@@ -117,9 +117,11 @@ function send() {
 // Loading
 
 /** Changes when the feed on the server must have changed: new videos, other picks, tuning or channels, a new day here. */
-const feedKey = () => JSON.stringify([[...state.settings.picks, ...sections().map(t => t.id)].map(id => { const t = topicOf(id); return [id, t?.at, t?.count] }),
+const feedKey = () => JSON.stringify([wanted().map(id => { const t = topicOf(id); return [id, t?.at, t?.count] }),
   state.settings.tuning, state.actions.channels, new Date().toDateString()])
-/** Sections, like Comedy, have a screen of their own and are not part of the picked topics. */
+/** The topics whose feeds are loaded: the picked ones, and the sections, which always have their screen. */
+const wanted = () => [...new Set([...state.settings.picks, ...sections().map(t => t.id)])]
+/** Sections, like Comedy, have a screen of their own, whether or not someone also picked them for the feed. */
 const sections = () => state.topics.filter(t => t.section)
 const sectionOf = view => sections().find(t => t.id === view)
 /** The topics whose videos this screen shows. */
@@ -128,7 +130,7 @@ const topicOf = id => state.topics.find(t => t.id === id)
 const names = ids => ids.map(id => topicOf(id)?.name).filter(Boolean)
 
 async function loadFeeds(isQuiet) {
-  const key = feedKey(), picks = [...state.settings.picks, ...sections().map(t => t.id)]
+  const key = feedKey(), picks = wanted()
   if (key === state.feedKey) return
   const before = changes
   const feeds = picks.length ? takeFeeds((await api.feed(picks)).feeds) : {}
@@ -177,7 +179,7 @@ function planPoll() {
   clearTimeout(poll)
   if (api.demo || state.out) return
   const now = state.collector?.state
-  const isBusy = now === 'working' || (now === 'idle' && state.settings.picks.some(id => !topicOf(id)?.count))
+  const isBusy = now === 'working' || (now === 'idle' && !state.collector.by_itself && state.settings.picks.some(id => !topicOf(id)?.count))
   poll = setTimeout(() => { if (!document.hidden) connect() }, Date.now() < busyUntil ? busyUntil - Date.now() : !state.live ? 10000 : isBusy ? 5000 : 60000)
 }
 

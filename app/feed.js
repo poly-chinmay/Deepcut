@@ -83,7 +83,7 @@ function whyEmpty() {
     return emptyState(`Nothing ${LENGTHS[length].words}.`, 'Your topics have videos of other lengths.', 'Show any length', () => setLength('any'))
   const isNew = !picks.some(id => state.feeds[id]?.length)
   if (!state.live) return emptyState('Nothing to show without the server.', 'This browser has no saved feed for these topics yet.')
-  if (isNew && !picks.some(id => topicOf(id)?.count)) return emptyState('Your first videos are on their way.', comingWords(), ...(section ? [] : ['Pick more topics', () => show('topics')]))
+  if (isNew && !picks.some(id => topicOf(id)?.count)) return emptyState(state.collector?.by_itself ? 'Nothing fits your topics yet.' : 'Your first videos are on their way.', comingWords(), ...(section ? [] : ['Pick more topics', () => show('topics')]))
   if (section) return emptyState('You have been through everything here.', api.demo ? 'This demo only has saved videos.' : 'Deepcut keeps looking for new videos.')
   return emptyState('You have been through everything here.', api.demo ? 'Pick more topics to see more saved videos.' : 'Deepcut keeps looking for new videos. More topics also help.', ...toTopics)
 }

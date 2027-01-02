@@ -1,4 +1,4 @@
-// The early access page: four questions, and each answer presses something into one record. Nothing is kept in the browser.
+// The early access page: four questions, and each answer presses something into one record. Only while a code is on its way are the answers kept, in this tab.
 'use strict'
 const $ = id => document.getElementById(id), all = (q, from = document) => [...from.querySelectorAll(q)]
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), STEPS = ['open', 'topics', 'length', 'find', 'email', 'code', 'done']
@@ -354,6 +354,12 @@ async function post(path, body) {
   if (!r.ok) throw new Error(data.needs ? 'The terms have just changed. Load this page again.' : data.error || 'That didn’t work. Try again in a moment.')
   return data
 }
+/** While a code is on its way. Phones throw a tab away while someone looks for the code in their mail, and then the page starts again. */
+const waiting = {
+  get() { try { const kept = JSON.parse(sessionStorage['deepcut.waiting']); return Date.now() - kept.at < 10 * 60e3 && Array.isArray(kept.topics) && isEmail(kept.email) ? kept : null } catch { return null } },
+  set() { try { sessionStorage['deepcut.waiting'] = JSON.stringify({ email: answers.email, at: Date.now(), topics: answers.topics.map(t => t.id), minutes: answers.minutes, find: answers.find, helps: $('helps').checked, isInvited }) } catch {} },
+  end() { try { sessionStorage.removeItem('deepcut.waiting') } catch {} },
+}
 /** The answer to the puzzle that keeps programs out. It is looked for while the questions are answered, so nobody waits for it. */
 const puzzle = {
   start() {
@@ -382,14 +388,31 @@ async function join() {
     const { next } = isInvited ? { next: 'code' } : await post('early', { email, topics: answers.topics.map(t => t.id), minutes: MINUTES[answers.minutes], find: answers.find.trim().replace(/\s+/g, ' '), adult_and_agreed: true, site: $('site').value, answer: await puzzle.take() })
     if (isInvited) await post('account/code', { email })
     answers.email = email
-    $('lost').textContent = `Nothing there? Look in your spam folder.${isInvited ? ' If this email isn’t invited yet, no code comes.' : ''}`
-    $('mine').textContent = $('sent-to').textContent = email
+    if (next === 'code') waiting.set()
+    sentTo(email)
     await document.fonts.ready
     drawSleeve($('sleeve').getContext('2d'), 1000)
     try { history.replaceState({ step: 'done' }, '') } catch {}
     await welcome()
     sleeveIn(next === 'code' ? 'code' : 'done')
   } catch (error) { wrong(error.message, 'email') } finally { isSending = false }
+}
+function sentTo(email) {
+  $('lost').textContent = `Nothing there? Look in your spam folder.${isInvited ? ' If this email isn’t invited yet, no code comes.' : ''}`
+  $('mine').textContent = $('sent-to').textContent = email
+}
+/** The page started again while a code was on its way: the same record, and the field for the code. */
+async function goOn(kept) {
+  step = 'code'
+  for (const id of kept.topics) { const b = all('.pills button').find(b => b.dataset.id === id); if (b) pick(b) }
+  flying.length = 0; tracks = answers.topics.map(t => t.track); tracks.forEach(t => t.w.set(1)); isStale = true
+  setMinutes(Number(kept.minutes) || 0); answers.find = String(kept.find ?? ''); answers.email = $('email').value = kept.email
+  $('agree').checked = true; $('helps').checked = kept.helps === true; isInvited = kept.isInvited === true
+  sentTo(kept.email)
+  await document.fonts.ready
+  drawSleeve($('sleeve').getContext('2d'), 1000)
+  try { history.replaceState({ step: 'done' }, '') } catch {}
+  sleeveIn('code')
 }
 function sleeveIn(name) {
   sound.thump(); show(name)
@@ -437,7 +460,7 @@ async function play() {
     if (!calm.matches) document.querySelector('section[data-step=code] #code').animate([0, -16, 14, -9, 6, 0].map(x => ({ transform: `translateX(${x}px)` })), 380)
     return
   }
-  await dive(); isPlaying = false
+  waiting.end(); await dive(); isPlaying = false
 }
 
 /** The code was right: the record leaves its sleeve, the needle comes down, and we go in. Ends on the colour that the app begins with. */
@@ -508,10 +531,10 @@ function save() {
 $('code').addEventListener('input', () => { const n = $('code').value.replace(/\D/g, '').length; wrong(''); out.to = .12 + n / 8 * .88; sound.pluck(n); turn.speed += 160; if (n === 8) play() })
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); play() } })
 $('play').addEventListener('click', play)
-$('other').addEventListener('click', () => show('email', true))
+$('other').addEventListener('click', () => { waiting.end(); show('email', true) })
 $('again').addEventListener('click', async () => {
   $('again').disabled = true
-  try { await post('account/code', { email: answers.email }); wrong('A new code is on its way. Only the newest one works.') } catch (error) { wrong(error.message) }
+  try { await post('account/code', { email: answers.email }); waiting.set(); wrong('A new code is on its way. Only the newest one works.') } catch (error) { wrong(error.message) }
   setTimeout(() => { $('again').disabled = false }, 30000)
 })
 function enterInvited() {
@@ -563,4 +586,8 @@ function hook() {
 }
 try { history.replaceState({ step: 'open' }, '') } catch {}
 $('paint').style.background = '#f2542d'
-if (location.hash === '#invited') { open(); enterInvited() } else if (calm.matches) open(); else Promise.race([document.fonts.load('900 20px Besley'), new Promise(done => setTimeout(done, 1200))]).then(hook, hook)
+const kept = isPreview ? null : waiting.get()
+// Who comes back with the same link the next day wants their feed, not the questions once more.
+const feed = $('mine-already')                  // not there when the browser kept this page from before it had one
+try { if (feed && !isPreview && localStorage.getItem('deepcut.account')) { feed.hidden = false; sectionOf('open').classList.add('known') } } catch {}
+if (kept) { open(); goOn(kept) } else if (location.hash === '#invited') { open(); enterInvited() } else if (calm.matches) open(); else Promise.race([document.fonts.load('900 20px Besley'), new Promise(done => setTimeout(done, 1200))]).then(hook, hook)

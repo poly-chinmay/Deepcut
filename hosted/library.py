@@ -8,10 +8,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 import library as local
-from library import BY_NAME, CHANNEL, COLUMNS, CUSTOM_GROUP, DAY, FIELDS, LENGTHS, Refused, clean, make_queries, make_terms, marks
+from library import BY_NAME, CHANNEL, COLUMNS, CUSTOM_GROUP, DAY, FIELDS, LENGTHS, STOP_WORDS, Refused, both_forms, clean, make_queries, make_terms, marks, name_words
 
 MAX_WORDS = 30                       # of one search. Each word can mean reading every video
 MAX_CUSTOM = 5                       # a topic costs everybody's budget
+BY_TITLE = 300                       # videos for a topic that someone added, at most
 WANTED = 30 * DAY                    # a topic that nobody opened for this long is no longer collected for
 GROUP = "group"                      # what group.py learned for everyone
 PERSONAL_KEYS = ("settings", "nights", "paths", "early")
@@ -175,6 +176,35 @@ class Library(local.Library):
         now = int(time.time())
         if mine and self.rows(f"SELECT 1 FROM shared_topics WHERE wanted_at < ? AND id IN ({marks(mine)})", now - DAY, *mine):
             with self.together() as db: db.execute(f"UPDATE shared_topics SET wanted_at = ? WHERE id IN ({marks(mine)})", (now, *mine))
+
+    # Nobody searches YouTube for a topic that someone added here (receive.py), so it gets what the library already has on it, and what comes later.
+
+    def about(self, topic, what="id"):
+        """SQL and its values for the videos that have every telling word of the topic's name in their title, channel or description. The ranking then judges them."""
+        words = name_words(topic["name"])[:MAX_WORDS]
+        forms = [both_forms(w) for w in words if w not in STOP_WORDS] or [[w] for w in words]
+        every = " AND ".join("words @@ (" + " || ".join("plainto_tsquery('simple', plain(?))" for _ in f) + ")" for f in forms)
+        return f"SELECT {what} FROM videos WHERE {every}", [w for f in forms for w in f]
+
+    def rank_input(self, topic_ids, searches_only=False):
+        with self.together():
+            found, topics = super().rank_input(topic_ids, searches_only), self.all_topics()
+            added = [t["id"] for t in found["topics"] if topics[t["id"]]["custom"]]
+            if not self.person or searches_only or not added: return found
+            hits = {v["id"]: v["hits"] for v in found["videos"]}
+            for t in added:
+                sql, words = self.about(topics[t])
+                for video, in self.rows(f"{sql} ORDER BY n DESC LIMIT {BY_TITLE}", *words): hits.setdefault(video, {}).setdefault(t, {"ranks": [], "channel": False})
+            return {**found, "videos": [{**v, "hits": hits[v["id"]]} for v in self.videos(sorted(hits))]}
+
+    def topic_counts(self):
+        with self.together():
+            found = super().topic_counts()
+            for id, topic in self.all_topics().items():
+                if self.person and topic["custom"] and not found[id]["count"]:
+                    sql, words = self.about(topic, "count(*)")
+                    found[id]["count"] = min(BY_TITLE, self.rows(sql, *words)[0][0])
+            return found
 
     def delete_topic(self, id):
         with self.change() as db:
