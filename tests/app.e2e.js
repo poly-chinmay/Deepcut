@@ -598,6 +598,20 @@ async function main() {
     await page.locator('.grid').first().waitFor()
   })
 
+  await step('shows how many videos each day brought', async () => {
+    const was = { ...mock.collector }
+    Object.assign(mock.collector, { added_today: 640, goal: 1000, days: [0, 0, 1000, 1000, 120, 1880, 640].map((n, i) => ({ day: `2027-01-0${i + 1}`, count: n })) })
+    await wake(page)
+    await page.getByText('640 good new videos today.').waitFor()
+    assert.equal(await page.locator('#days li').count(), 7)
+    assert.equal(await page.locator('#days li').nth(4).getAttribute('aria-label'), 'Tuesday: 120 new videos')
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/days.png' })
+    for (const key of ['added_today', 'goal', 'days']) delete mock.collector[key]
+    Object.assign(mock.collector, was)
+    await wake(page)
+    await page.locator('#days').waitFor({ state: 'hidden' })
+  })
+
   await step('a collector that is turned off is not called up to date', async () => {
     const was = { ...mock.collector }
     Object.assign(mock.collector, { state: 'idle', message: 'Getting new videos is turned off.', queued: 0, last_at: null, searches_left: 0, pages_left: 0 })

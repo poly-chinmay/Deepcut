@@ -34,14 +34,17 @@ What the collector writes, and what the library stores. Missing values are `null
 
 ## Collector
 
-YouTube stopped answering after about 40 searches in a row, so searching is the scarce part. One channel page lists about 30 videos with their lengths for one request. So channels are the main source, and search is only for finding new channels and videos.
+YouTube stopped answering after about 40 searches in a row, so searching is the scarce part. One page lists up to 100 videos of a channel with their lengths for one request. So channels are the main source, and search is only for finding new channels and videos.
 
-- **Channel page** `https://www.youtube.com/channel/<UC id>/videos?hl=en&gl=US`, or `/@handle/videos` the first time. Its data is in `ytInitialData` as `lockupViewModel` (older pages: `videoRenderer`).
+- **List page** `https://www.youtube.com/playlist?list=UULF<channel id without UC>`: YouTube's own list of a channel's newest full length videos, up to 100, with the channel's name, id and handle. `UULP…` lists the most watched. Used first. YouTube doesn't document these lists, so a channel without one is read through its channel page, and three failures in a row turn lists off for a week. Only Python reads them.
+- **Channel page** (about 30 videos) `https://www.youtube.com/channel/<UC id>/videos?hl=en&gl=US`, or `/@handle/videos` the first time. Its data is in `ytInitialData` as `lockupViewModel` (older pages: `videoRenderer`).
 - **Search page**, as in the prototype. The parser now also reads the channel id. A video without one is given out with `channel_id: "name:<channel>"`, and rules on it move to the real id when a page gives it.
-- **Budget per rolling 24 hours:** 12 searches, 90 channel pages and 40 videos' own pages. One request at a time, 6 to 10 seconds apart. Kept in the library, so a restart doesn't reset it.
+- **Budget per rolling 24 hours:** 12 searches, 60 channel pages and 40 videos' own pages. One request at a time, 6 to 10 seconds apart. Kept in the library, so a restart doesn't reset it.
 - **A block** (captcha, consent page, 403, 429) stops everything for 6 hours, then 12, 24, at most 48. A successful page resets the next rest to 6. Nothing is retried during a rest, not even by a click.
-- **Order of work:** 1. picked topics with no videos; 2. topics the user asked to refresh; 3. channels that are due; 4. searches older than 14 days; 5. searches that explore; 6. videos to look inside. Sections count as picked. While new channels wait, every 4th page goes to a channel that is due. A channel is due after 1 to 14 days, depending on how often it posts.
-- **New channels:** a channel with an on-topic video in one topic's search results is added to that topic as `found`. When its page is read, it is dropped again if fewer than 10% of its titles are on topic or more than 10% have a word to avoid. Exploring searches come from `explore_queries()`, one topic after the other, until 120 new channels wait. Curated ones come from `server/channels.json`: `{topicId: [{id, handle, name}]}`.
+- **Order of work:** 1. picked topics with no videos; 2. topics the user asked to refresh; 3. channels; 4. searches older than 14 days; 5. searches that explore; 6. videos to look inside. Sections count as picked. Among channels, every 4th page goes to one that is due, one to the catalogue of a known channel (newest 100, then the 100 most watched), and two to new channels. A channel is due after 1 to 14 days, depending on how often it posts.
+- **New channels:** a channel with an on-topic video in one topic's search results is added to that topic as `found`. When its page is read, it is dropped again if fewer than 10% of its titles are on topic, more than 10% have a word to avoid, or fewer than 3 of its videos are good. Exploring searches come from `explore_queries()`, one topic after the other, until 120 new channels wait. Curated ones come from `server/channels.json`: `{topicId: [{id, handle, name}]}`.
+- **What is kept** (`server/choose.py`): each video on a page is scored like in the feed, with your ratings, follows and hidden channels. Below .55 (.65 when only the channel is about the topic, not the title), and trailers, announcements and the like, it is left out. The share of a channel's titles that is on topic is measured on the whole page and kept under `focus`, because the kept videos alone would make every channel look focused.
+- **The reserve** (table `waiting`): the best 15 of a page and everything under 14 days old go into the library at once, the rest waits. When there is nothing to read (budget used, rest, offline), the best waiting videos bring the day to 1,000, topic by topic, at most 10 of a channel at a time. Days that fell short are made up for, up to 1,000 more a day. A topic with its share of 3,000 waiting only gets its due channels read, which saves new ones for later.
 - **New custom topic:** 3 searches, then its found channels.
 
     class Collector:
@@ -50,7 +53,7 @@ YouTube stopped answering after about 40 searches in a row, so searching is the 
         def ask(self, topic_ids) -> dict     # queue a refresh, returns status()
         def status(self) -> dict             # the `collector` object below
 
-`collector` in the API: `{state: "idle"|"working"|"resting"|"offline", message, resting_until, searches_left, pages_left, added_today, queued, done, last_at}`. `message` is one sentence for the user.
+`collector` in the API: `{state: "idle"|"working"|"resting"|"offline", message, resting_until, searches_left, pages_left, added_today, goal, waiting, days, queued, done, last_at}`. `message` is one sentence for the user. `days`: `[{day: "2027-01-02", count}]`, the last 7, by this computer's calendar.
 
 ## Library (`server/library.py`, SQLite in `server/state/library.db`, WAL)
 
@@ -102,7 +105,7 @@ One JSON request in, one JSON response out. The native program is `engine/deepcu
 Request:
 
     {now, n, per_channel,
-     topics:  [{id, terms, by_channel, avoid, max_secs}],              # the last three are for sections
+     topics:  [{id, terms, by_channel, avoid, max_secs, focus}],       # focus: {channel id: share on topic}, if known; the three before it are for sections
      videos:  [{id, title, channel, channel_id, views, secs, published_at, snippet,
                 hits: {topicId: {ranks: [0, 3], channel: true}}}],     # ranks: places in searches; channel: its channel is linked to the topic
      ratings: {videoId: {good, title, channel, secs}},

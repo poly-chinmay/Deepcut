@@ -1,15 +1,20 @@
 """Collects videos from YouTube in the background: one page at a time, with a daily budget, and a long rest after a block.
 
-The library grows by finding new channels, because one channel page brings about 30 videos for a single request. When the
-searches of a topic are done, explore_queries() makes others, and every channel they bring that is new gets read once. A
-channel that turns out to be about something else is dropped again.
+The library grows by finding new channels, because one page of a channel lists up to 100 videos for a single request. When
+the searches of a topic are done, explore_queries() makes others, and every channel they bring that is new gets read once.
+A channel that turns out to be about something else is dropped again.
+
+Of what it reads it keeps what choose.py finds good: the best of each page at once, and the rest in a reserve. The reserve
+fills each day up to GOAL, so a day with little to read, a block or a computer that was off doesn't leave a gap.
 """
-import random, sys, threading, time
+import datetime, random, sys, threading, time
 import parse
-from rank import fold, matcher
+from choose import choose, on_topic
+from library import day_of
+from rank import MIN_VIEWS, fold, matcher
 
 HOUR, DAY = 3600, 86400
-LIMITS = {"search": 12, "channel": 90, "watch": 40}      # pages in 24 hours
+LIMITS = {"search": 12, "channel": 60, "watch": 40}      # pages in 24 hours
 PAUSE = (6, 10)                             # seconds between two requests
 RESTS = (6, 48)                             # hours after the first block, and at most
 OLD_SEARCH = 14 * DAY
@@ -19,6 +24,16 @@ ENOUGH_UNREAD = 120                         # no exploring while this many new c
 REVISIT = 4                                 # while there are new channels, every 4th page goes to one we know, for its new videos
 ON_TOPIC, OFF_LIMITS = .1, .1               # a found channel needs this share of titles on topic, and at most this share to avoid
 FORMS = ("lecture", "talk", "documentary", "explained", "interview", "full course")
+GOAL = 1000                                 # new videos a day
+AT_ONCE = 15                                # the best of one page are added right away, the others wait
+FIRST_LOOK = 40                             # but a topic with nothing in it yet, or one the user asked for, gets this many
+FRESH = 14 * DAY                            # a good video this new never waits
+PER_CHANNEL = 10                            # the most one channel takes from the reserve at a time
+RESERVE = 3000                              # with this many waiting, shared by the topics, only new uploads are read, which saves channels for later
+MISSED = 3                                  # days whose gap the reserve still fills
+FEW = 3                                     # a found channel with fewer good videos than this is dropped
+ENOUGH_GOOD = 10                            # a channel with this many good new videos also gets its most watched ones read
+WITHOUT_LISTS = 7 * DAY                     # if YouTube's lists of a channel's videos stop working, channel pages do for this long
 NAP = 60                                    # the longest wait before it looks for work again
 
 
@@ -58,6 +73,12 @@ def in_words(seconds):
     return "a moment"
 
 
+POPULAR = "most watched of "                # before a channel's id: the page with its most watched videos
+
+class NoList(parse.BadPage):
+    """YouTube's list of a channel's videos could not be read. Its channel page may still be."""
+
+
 class Collector:
     """start() runs one thread that calls step() again and again. Each step reads at most one page.
 
@@ -65,14 +86,16 @@ class Collector:
     log: times of the requests of the last 24 hours    rest_until, rest_hours: set by a block
     asked: {topic id: time}                            skip: {page: don't ask for it before this time}
     explored: {topic id: searches made to explore}     misfits: {topic id: [found channels that don't fit]}
-    added: [[time, new videos]] of the last 24 hours
+    days: {day number: new videos}, the last 30         lists: {channel: good videos in its list, or -1 when its list is done}
+    reads: {topic id: channel pages read for it}
+    no_list: [channels without one]                    lists_off: no lists before this time    list_fails: in a row
     """
     def __init__(self, library, download=parse.download, now=time.time, sleep=None, grow=True):
         self.library, self.download, self.now, self.grow = library, download, now, grow
         self.wake = threading.Event()
         self.sleep = sleep or self.wait
         self.lock = threading.RLock()                                    # for self.kept and everything below
-        self.kept = {"log": {}, "rest_until": 0, "rest_hours": 0, "asked": {}, "skip": {}, "last_at": None, "explored": {}, "misfits": {}, "added": [], **(library.get_kv("collector", None) or {})}
+        self.kept = {"log": {}, "rest_until": 0, "rest_hours": 0, "asked": {}, "skip": {}, "last_at": None, "explored": {}, "misfits": {}, "days": {}, "lists": {}, "reads": {}, "no_list": [], "lists_off": 0, "list_fails": 0, **(library.get_kv("collector", None) or {})}
         self.pause, self.failed, self.done = random.uniform(*PAUSE), 0, 0
         self.offline_until, self.offline_wait, self.offline_why = 0, 0, ""
         self.reading = None                                              # a sentence, while a page is being read
@@ -117,7 +140,10 @@ class Collector:
         when = lambda at: at if at and at <= now + DAY else 0            # a later time comes from a clock that was wrong
         rows = [(t, self.library.channels_for(t["id"]), self.library.searches_for(t["id"]))
                 for t in self.library.topics() if t["id"] in picks or t["id"] in asked or t.get("custom")]
-        empty, wanted, new, due, old = [], [], [], [], []
+        by_time = lambda rows: [job for _, job in sorted(rows, key=lambda r: r[0])]
+        empty, wanted, new, due, old, deep = [], [], [], [], [], []
+        lists, reads, waiting = self.kept["lists"], self.kept["reads"], self.library.waiting()
+        growing = {t["id"] for t, *_ in rows if self.grow and waiting.get(t["id"], 0) < RESERVE / len(rows)}
         for t, channels, searches in rows:
             read = {s["query"]: s["fetched_at"] for s in searches if when(s["fetched_at"])}
             pages = sorted((when(c["fetched_at"]), c["id"], c["name"]) for c in channels)
@@ -130,22 +156,27 @@ class Collector:
                 since = asked[t["id"]]
                 wanted += [self.job("channel", c, t, name) for at, c, name in pages if at < since - 6 * HOUR]
                 if all(at < since - DAY for at, _ in queries): wanted += [self.job("search", q, t) for _, q in queries[:1]]
-            turn = 0                                                     # so that one topic's finds don't hold up the others
+            turn, catalogue = reads.get(t["id"], 0), []                  # the topic with the fewest pages so far goes first
             for c in channels:
                 job = self.job("channel", c["id"], t, c["name"])
-                if not when(c["fetched_at"]): new.append(((c["source"] != "curated", turn), job)); turn += 1
+                if not when(c["fetched_at"]):
+                    if not self.grow or t["id"] in growing: new.append(((c["source"] != "curated", turn), job)); turn += 1
                 elif (c["next_at"] or 0) <= now: due.append((c["next_at"] or 0, job))
-            old += [(at, self.job("search", q, t)) for at, q in queries if at <= now - OLD_SEARCH]
-        by_time = lambda rows: [job for _, job in sorted(rows, key=lambda r: r[0])]
-        new, due, more = by_time(new), by_time(due), []
-        if new and due and len(self.kept["log"].get("channel", [])) % REVISIT == REVISIT - 1: due, new = due[:1] + new, due[1:]
-        else: due, new = new, due
-        if self.grow and len({job[1] for job in new + due}) < ENOUGH_UNREAD:
+                if t["id"] in growing and when(c["fetched_at"]) and self.listed(c["id"]):     # its catalogue: the newest 100, then the 100 most watched
+                    good = lists.get(c["id"])
+                    if good is None: catalogue.append((-ENOUGH_GOOD, job))
+                    elif good >= ENOUGH_GOOD: catalogue.append((-good, self.job("channel", POPULAR + c["id"], t, c["name"])))
+            deep += enumerate(by_time(catalogue), reads.get(t["id"], 0))
+            old += [((at, reads.get(t["id"], 0)), self.job("search", q, t)) for at, q in queries if at <= now - OLD_SEARCH]
+        new, due, deep, more = by_time(new), by_time(due), by_time(deep), []
+        turn = len(self.kept["log"].get("channel", [])) % REVISIT         # new uploads, catalogues and new channels all get their turn
+        pages = due + deep + new if turn == REVISIT - 1 else deep + new + due if turn == 1 else new + deep + due
+        if growing and len({job[1] for job in new}) < ENOUGH_UNREAD:
             explored = self.kept["explored"]
-            more = [(explored.get(t["id"], 0), self.job("explore", q[explored.get(t["id"], 0) % len(q)], t)) for t, *_ in rows for q in [explore_queries(t)] if q]
+            more = [(explored.get(t["id"], 0), self.job("explore", q[explored.get(t["id"], 0) % len(q)], t)) for t, *_ in rows if t["id"] in growing for q in [explore_queries(t)] if q]
         ready, seen = [], set()
         watch = [("watch", v["id"], None, f"Looking inside “{v['title']}”.") for v in self.library.unread_inside(LIMITS["watch"])]
-        for job in empty + wanted + due + new + by_time(old) + by_time(more) + watch:
+        for job in empty + wanted + pages + by_time(old) + by_time(more) + watch:
             key = self.key(job)
             if key in seen or self.kept["skip"].get(key, 0) > now: continue
             seen.add(key)
@@ -174,7 +205,8 @@ class Collector:
         k, now = self.kept, self.now()
         k["log"] = {kind: [min(t, now) for t in k["log"].get(kind, []) if now - DAY < t] for kind in LIMITS}
         k["skip"] = {key: t for key, t in k["skip"].items() if now < t <= now + 7 * DAY}
-        k["added"] = [[min(t, now), n] for t, n in k["added"] if now - DAY < t]
+        k["days"] = {d: n for d, n in k["days"].items() if day_of(now) - 30 < int(d) <= day_of(now)}
+        k.pop("added", None)                                             # from an older version
         k["asked"] = {i: t for i, t in k["asked"].items() if now - DAY < t <= now + NAP}
         k["rest_until"] = min(k["rest_until"], int(now + k["rest_hours"] * HOUR))
         if self.offline_until > now + HOUR: self.offline_until = now
@@ -184,6 +216,32 @@ class Collector:
         self.library.set_kv("collector", self.kept)
         self.unsaved = False
 
+    # How many to keep
+
+    def missing(self):
+        """Videos until today's goal, plus what the last days fell short of it."""
+        today = day_of(self.now())
+        counts = {int(d): n for d, n in self.kept["days"].items()}
+        past = range(max(min(counts, default=today), today - MISSED), today)
+        return max(0, GOAL + min(GOAL, max(0, sum(GOAL - counts.get(d, 0) for d in past))) - counts.get(today, 0))
+
+    def count(self, n):
+        today = str(day_of(self.now()))
+        self.kept["days"][today] = self.kept["days"].get(today, 0) + n
+
+    def fill(self):
+        """When there is nothing to read, the reserve brings today's count up to the goal."""
+        n = self.missing() if self.grow else 0
+        if not n: return
+        got = self.library.add_waiting(n, self.active(), PER_CHANNEL)
+        if got: self.count(got); self.keep()
+
+    def active(self):
+        """The topics that are collected for."""
+        settings = self.library.settings()
+        picks = set(settings.get("picks") or []) | set(self.kept["asked"])
+        return [t["id"] for t in self.library.topics() if t["id"] in picks or t.get("custom") or t.get("section") and settings.get("onboarded")]
+
     def step(self, ended=None):
         """Read at most one page. Returns the seconds to wait before the next step."""
         with self.lock:
@@ -192,13 +250,17 @@ class Collector:
             now, k = self.now(), self.kept
             last = max((t for times in k["log"].values() for t in times), default=0)
             for until in (k["rest_until"], self.offline_until, last + self.pause):
-                if until > now: return min(until - now, NAP)
+                if until > now:
+                    if until != last + self.pause: self.fill()
+                    return min(until - now, NAP)
             jobs = self.jobs()
             job = next((j for j in jobs if self.left(j[0])), None)
             if not job:
+                self.fill()
                 if not jobs: self.done = 0
                 return NAP
             kind, page, topic, self.reading = job
+            if kind == "channel": k["reads"][topic["id"]] = k["reads"].get(topic["id"], 0) + 1
             k["log"][self.budget(kind)].append(now)                                   # before the request, so a crash can't lose count
             k["skip"][self.key(job)] = now + HOUR                        # whatever happens, no page is asked for twice in a row
             self.pause = random.uniform(*PAUSE)
@@ -210,15 +272,15 @@ class Collector:
                 self.reading = None
                 raise
         try:
-            problem = None
+            problem, url = None, self.url(kind, page)
             try:
-                html = self.download({"channel": parse.channel_url, "watch": parse.watch_url}.get(kind, parse.search_url)(page))
+                html = self.download(url)
                 if ended and ended.is_set(): return 0
-                before = self.library.counts()["videos"]
-                self.save(kind, page, topic, html)
-                with self.lock: k["added"].append([now, max(0, self.library.counts()["videos"] - before)])
+                new = self.save(kind, page, topic, html, "/playlist?" in url)
+                with self.lock: self.count(new)
             except parse.PageError as e:
                 problem = e
+                if isinstance(e, parse.BadPage) and "/playlist?" in url: problem = NoList(str(e))
             if ended and ended.is_set() and not isinstance(problem, parse.Blocked): return 0      # a block counts, also when we stop
             with self.lock:
                 self.after(job, problem, now)
@@ -227,33 +289,67 @@ class Collector:
             self.reading = None
         return self.pause
 
-    def save(self, kind, page, topic, html):
+    def listed(self, channel): return channel.startswith("UC") and channel not in self.kept["no_list"] and self.kept["lists_off"] <= self.now()
+
+    def url(self, kind, page):
+        if kind == "watch": return parse.watch_url(page)
+        if kind != "channel": return parse.search_url(page)
+        if page.startswith(POPULAR): return parse.list_url(page[len(POPULAR):], popular=True)
+        return parse.list_url(page) if self.listed(page) else parse.channel_url(page)
+
+    def save(self, kind, page, topic, html, listed=False):
+        """Returns how many new videos the library has now."""
         at = int(self.now())
         if kind == "watch":
             found = parse.parse_watch(html)
             self.library.save_inside(page, found["chapters"], found["chapters_by"], at)
-        elif kind != "channel":
+            return 0
+        if kind != "channel":
             videos = parse.parse_search(html)["videos"]
             if not videos and not parse.nothing_found(html): raise parse.BadPage(parse.UNREADABLE)
+            known, about = self.library.have([v["id"] for v in videos]), matcher(topic["terms"])
             if kind == "search": self.library.save_search(topic["id"], page, parse.dated(videos, at), at)
             else: self.kept["explored"][topic["id"]] = self.kept["explored"].get(topic["id"], 0) + 1
-            known = {c["id"]: c["source"] for c in self.library.channels_for(topic["id"])}
-            room = MAX_FOUND - list(known.values()).count("found")
+            channels = {c["id"]: c["source"] for c in self.library.channels_for(topic["id"])}
+            room = MAX_FOUND - list(channels.values()).count("found")
             misfits = self.kept["misfits"].get(topic["id"], [])
             found = found_channels(videos, topic["terms"], 1 if self.grow else 2, topic.get("avoid") or [], topic.get("found_views", 0))
-            new = [c for c in found.items() if c[0] not in known and c[0] not in misfits][:max(0, room)]
+            new = [c for c in found.items() if c[0] not in channels and c[0] not in misfits][:max(0, room)]
             for channel, name in new: self.library.link_channel(topic["id"], channel, name, None, "found")
-            if kind == "explore": self.library.save_videos(parse.dated([v for v in videos if v["channel_id"] in dict(new)], at), at)
-        else:
-            info, videos = parse.channel_info(html), parse.watchable(parse.parse_channel(html)["videos"])
-            if not videos: raise parse.BadPage(parse.UNREADABLE)         # a channel without videos, or a changed layout
-            channel = info["id"] if page.startswith("@") else page
-            found = [(t, c) for t in self.library.topics() for c in self.library.channels_for(t["id"]) if c["id"] == channel and c["source"] == "found"] if self.grow else []
-            for t in [t for t, c in found if not c["fetched_at"] and not fits(videos, info["name"], t)]:
-                self.library.unlink_channel(t["id"], channel)
-                self.kept["misfits"].setdefault(t["id"], []).append(channel)
-            if found and not self.library.linked(channel): return            # nothing leads to it any more
-            self.library.save_channel(channel, info["name"], info["handle"], parse.dated(videos, at), at, asked=page)
+            if kind == "explore": return 0                               # its channels are read, then their videos are judged
+            return sum(v["id"] not in known and about(fold(v["title"])) and (v["views"] or 0) >= MIN_VIEWS for v in videos)     # all are saved, for YouTube's order
+        info = parse.parse_list(html) if listed else {**parse.channel_info(html), **parse.parse_channel(html)}
+        videos = parse.dated(parse.watchable(info["videos"]), at)
+        if not videos and parse.asks_to_sign_in(html): raise parse.Blocked(parse.BLOCKED)
+        if not videos: raise parse.BadPage(parse.UNREADABLE)             # a channel without videos, or a changed layout
+        popular = page.startswith(POPULAR)
+        channel = page[len(POPULAR):] if popular else info["id"] if page.startswith("@") else page
+        ids = {page, channel}                                            # until now it may be known by its handle only
+        links = [(t, c) for t in self.library.topics() for c in self.library.channels_for(t["id"]) if c["id"] in ids]
+        name = info["name"] or next((c["name"] for _, c in links), None)
+        for v in videos: v["channel"], v["channel_id"] = name, channel
+        personal, known = self.library.personal_input(), self.library.have([v["id"] for v in videos])
+        focus = {t["id"]: on_topic(videos, t) for t, _ in links}
+        if popular: focus = {**focus, **{t: shares[channel] for t, shares in self.library.get_kv("focus", {}).items() if channel in shares}}
+        active = set(self.active())                                      # a video waits for a topic that is collected for, if it fits one
+        good = choose(videos, [t for t, _ in links if t["id"] in active] or [t for t, _ in links], personal, at, focus)
+        for t, c in links if self.grow else []:
+            if c["source"] != "found" or c["fetched_at"]: continue
+            if fits(videos, name, t) and len(choose(videos, [t], personal, at, focus)) >= FEW: continue
+            self.library.unlink_channel(t["id"], channel)
+            self.kept["misfits"].setdefault(t["id"], []).append(channel)
+            good = [g for g in good if g[1] != t["id"]]
+        if links and not self.library.linked(channel) and not self.library.linked(page): return 0        # nothing leads to it any more
+        fresh = lambda v: at - (v["published_at"] or 0) < FRESH
+        new = sorted((g for g in good if g[2]["id"] not in known), key=lambda g: not fresh(g[2]))        # stays best first within both
+        if listed: self.kept["lists"][channel] = -1 if popular or len(info["videos"]) < 90 or self.kept["lists"].get(channel) == -1 else len(new)
+        counts = self.library.topic_counts()
+        first = topic["id"] in self.kept["asked"] or not counts.get(topic["id"], {}).get("count")
+        most = FIRST_LOOK if first or not self.grow else min(AT_ONCE, self.missing())
+        now = [g for i, g in enumerate(new) if i < most or fresh(g[2])]
+        later = [g for g in new if g not in now] if self.grow else []
+        keep = [v for v in videos if v["id"] in known] + [v for _, _, v in now]
+        return self.library.save_channel(channel, name, info["handle"], keep, at, asked=page, dates=[v["published_at"] for v in videos], waiting=later, focus=focus)
 
     def after(self, job, problem, asked_at):
         """Decide what one page means for the next ones."""
@@ -265,6 +361,17 @@ class Collector:
             if str(problem) != parse.SLOW and asked_at in k["log"][self.budget(job[0])]: k["log"][self.budget(job[0])].remove(asked_at)     # it never reached YouTube
             return
         self.offline_until = self.offline_wait = 0
+        if isinstance(problem, NoList):                                  # the channel page is read instead, in a moment
+            page = job[1]
+            if page.startswith(POPULAR): k["lists"][page[len(POPULAR):]] = -1
+            else:
+                k["no_list"].append(page)
+                k["skip"].pop(self.key(job), None)
+            k["list_fails"] += 1
+            if k["list_fails"] >= 3:                                     # not the channels, then, but the lists
+                k["lists_off"], k["list_fails"], k["no_list"] = int(now + WITHOUT_LISTS), 0, k["no_list"][:-3]
+            return
+        if not problem and job[0] == "channel" and self.listed(job[1]): k["list_fails"] = 0
         if isinstance(problem, parse.BadPage):                           # one odd page is skipped, three in a row are our cue to stop
             k["skip"][self.key(job)] = now + 7 * DAY
             if job[0] == "explore": k["explored"][job[2]["id"]] = k["explored"].get(job[2]["id"], 0) + 1       # go on with the next one
@@ -306,4 +413,5 @@ class Collector:
             else: state, message = "idle", "Everything is up to date."
             return {"state": state, "message": message, "resting_until": k["rest_until"] if resting else None,
                     "searches_left": self.left("search"), "pages_left": self.left("channel"),
-                    "added_today": sum(n for _, n in k["added"]), "queued": len(jobs), "done": self.done, "last_at": k["last_at"]}
+                    "added_today": k["days"].get(str(day_of(now)), 0), "goal": GOAL, "waiting": sum(n for t, n in self.library.waiting().items() if t in self.active()),
+                    "days": [{"day": datetime.date.fromordinal(d).isoformat(), "count": k["days"].get(str(d), 0)} for d in range(day_of(now) - 6, day_of(now) + 1)], "queued": len(jobs), "done": self.done, "last_at": k["last_at"]}

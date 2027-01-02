@@ -72,6 +72,10 @@ def channel_url(name):
     return f"https://www.youtube.com/{urllib.parse.quote(name, safe='@') if name.startswith('@') else 'channel/' + name}/videos?hl=en&gl=US"
 
 
+def list_url(channel_id, popular=False):
+    """YouTube's own playlist of a channel's full length videos, up to 100 on one page: the newest, or the most watched."""
+    return f"https://www.youtube.com/playlist?list={'UULP' if popular else 'UULF'}{channel_id[2:]}&hl=en&gl=US"
+
 def watch_url(video):
     """The page a video plays on."""
     return f"https://www.youtube.com/watch?v={urllib.parse.quote(video, safe='')}&hl=en&gl=US"
@@ -199,6 +203,25 @@ def chapters(panel):
         at, title = seconds(text(c.get("timeDescription"))), entities.unescape(text(c.get("title"))).strip()
         if at is not None and title: found.setdefault(at, title)
     return [{"at": at, "title": found[at]} for at in sorted(found)]
+
+
+@reader
+def parse_list(data):
+    """{"id", "name", "handle", "videos"} of a list_url page. Empty if YouTube has no such list."""
+    rows = [v for v in walk(data.get("contents"), "lockupViewModel") if v.get("contentType") == "LOCKUP_CONTENT_TYPE_VIDEO"]
+    if not rows: return {"id": None, "name": None, "handle": None, "videos": []}
+    for v in rows:                                                      # a video made with others names only them, so look for one that isn't
+        owner = first(v["metadata"], "browseEndpoint") or {}
+        name = next((text({"simpleText": p.get("content")}) for p in walk(v["metadata"]["lockupMetadataViewModel"].get("metadata"), "text") if first(p, "browseEndpoint") == owner), None)
+        if name and owner: break
+    handle = (owner.get("canonicalBaseUrl") or "").lstrip("/")
+    who = {"id": owner.get("browseId"), "name": name, "handle": urllib.parse.unquote(handle) if handle.startswith("@") else None}
+    return {**who, "videos": [{**lockup(v), "channel": name, "channel_id": who["id"]} for v in rows]}
+
+
+def asks_to_sign_in(html):
+    """YouTube's wall against automated reading. Only for a page without videos, because a title may say the same."""
+    return bool(re.search("Sign in to confirm you.{1,8}re not a bot", html))
 
 
 @reader

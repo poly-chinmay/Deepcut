@@ -14,7 +14,7 @@ NAME = "local.deepcut"
 def mac(python, home):
     logs = str(home / "Library/Logs/Deepcut.log")
     text = plistlib.dumps({"Label": NAME, "ProgramArguments": [python, str(ROOT / "server/server.py")], "WorkingDirectory": str(ROOT),
-                           "RunAtLoad": True, "ProcessType": "Background", "StandardOutPath": logs, "StandardErrorPath": logs}).decode()
+                           "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 60, "ProcessType": "Background", "StandardOutPath": logs, "StandardErrorPath": logs}).decode()
     path, user = home / f"Library/LaunchAgents/{NAME}.plist", f"gui/{os.getuid() if hasattr(os, 'getuid') else 0}"
     return path, text, [["launchctl", "bootstrap", user, str(path)]], [["launchctl", "bootout", f"{user}/{NAME}"]]
 

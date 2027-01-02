@@ -32,7 +32,7 @@ struct Given {
 }
 
 @derive(std.Json)
-struct Topic { id: str, terms: Option<Vec<str>>, by_channel: Option<bool>, avoid: Option<Vec<str>>, max_secs: Option<f64> }
+struct Topic { id: str, terms: Option<Vec<str>>, by_channel: Option<bool>, avoid: Option<Vec<str>>, max_secs: Option<f64>, focus: Option<Map<str, f64>> }
 
 @derive(std.Json)
 struct Rating { good: Option<bool>, title: Option<str>, channel: Option<str>, secs: Option<f64> }
@@ -417,6 +417,9 @@ fn feed(videos: Vec<Video>, topic: Topic, weights: Parts, n: f64, per_channel: f
         }
     }
     let focus = focus_of(videos, pool, topic.id, on)
+    if topic.focus is .Some(told) {
+        for i in 0..told.len() { focus.insert(told.keys_view()[i].clone(), limit(told.values_view()[i], 0.0, 1.0)) }
+    }
     let scored: Vec<Scored> = []
     for p in 0..pool.len() {
         let v = videos[pool[p]]
