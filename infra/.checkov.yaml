@@ -1,0 +1,35 @@
+# What checkov finds and we leave, with the reason. Everything else has to pass.
+framework: [terraform, dockerfile]
+compact: true
+quiet: true
+skip-check:
+  # These logs would hold people's addresses and what they search for. docs/hosted.md and the privacy page say that no log does.
+  - CKV_AWS_86   # CloudFront access log
+  - CKV_AWS_91   # load balancer access log
+  - CKV2_AWS_31  # WAF log
+  - CKV_AWS_129  # Postgres log
+  # Already there, but written in a way that checkov can't follow.
+  - CKV_AWS_31   # Redis has a password: auth_token_wo, which isn't kept in the state
+  - CKV_AWS_192  # Log4j: AWSManagedRulesKnownBadInputsRuleSet, in a dynamic rule
+  - CKV2_AWS_47  # the same
+  - CKV2_AWS_5   # the group of migrate: infra/release.sh starts it, not Terraform
+  - CKV2_AWS_32  # headers for security: the api sends them (hosted/app.py)
+  - CKV_AWS_305  # the page at /: the api sends it
+  - CKV_AWS_394  # only the first two zones are used
+  # Policies of a key and of ways out. Amazon's own pattern: the star means "this key", or is narrowed by a condition.
+  - CKV_AWS_1
+  - CKV_AWS_49
+  - CKV_AWS_109
+  - CKV_AWS_111
+  - CKV_AWS_283
+  - CKV_AWS_356
+  # Left out on purpose.
+  - CKV_AWS_65   # Container Insights costs more than it tells here
+  - CKV_AWS_118  # the same for the database's detailed numbers
+  - CKV_AWS_161  # passwords, because pgbouncer can't sign in with IAM
+  - CKV_AWS_273  # one IAM user: SES takes mail over SMTP only from a user's key. It may send from one address, nothing else
+  - CKV_AWS_40   # the same user
+  - CKV_AWS_310  # one origin. The balancer behind it is in two data centers
+  - CKV_AWS_374  # open to every country
+  - CKV2_AWS_57  # changing the passwords is one apply and one release, by hand (infra/secrets.tf). The owner's changes every week by itself
+  - CKV_DOCKER_2 # the balancer checks the pooler

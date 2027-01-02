@@ -1,0 +1,360 @@
+{
+ "machine": "Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5796, Python 3.13.18",
+ "copies": 1,
+ "videos": 10549,
+ "people": 200,
+ "seconds": 30,
+ "commit": "4096230",
+ "steps": [
+  {
+   "visits_per_second": 4.0,
+   "requests": 746,
+   "requests_per_second": 21.4,
+   "told_to_wait": 0,
+   "broken": 0,
+   "visits_not_started": 0,
+   "cpu_of_each_copy": [
+    0.51
+   ],
+   "memory_mb": [
+    105
+   ],
+   "routes": {
+    "state": {
+     "requests": 120,
+     "median_ms": 19.6,
+     "p95_ms": 24.9,
+     "p99_ms": 33.0
+    },
+    "feed": {
+     "requests": 120,
+     "median_ms": 135.3,
+     "p95_ms": 172.4,
+     "p99_ms": 192.1
+    },
+    "find": {
+     "requests": 63,
+     "median_ms": 9.9,
+     "p95_ms": 22.3,
+     "p99_ms": 36.5
+    },
+    "ask": {
+     "requests": 27,
+     "median_ms": 75.0,
+     "p95_ms": 123.3,
+     "p99_ms": 126.3
+    },
+    "taste": {
+     "requests": 19,
+     "median_ms": 13.4,
+     "p95_ms": 35.5,
+     "p99_ms": 37.3
+    },
+    "shown": {
+     "requests": 120,
+     "median_ms": 10.9,
+     "p95_ms": 23.6,
+     "p99_ms": 34.3
+    },
+    "started": {
+     "requests": 120,
+     "median_ms": 7.9,
+     "p95_ms": 20.0,
+     "p99_ms": 23.5
+    },
+    "rate": {
+     "requests": 120,
+     "median_ms": 6.2,
+     "p95_ms": 18.2,
+     "p99_ms": 22.9
+    },
+    "save": {
+     "requests": 37,
+     "median_ms": 4.7,
+     "p95_ms": 17.2,
+     "p99_ms": 26.0
+    }
+   }
+  },
+  {
+   "visits_per_second": 5.0,
+   "requests": 916,
+   "requests_per_second": 26.2,
+   "told_to_wait": 0,
+   "broken": 0,
+   "visits_not_started": 0,
+   "cpu_of_each_copy": [
+    0.67
+   ],
+   "memory_mb": [
+    110
+   ],
+   "routes": {
+    "state": {
+     "requests": 151,
+     "median_ms": 23.3,
+     "p95_ms": 46.5,
+     "p99_ms": 70.9
+    },
+    "feed": {
+     "requests": 151,
+     "median_ms": 149.1,
+     "p95_ms": 197.8,
+     "p99_ms": 244.8
+    },
+    "find": {
+     "requests": 70,
+     "median_ms": 13.8,
+     "p95_ms": 23.1,
+     "p99_ms": 42.3
+    },
+    "ask": {
+     "requests": 28,
+     "median_ms": 83.7,
+     "p95_ms": 137.6,
+     "p99_ms": 151.6
+    },
+    "taste": {
+     "requests": 16,
+     "median_ms": 17.7,
+     "p95_ms": 36.8,
+     "p99_ms": 38.2
+    },
+    "shown": {
+     "requests": 151,
+     "median_ms": 12.7,
+     "p95_ms": 29.6,
+     "p99_ms": 36.5
+    },
+    "started": {
+     "requests": 151,
+     "median_ms": 10.2,
+     "p95_ms": 24.2,
+     "p99_ms": 36.4
+    },
+    "rate": {
+     "requests": 151,
+     "median_ms": 8.2,
+     "p95_ms": 20.6,
+     "p99_ms": 31.4
+    },
+    "save": {
+     "requests": 47,
+     "median_ms": 7.5,
+     "p95_ms": 18.6,
+     "p99_ms": 36.4
+    }
+   }
+  },
+  {
+   "visits_per_second": 6.0,
+   "requests": 1095,
+   "requests_per_second": 31.5,
+   "told_to_wait": 0,
+   "broken": 0,
+   "visits_not_started": 0,
+   "cpu_of_each_copy": [
+    0.78
+   ],
+   "memory_mb": [
+    116
+   ],
+   "routes": {
+    "state": {
+     "requests": 181,
+     "median_ms": 23.2,
+     "p95_ms": 46.4,
+     "p99_ms": 62.2
+    },
+    "feed": {
+     "requests": 181,
+     "median_ms": 139.4,
+     "p95_ms": 231.5,
+     "p99_ms": 278.8
+    },
+    "find": {
+     "requests": 89,
+     "median_ms": 12.6,
+     "p95_ms": 34.7,
+     "p99_ms": 56.8
+    },
+    "ask": {
+     "requests": 35,
+     "median_ms": 99.3,
+     "p95_ms": 166.1,
+     "p99_ms": 205.6
+    },
+    "taste": {
+     "requests": 15,
+     "median_ms": 17.6,
+     "p95_ms": 50.9,
+     "p99_ms": 58.2
+    },
+    "shown": {
+     "requests": 181,
+     "median_ms": 13.3,
+     "p95_ms": 39.0,
+     "p99_ms": 48.8
+    },
+    "started": {
+     "requests": 181,
+     "median_ms": 11.5,
+     "p95_ms": 27.6,
+     "p99_ms": 43.6
+    },
+    "rate": {
+     "requests": 181,
+     "median_ms": 8.6,
+     "p95_ms": 31.0,
+     "p99_ms": 53.2
+    },
+    "save": {
+     "requests": 51,
+     "median_ms": 8.8,
+     "p95_ms": 21.7,
+     "p99_ms": 27.4
+    }
+   }
+  },
+  {
+   "visits_per_second": 7.0,
+   "requests": 1281,
+   "requests_per_second": 36.4,
+   "told_to_wait": 0,
+   "broken": 0,
+   "visits_not_started": 0,
+   "cpu_of_each_copy": [
+    0.86
+   ],
+   "memory_mb": [
+    124
+   ],
+   "routes": {
+    "state": {
+     "requests": 211,
+     "median_ms": 31.3,
+     "p95_ms": 58.1,
+     "p99_ms": 87.7
+    },
+    "feed": {
+     "requests": 211,
+     "median_ms": 155.7,
+     "p95_ms": 338.1,
+     "p99_ms": 404.6
+    },
+    "find": {
+     "requests": 96,
+     "median_ms": 13.1,
+     "p95_ms": 38.8,
+     "p99_ms": 57.8
+    },
+    "ask": {
+     "requests": 43,
+     "median_ms": 110.3,
+     "p95_ms": 204.7,
+     "p99_ms": 218.4
+    },
+    "taste": {
+     "requests": 20,
+     "median_ms": 24.7,
+     "p95_ms": 40.3,
+     "p99_ms": 62.9
+    },
+    "shown": {
+     "requests": 211,
+     "median_ms": 14.4,
+     "p95_ms": 40.6,
+     "p99_ms": 76.2
+    },
+    "started": {
+     "requests": 211,
+     "median_ms": 11.6,
+     "p95_ms": 40.2,
+     "p99_ms": 61.2
+    },
+    "rate": {
+     "requests": 211,
+     "median_ms": 10.2,
+     "p95_ms": 33.1,
+     "p99_ms": 48.1
+    },
+    "save": {
+     "requests": 67,
+     "median_ms": 9.1,
+     "p95_ms": 32.4,
+     "p99_ms": 37.7
+    }
+   }
+  },
+  {
+   "visits_per_second": 24.0,
+   "requests": 2301,
+   "requests_per_second": 65.5,
+   "told_to_wait": 553,
+   "broken": 0,
+   "visits_not_started": 0,
+   "cpu_of_each_copy": [
+    0.99
+   ],
+   "memory_mb": [
+    169
+   ],
+   "routes": {
+    "state": {
+     "requests": 721,
+     "median_ms": 85.1,
+     "p95_ms": 167.3,
+     "p99_ms": 260.9
+    },
+    "feed": {
+     "requests": 721,
+     "median_ms": 837.8,
+     "p95_ms": 1112.0,
+     "p99_ms": 1210.7
+    },
+    "find": {
+     "requests": 108,
+     "median_ms": 41.1,
+     "p95_ms": 115.9,
+     "p99_ms": 224.9
+    },
+    "ask": {
+     "requests": 33,
+     "median_ms": 184.0,
+     "p95_ms": 765.5,
+     "p99_ms": 810.9
+    },
+    "taste": {
+     "requests": 23,
+     "median_ms": 159.7,
+     "p95_ms": 613.6,
+     "p99_ms": 679.8
+    },
+    "shown": {
+     "requests": 211,
+     "median_ms": 49.4,
+     "p95_ms": 143.5,
+     "p99_ms": 263.9
+    },
+    "started": {
+     "requests": 211,
+     "median_ms": 39.4,
+     "p95_ms": 112.4,
+     "p99_ms": 242.3
+    },
+    "rate": {
+     "requests": 211,
+     "median_ms": 34.8,
+     "p95_ms": 121.5,
+     "p99_ms": 172.0
+    },
+    "save": {
+     "requests": 62,
+     "median_ms": 24.8,
+     "p95_ms": 89.1,
+     "p99_ms": 108.6
+    }
+   }
+  }
+ ]
+}
