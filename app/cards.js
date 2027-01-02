@@ -28,10 +28,10 @@ function tile(video, { large, link = true } = {}) {
   const from = size => `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/${size}.jpg`
   // hq720 is sharp at this size, but not every video has it. hqdefault exists for all.
   const sources = large ? [from('hq720'), from('hqdefault')] : [from('mqdefault')]
-  const disc = h('span', { class: 'disc' }, large && h('span', { class: 'mins' }, String(Math.max(1, Math.round(video.secs / 60))), h('small', {}, 'min')))
+  const disc = h('span', { class: 'disc' }, h('span', { class: 'groove' }), large && h('span', { class: 'mins' }, String(Math.max(1, Math.round(video.secs / 60))), h('small', {}, 'min')))
   // The title is the link for keyboards and screen readers; this one is for the pointer.
   const node = h(link ? 'a' : 'div', { class: `tile ink-${inkOf(video.topic)}`, 'aria-hidden': 'true', ...(link && { tabindex: -1, ...linkTo(video) }) },
-    disc, h('span', { class: 'sleeve' }, art(video.id), picture(sources, large), h('span', { class: 'play' }, icon('play')), h('span', { class: 'clock' }, clock(video.secs))))
+    disc, h('span', { class: 'sleeve' }, art(video.id), picture(sources, large), h('span', { class: 'play' }, icon('play')), h('span', { class: 'clock' }, clock(video.secs))), large && arm())
   node.style.setProperty('--depth', Math.min(1, video.secs / LONGEST).toFixed(3))
   return node
 }
@@ -167,10 +167,14 @@ function card(video, { large = false, inSaved = false } = {}) {
   const facts = [viewCount(video.views), age(video.published_at)].filter(Boolean).join(', ')
   const rating = () => state.actions.ratings[id] ?? null
 
-  const good = toggle('Good', title, () => rating() === true, on => change('rate', [id, on || null, topic]))
+  const good = toggle('Good', title, () => rating() === true, on => {
+    change('rate', [id, on || null, topic])
+    if (on) { burst(good); spin(article) }
+  })
   const save = toggle('Save', title, () => state.actions.saved.some(v => v.id === id), on => {
     change('save', [id, on], { video })
     drawSide()
+    if (on) flyToSaved(article)
     if (!on && inSaved) item.empty('Removed from saved.', () => { change('save', [id, true], { video }); drawSide() })
   })
   const hide = button(named('Not for me', 'bad'), () => {
@@ -190,7 +194,7 @@ function card(video, { large = false, inSaved = false } = {}) {
   })
 
   const seen = h('p', { class: 'seen' })
-  const article = h('article', {},
+  const article = h('article', { class: `ink-${inkOf(topic)}` },
     tile(video, { large }),
     h('h2', {}, h('a', { ...linkTo(video), dir: 'auto' }, title)),
     h('p', { class: `topic ink-${inkOf(topic)}` }, topicOf(topic)?.name),
@@ -211,6 +215,7 @@ function card(video, { large = false, inSaved = false } = {}) {
 
   /** Swaps the card for a slot of the same size, so nothing moves and focus lands on Undo. */
   item.empty = (message, undo, hasFocus = true) => {
+    dropOut(article.querySelector('.tile'))
     const slot = h('div', { class: 'slot' }, h('p', {}, h('b', {}, message), ' ', h('bdi', {}, title)),
       button('Undo', () => { undo(); item.restore(); item.querySelector('h2 a').focus({ preventScroll: true }) }, { 'aria-label': `Undo. ${message} ${title}` }))
     slot.style.minHeight = article.getBoundingClientRect().height + 'px'

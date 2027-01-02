@@ -21,7 +21,7 @@ screens.feed = {
     $('title').textContent = section?.name ?? (shortList(names(state.settings.picks)) || 'Your feed')
     const top = section ? [h('p', { class: 'intro about-section' }, section.about)] : [...(api.demo ? [introduction()] : store.get('welcome', x => x === true, false) ? [welcome()] : []), shelf()]
     watching.disconnect()
-    document.body.className = ''
+    document.body.className = floor()
     if (!state.deck.length) return $('view').replaceChildren(...top, whyEmpty())
     const [lead, ...rest] = state.deck.slice(0, state.shown).map((v, i) => noticed(card(v, { large: i === 0 })))
     document.body.className = `band ink-${inkOf(state.deck[0].topic)}`
@@ -30,6 +30,8 @@ screens.feed = {
       h('ul', { class: 'grid rest' }, rest), h('div', { id: 'end' }))
     drawMissing()
     drawEnd()
+    comeAlive()
+    openUp()
   },
   /** Newer videos go on screen at once only if the user has not started with the cards. Otherwise they are offered. */
   update() {
@@ -63,6 +65,7 @@ function drawEnd() {
     state.shown += fresh.length
     place.update({ shown: state.shown })
     document.querySelector('.rest').append(...fresh)
+    watchLanding($('view'))
     drawEnd()
     fresh[0].querySelector('h2 a').focus({ preventScroll: true })
   }))

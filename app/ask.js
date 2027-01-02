@@ -29,7 +29,7 @@ screens.ask = {
         if (mine === turn) answer.replaceChildren(problem(error, () => run({ more })))
       }
     }
-    const paint = first => { document.body.className = first ? `band ink-${inkOf(first.topic)}` : '' }
+    const paint = first => { document.body.className = first ? `band ink-${inkOf(first.topic)}` : floor() }
     const empty = () => { paint(); heard.textContent = ''; answer.replaceChildren() }
 
     const showAnswer = ({ heard: parts, missing, withKids, picks }) => {
@@ -44,6 +44,7 @@ screens.ask = {
       heard.textContent = (nothing ? `${nothing}, so these go by the rest: ` : 'You asked for: ') + listWords(parts) + '.'
         + (picks.length < 3 ? ` Only ${count(picks.length, 'video')} ${picks.length === 1 ? 'fits' : 'fit'}.` : '') + (withKids ? ' Deepcut can’t tell what is right for children, so look before you press play.' : '')
       answer.replaceChildren(heard, h('ul', { class: 'grid three' }, picks.map(v => card(v))), picks.length < 3 ? '' : button('Show three others', () => run({ more: true })))
+      watchLanding(answer)
     }
 
     const ask = h('div', { class: 'mood' }, field('What are you in the mood for?', 'Ask', () => run(), input, { role: 'search' }),

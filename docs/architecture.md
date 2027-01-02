@@ -210,8 +210,11 @@ A deep cut is a track that few people have heard, so each video is a record in i
 
 - **The record sticks out further the longer the video is**, up to 90 minutes. The taste test shows no record, because that would tell the length.
 - **On Learn, each topic is a record**, and it sticks out further the more of its path is watched.
-- **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed and of Ask, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
-- **The dark theme is black**, so thumbnails and topic colours stand out.
+- **Every card is printed in the colour of its topic** (`inkOf` in `app/cards.js`), and so are a picked topic, a path's sleeve, and the top of the feed, of Tonight and of Ask, which take the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Cards with white print are now and then the other way round, so that a feed on one topic isn't one block.
+- **The floor is near black in both themes**, so that the colours shine. Screens where you tell Deepcut something (Ask, Your taste, Taste test, Account, signing in) are one flat colour instead (`FLOODS` in `app/alive.js`), a deep one in a dark theme.
+- **Things move because of what you do** (`app/alive.js`): records turn as the page scrolls and roll out of their sleeves when they come into sight, Good sends small records flying, Save flies to Saved, Not for me drops off the page, and another screen spreads from the button you pressed. The first record plays under its arm.
+- **Nothing depends on movement.** With reduced motion nothing of it happens, and "Stop the records" at the bottom does the same for this browser.
+- **Arriving:** a page that leads here can put an ink number in `sessionStorage` as `deepcut.arrive`. `app/arrive.js` covers the page in that colour before the first paint, and it opens like the hole of a record once the screen is drawn, after 4 seconds at most.
 - **Round is for pressing, square is for looking at.** Buttons and handles are round like records, pictures are square like sleeves.
 - **The first video has a Play button.** Good, Not for me and Save are icons on the other cards, with their names for screen readers (`app/icons.js`, drawn from Lucide).
 - **Below 900 pixels, six places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). From 900 to 1339 pixels the header has every other place and that row stays. Wider screens have all of them in the header.
