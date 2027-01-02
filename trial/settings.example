@@ -1,0 +1,7 @@
+# Copy to trial/settings and fill in. Nothing here is secret. The mail password is asked for on the server and is kept only there.
+SERVER=root@203.0.113.7
+DOMAIN=deepcut.example
+SMTP_URL=smtp://resend@smtp.resend.com:2587
+MAIL_FROM=Deepcut <no-reply@deepcut.example>
+# Where Deepcut runs on this computer, so that its videos are sent too. Empty: no new videos.
+VIDEOS_FROM=

@@ -27,5 +27,6 @@ give api_password api migrate pgbouncer
 give worker_password worker migrate pgbouncer
 give redis_password redis api
 chown -R 101:101 edge; chown -R 10001 api worker migrate; chown -R 70 postgres pgbouncer; chown -R 999 redis
+if [ -d certificate ]; then mkdir -p certificate/webroot; chown -R 101:101 certificate; fi        # only on a rented server: trial/compose.yaml
 rm -rf "$work"
 touch done/done

@@ -1,0 +1,40 @@
+# What is different on a rented server, on top of compose.yaml. trial/server.sh names both in .env. docs/trial.md says how to use it.
+# Needs in .env: DOMAIN, MAIL_FROM and SMTP_URL. Nothing but the edge can be reached from outside.
+services:
+  init:
+    volumes: ["certificate:/out/certificate"]
+
+  edge:
+    ports: !override ["0.0.0.0:${HTTP_PORT:-80}:8080", "0.0.0.0:${HTTPS_PORT:-443}:8443"]     # not IPv6: Docker would hide people's addresses from the limits
+    command: !override [sh, /etc/trial/edge.sh]
+    environment: { DOMAIN: "${DOMAIN:?}" }
+    volumes: ["./trial:/etc/trial:ro", "certificate:/run/certificate:ro", "${WATCH:-./state/watch}:/run/watch:ro"]
+
+  api:
+    environment: { PUBLIC_ORIGIN: "https://${DOMAIN:?}", SIGN_UP: "${SIGN_UP:-invited}" }
+
+  worker:
+    environment:
+      PUBLIC_ORIGIN: https://${DOMAIN:?}
+      SMTP_URL: ${SMTP_URL:?}
+      SMTP_URL_PASSWORD_FILE: /run/mail-password
+      MAIL_FROM: ${MAIL_FROM:?}
+    volumes: ["${MAIL_PASSWORD:-./state/mail-password}:/run/mail-password:ro"]
+
+  mail: { profiles: [only-on-your-own-machine] }
+
+  certificate:                                       # gets a certificate from Let's Encrypt, and a new one in time
+    image: goacme/lego:v5.10.3
+    restart: unless-stopped
+    user: "101"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on: { edge: { condition: service_healthy } }
+    networks: [outside]
+    environment: { DOMAIN: "${DOMAIN:?}", LEGO_SERVER: "${ACME_SERVER:-https://acme-v02.api.letsencrypt.org/directory}" }
+    entrypoint: [sh, /certificate.sh]
+    volumes: ["certificate:/run/certificate", "./trial/certificate.sh:/certificate.sh:ro"]
+
+volumes: { certificate: }

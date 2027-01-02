@@ -1,0 +1,9 @@
+[Unit]
+Description=A backup of Deepcut every night
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

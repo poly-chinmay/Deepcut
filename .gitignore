@@ -6,3 +6,5 @@ engine/deepcut-engine
 .pytest_cache/
 backups/
 .env
+trial/settings
+state/

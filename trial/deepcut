@@ -1,0 +1,27 @@
+#!/bin/sh
+# The command `deepcut` on the rented server. Short, because it may be typed on a phone.
+set -eu
+cd /opt/deepcut
+case ${1:-} in
+    status)
+        docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+        echo; echo "Release:      $(sed -n 's/^RELEASE=//p' .env)"
+        echo "Last backup:  $(find backups -name '*.dump' 2>/dev/null | sort | tail -1)"
+        echo "Certificate:  $(docker compose exec -T edge openssl x509 -noout -issuer -enddate -in /tmp/tls.crt | tr '\n' ' ')"
+        [ -s state/mail-password ] || echo "Mail:         no password yet, so nobody can sign in. Type: deepcut mail-password"
+        echo; sh trial/watch.sh | grep . || echo "All is well.";;
+    mail-password)
+        if [ -t 0 ]; then printf 'The password of the mail service (it is not shown): ' >&2; stty -echo; trap 'stty echo' EXIT; fi
+        IFS= read -r password || [ -n "$password" ]
+        [ -n "$password" ] || { echo "Nothing was typed, so nothing changed." >&2; exit 2; }
+        (umask 077; printf '%s' "$password" > state/mail-password); chown 10001 state/mail-password; chmod 400 state/mail-password
+        docker compose up -d --no-deps --no-build --force-recreate --wait worker
+        echo "The worker has it. Now sign in with your own email to see whether a code arrives.";;
+    invite|uninvite|remove|allow|delete-account) docker compose run --rm -T migrate python -m hosted.support "$@";;
+    backup) ops/backup.sh;;
+    back) ops/deploy.sh --back;;
+    stop) docker compose stop edge; echo "Nobody can reach Deepcut now. To open it again: deepcut start";;
+    start) docker compose start edge;;
+    logs) docker compose logs --since 15m --no-log-prefix api worker edge certificate;;
+    *) echo "Use: deepcut status | mail-password | invite <emails> | uninvite <email> | remove <address> | allow <id> | delete-account <email> | backup | back | stop | start | logs" >&2; exit 2;;
+esac
