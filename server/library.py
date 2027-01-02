@@ -2,7 +2,7 @@
 
 The public methods of Library are the interface that the collector and the server use. Each is one transaction.
 """
-import contextlib, datetime, json, os, re, sqlite3, sys, threading, time, unicodedata
+import contextlib, datetime, json, os, re, sqlite3, statistics, sys, threading, time, unicodedata
 from pathlib import Path
 from rank import LIMITS               # how far each tuning value can go
 
@@ -455,6 +455,15 @@ class Library:
             part = ids[i:i + 500]
             for row in self.rows(f"SELECT {COLUMNS} FROM videos WHERE id IN ({marks(part)})", *part): found[row[0]] = dict(zip(FIELDS, row))
         return [found[i] for i in ids if i in found]
+
+    def usual_views(self, videos):
+        """{channelId: views its videos usually get}, for channels of these videos with 8 or more in the library."""
+        found = {}
+        ids = sorted({v["channel_id"] for v in videos if v["channel_id"]})
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            for c, n in self.rows(f"SELECT channel_id, views FROM videos WHERE channel_id IN ({marks(part)}) AND views > 0", *part): found.setdefault(c, []).append(n)
+        return {c: int(statistics.median(n)) for c, n in found.items() if len(n) >= 8}
 
     def with_topic(self, videos):
         """Adds the topic whose searches found a video most often, or that has its channel. None if there is none."""

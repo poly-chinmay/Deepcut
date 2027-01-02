@@ -1,44 +1,14 @@
-// Tonight's record: one video a night, and the case for it. Both are made here from the ranked feeds, so the demo works the same way.
+// Tonight's record: one video a night, and the case for it. pick.js chooses it, and the case is made here, both from the ranked feeds, so the demo works the same way.
 // What was picked is kept with the case as it was made that night, because a video leaves the feeds once it is opened.
 
 const MORNING = 4                            // a night lasts until this hour, so a late one doesn't change under your hands
-const SITTING = [900, 5400]                  // seconds that suit one evening, when no length is chosen
 const NIGHTS = 30                            // kept, as in server/library.py
-
-// Choosing
 
 /** The night it is now, as "2027-01-02". */
 function nightOf(at = Date.now()) {
   const date = new Date(at)
   date.setHours(date.getHours() - MORNING)
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
-}
-
-const PART = /\b(?:part|pt|lecture|lec|episode|ep|session|chapter|week|day|module|unit|lesson|class|video|vol|volume)s?\b\.?\s*#?(\d+|[ivx]+)\b/gi
-/** Whether a title says that other videos come before this one. The first of a series is fine. */
-function isLaterPart(title) {
-  const isFirst = n => /^(0*[01]|i)$/i.test(n)
-  const numbers = [...title.matchAll(PART)].map(m => m[1])
-  for (const shape of [/^\s*#?(\d{1,3})(?:\s*[-–—:|]|\.\s)/, /#(\d{1,3})\b/, /\b(\d{1,2}\.\d{1,2})\s*[:–—-]/]) numbers.push(title.match(shape)?.[1])
-  return numbers.some(n => n && !isFirst(n)) || /\s(II|III|IV|VI{0,3})(?=\s*(?:$|[(:|–—-]))/.test(title)
-}
-
-/** The best video for one night, or undefined. nights: the earlier picks, newest first. */
-function chooseRecord(feeds, topics, nights, { length = 'any', isFree = () => true } = {}) {
-  const used = nights.flatMap(n => n.picks), ids = new Set(used.map(p => p.id))
-  const best = new Map()
-  for (const topic of topics) (feeds[topic] ?? []).forEach((v, i) => {
-    if (!ids.has(v.id) && isFree(v) && !(best.get(v.id)?.score >= v.score)) best.set(v.id, { ...v, topic, place: i + 1 })
-  })
-  const pool = [...best.values()].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
-  const lastTopics = [...new Set(used.map(p => p.topic))].slice(0, Math.min(6, new Set(pool.map(v => v.topic)).size - 1)), lastChannels = used.slice(0, 10).map(p => p.channel_id).filter(Boolean)
-  const suits = length === 'any' ? v => v.secs >= SITTING[0] && v.secs <= SITTING[1] : v => LENGTHS[length].test(v.secs)
-  // Most important first. When nothing passes them all, the last one is let go.
-  const rules = [v => !isLaterPart(v.title), suits, v => !lastTopics.includes(v.topic), v => !lastChannels.includes(v.channel_id)]
-  for (let n = rules.length; n >= 0; n--) {
-    const found = pool.find(v => rules.slice(0, n).every(rule => rule(v)))
-    if (found) return found
-  }
 }
 
 // The case
@@ -63,6 +33,7 @@ function makeCase(v, topic, now = Date.now() / 1000) {
     topic.count > 1 && v.place <= 10 && (v.place === 1 ? `Of the ${topic.count.toLocaleString('en')} videos Deepcut has for ${topic.name}, it ranks first for you.`
       : `It is number ${v.place} of the ${topic.count.toLocaleString('en')} videos Deepcut has for ${topic.name}.`),
     has('from a channel about this topic') && `${v.channel || 'Its channel'} makes many videos about this, so it is not a one-off.`,
+    standing(v, now) >= 1 / 3 && `It has ${(v.views / v.usual).toFixed(v.views / v.usual < 3 ? 1 : 0)} times the views that ${channel} usually gets.`,
     v.views < 15000 && `It has only ${viewCount(v.views)}, so it is easy to miss.`,
     parts.lasting >= 1 && years >= 1 && years < OLD && `It is ${count(years, 'year')} old, and nothing in its title ties it to the news of that time.`,
     v.secs >= 2700 ? `${duration(v.secs)} leaves room to go deep.` : v.secs >= 1500 && `${duration(v.secs)} is enough for some detail, and short enough for one evening.`,
@@ -93,11 +64,17 @@ const earlier = () => state.actions.nights.filter(n => n.night < nightOf())
 /** Drawn for noon, so no time zone can move it to another day. */
 const nightName = night => new Date(night + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
 
+/** What came of an earlier pick, from -1 to 1. Nothing at all says a little too, because a pick is only made when this screen is opened. */
+function outcome({ id }) {
+  const rating = state.actions.ratings[id]
+  return rating === true ? 1 : rating === false ? -1 : isWatched(id) || isStarted(id) || state.actions.saved.some(v => v.id === id) ? .5 : -.25
+}
+
 /** Picks a video for tonight and keeps it. before: the pick that it takes the place of. */
 function pickTonight(before) {
   const { ratings, channels, saved } = state.actions
   const isFree = v => !(v.id in ratings) && !isWatched(v.id) && !isStarted(v.id) && channels[v.channel_id]?.rule !== 'block' && !saved.some(s => s.id === v.id)
-  const video = chooseRecord(state.feeds, state.settings.picks.filter(topicOf), state.actions.nights, { length: state.settings.length, isFree })
+  const video = chooseRecord(state.feeds, state.settings.picks.filter(topicOf), state.actions.nights, { length: state.settings.length, isFree, outcome })
   if (!video) return false
   keepTonight([...(before ? [before] : []), { ...video, ...makeCase(video, topicOf(video.topic)) }])
   return true

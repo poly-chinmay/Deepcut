@@ -136,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
         found = library.rank_input(ids)
         feeds = self.server.engine.feeds(found, library.personal_input())
         videos = {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
+        usual = library.usual_views([videos[v["id"]] for feed in feeds.values() for v in feed])
+        for v in videos.values(): v["usual"] = usual.get(v["channel_id"])
         self.reply(200, {"feeds": {t: [{**videos[v["id"]], **v} for v in feed] for t, feed in feeds.items()}, "at": int(time.time())})
 
     def get_find(self, query):

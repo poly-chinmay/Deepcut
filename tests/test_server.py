@@ -76,7 +76,7 @@ class Endpoints(ServerCase):
         data = self.get("feed?topics=alpha,beta,nope")
         self.assertEqual((set(data["feeds"]), data["feeds"]["beta"]), ({"alpha", "beta"}, []))
         card = data["feeds"]["alpha"][0]
-        self.assertEqual(set(card), {"id", "title", "channel", "channel_id", "views", "secs", "published_at", "snippet", "score", "parts", "why", "taste", "seen"})
+        self.assertEqual(set(card), {"id", "title", "channel", "channel_id", "views", "secs", "published_at", "snippet", "score", "parts", "why", "taste", "seen", "usual"})
         self.assertEqual(self.get("feed")["feeds"], {})
 
     def test_what_you_do_changes_the_feed_and_survives_a_restart(self):

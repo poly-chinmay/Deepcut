@@ -49,6 +49,10 @@ const demoApi = (() => {
     follow: Object.keys(me.channels).filter(id => me.channels[id].rule === 'follow'),
     block: Object.keys(me.channels).filter(id => me.channels[id].rule === 'block'),
   })
+  /** What the videos of a channel usually get, as usual_views() in server/library.py. */
+  const usual = new Map(), perChannel = new Map()
+  for (const v of videos.values()) if (v.channel_id && v.views) perChannel.set(v.channel_id, [...perChannel.get(v.channel_id) ?? [], v.views])
+  for (const [id, n] of perChannel) if (n.length >= 8) { n.sort((a, b) => a - b); usual.set(id, Math.floor((n[(n.length - 1) >> 1] + n[n.length >> 1]) / 2)) }
   async function rank(topics, { n = 60, mine = {}, isCandidate = () => true } = {}) {
     const found = new Map()
     for (const topic of topics) for (const [id, h] of hitsFor(topic)) if (isCandidate(id, h)) found.set(id, { ...found.get(id), [topic.id]: h })
@@ -114,7 +118,7 @@ const demoApi = (() => {
     },
     async feed(ids) {
       const { feeds } = await rank(allTopics().filter(t => ids.includes(t.id)), { mine: personal() })
-      return { at: Date.now() / 1000, feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, feed.map(v => ({ ...videos.get(v.id), ...v }))])) }
+      return { at: Date.now() / 1000, feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, feed.map(v => ({ ...videos.get(v.id), usual: usual.get(videos.get(v.id).channel_id) ?? null, ...v }))])) }
     },
     async find(text) {
       const words = fold(text).split(/\s+/).filter(Boolean), blocked = new Set(personal().block)

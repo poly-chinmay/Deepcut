@@ -289,22 +289,30 @@ async function main() {
       const choose = (feeds, nights = [], more) => chooseRecord(feeds, Object.keys(feeds), nights, more)?.id
       const night = (...picks) => [{ night: '2020-01-01', picks }]
       return {
-        later: ['19 - Optimizers', 'Raft 6.2: Logs', 'Oral History, Part 2', '#15 - Planning', 'Lecture II', 'Databases III (2020)'].map(isLaterPart),
-        whole: ['Lecture 1: Start', 'Revolution I', '10 years of Go', 'Events (DEBS 2021)', 'One agent, 47 use cases', 'Web 2.0 is over'].map(isLaterPart),
+        later: ['19 - Optimizers', 'Raft 6.2: Logs', 'Oral History, Part 2', '#15 - Planning', 'Lecture II', 'Databases III (2020)', 'Lecture10 Rome Part 1', 'Biology [2 of 11]', 'LLM Inference (12): Rewards',
+          'COMPILER DESIGN -18', 'Graphics 17 - Shaders', 'Bare Metal Series 7.2', 'Ch 14: Momentum', 'Source Dive// 005', 'Scratch 5: Scaling', 'Building an OS - 7 - GCC'].map(isLaterPart),
+        whole: ['Lecture 1: Start', 'Revolution I', '10 years of Go', 'Events (DEBS 2021)', 'One agent, 47 use cases', 'Web 2.0 is over', 'Lecture Series 2022', 'Part 1 of 3', 'World War II', 'Apollo 11: The Landing', 'Joint Venture Ep.62: A Column', 'History, 1760-1851', 'In video 4K'].map(isLaterPart),
+        pitch: ['A filter, MEGA DEMO', 'Chisels (for sale)', 'Introducing Dynamo', 'Democracy in Rome', 'The launchpad'].map(isPitch),
         part: choose({ a: [v('x', { score: 2, title: 'Part 2' }), v('y')] }),
         long: choose({ a: [v('x', { score: 2, secs: 9000 }), v('y')] }),
         wanted: choose({ a: [v('x', { score: 2, secs: 9000 }), v('y')] }, [], { length: 'long' }),
-        turn: choose({ a: [v('x', { score: 2 })], b: [v('y')] }, night({ id: 'z', topic: 'a' })),
-        again: choose({ a: [v('x', { score: 2 }), v('y')] }, night({ id: 'x', topic: 'a' })),
+        turn: choose({ a: [v('x', { score: 1.05 })], b: [v('y')] }, night({ id: 'z', topic: 'a', title: '' })),
+        strong: choose({ a: [v('x', { score: 1.5 })], b: [v('y')] }, night({ id: 'z', topic: 'a', title: '' })),
+        again: choose({ a: [v('x', { score: 2 }), v('y')] }, night({ id: 'x', topic: 'a', title: '' })),
+        sameTalk: choose({ a: [v('x', { score: 1.1, title: 'Building coding agents from scratch' }), v('y', { title: 'Poetry' })] }, night({ id: 'z', topic: 'b', title: 'Building coding agents from scratch, again' })),
+        loved: choose({ a: [v('x', { views: 9000, usual: 1000 })], b: [v('y', { score: 1.03, views: 1000, usual: 1000 })] }),
+        taught: choose({ a: [v('x')], b: [v('y', { score: 1.02 })] }, [1, 2, 3, 4].map(n => ({ night: '2020-01-0' + n, picks: [{ id: 'z' + n, topic: n > 2 ? 'a' : 'b', title: '', secs: 3000 }] })).concat([{ night: '2019-01-01', picks: [{ id: 'q', topic: 'a', title: '', secs: 3000 }] }]), { outcome: p => p.topic === 'a' ? 1 : -1 }),
         onlyPart: choose({ a: [v('x', { title: 'Part 2' })] }),
         none: choose({ a: [] }) ?? null,
-        old: makeCase(v('x', { place: 1, views: 500, published_at: Date.now() / 1000 - 9.5 * 365 * 86400, parts: { match: 1, lasting: 1, hype: 0 }, why: ['from a channel you follow'], channel: 'Me' }), { name: 'Jazz', count: 1200 }),
+        old: makeCase(v('x', { place: 1, views: 500, usual: 100, published_at: Date.now() / 1000 - 9.5 * 365 * 86400, parts: { match: 1, lasting: 1, hype: 0 }, why: ['from a channel you follow'], channel: 'Me' }), { name: 'Jazz', count: 1200 }),
         poor: makeCase(v('x', { secs: 1000, views: 90000, place: 30 }), { name: 'Jazz', count: 5 }),
       }
     })
     assert.deepEqual([new Set(say.later), new Set(say.whole)], [new Set([true]), new Set([false])])
-    assert.deepEqual([say.part, say.long, say.wanted, say.turn, say.again, say.onlyPart, say.none], ['y', 'y', 'x', 'y', 'y', 'x', null])
-    assert.deepEqual(say.old, { reasons: ['You follow Me.', 'Of the 1,200 videos Deepcut has for Jazz, it ranks first for you.', 'It has only 500 views, so it is easy to miss.', '50 minutes leaves room to go deep.'], catch: 'It is 9 years old, so some details may be out of date.' })
+    assert.deepEqual([say.part, say.long, say.wanted, say.turn, say.strong, say.again, say.sameTalk, say.loved, say.onlyPart, say.none], ['y', 'y', 'x', 'y', 'x', 'y', 'y', 'x', 'x', null])
+    assert.equal(say.taught, 'x', 'a topic that was liked comes before one that was not')
+    assert.deepEqual(say.pitch, [true, true, true, false, false])
+    assert.deepEqual(say.old, { reasons: ['You follow Me.', 'Of the 1,200 videos Deepcut has for Jazz, it ranks first for you.', 'It has 5 times the views that Me usually gets.', 'It has only 500 views, so it is easy to miss.'], catch: 'It is 9 years old, so some details may be out of date.' })
     assert.equal(say.poor.reasons.length, 1)
   })
 

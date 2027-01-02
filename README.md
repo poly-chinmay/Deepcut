@@ -12,7 +12,7 @@ Thumbnails were blocked on the machine that took this picture, so it shows the s
 
 - **Feed.** Videos from your topics in turn, each with the reason and the numbers behind it. Rate, hide or save them, and follow or hide whole channels.
 - **A new mix every day.** What your feed has already shown sinks a little each day, so other good videos get their turn.
-- **Tonight's record.** One video a night, with the case for it and the catch. You can swap it once.
+- **Tonight's record.** One video a night, with the case for it and the catch. It never picks part 7 of a series, and it learns from the nights you skip. You can swap it once.
 - **Comedy, While you eat and History.** Three sections with a screen of their own. They show only channels that fit, so Comedy has stand-up, sketches and panel shows, and no pranks or reactions. While you eat keeps to 10 to 45 minutes.
 - **Continue watching.** A talk you opened waits at the top until you say you finished it.
 - **Find.** Search everything in the library, now more than 10,500 videos from over 300 channels.
@@ -92,7 +92,7 @@ The taste test was built to answer this fairly. No results are in yet. It has it
 ## Tests
 
 ```
-python3 -m unittest discover -s tests     # 151 tests: collector, library, server, ranking, and Blood against Python
+python3 -m unittest discover -s tests     # 152 tests: collector, library, server, ranking, and Blood against Python
 node tests/app.e2e.js                     # 32 checks of the real extension in Chromium, needs Playwright
 ```
 

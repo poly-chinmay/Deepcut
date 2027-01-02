@@ -277,6 +277,13 @@ class Personal(LibraryCase):
         for picks in (None, [], [pick("a")] * 3, ["a"], [{"id": "a"}]): self.refused(400, lib.keep_night, "2026-06-01", picks)
         self.refused(404, lib.keep_night, "2026-06-01", [pick("nope")])
 
+    def test_usual_views(self):
+        lib = self.lib
+        lib.save_channel("UC_big", "Big", "@big", [video(f"v{n}", views=100 * n, channel_id="UC_big") for n in range(1, 9)], NOW)
+        lib.save_channel("UC_few", "Few", "@few", [video(f"w{n}", channel_id="UC_few") for n in range(7)], NOW)
+        self.assertEqual(lib.usual_views(lib.videos(["v1", "v2", "w1"])), {"UC_big": 450})
+        self.assertEqual(lib.usual_views([]), {})
+
     def test_started_and_shown(self):
         lib, now = self.lib, time.time()
         for i in "abc": lib.started(i, True)

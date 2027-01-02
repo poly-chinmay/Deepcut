@@ -120,7 +120,7 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | Call | Body | Answer |
 |---|---|---|
 | `GET /api/state` | | `{version: 2, engine: "Blood"\|"Python", topics: [{id, name, group, custom, count, at}], settings, collector, actions, counts: {videos, channels}}` |
-| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen`; n = 60 per topic |
+| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen, usual`; n = 60 per topic |
 | `GET /api/find?q=` | | `{videos: [video + topic]}` |
 | `GET /api/taste` | | `{taste, tuning, defaults, ratings: [{id, title, channel, good, topic}]}` |
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
@@ -143,7 +143,9 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 One video a night, with the case for it. `app/tonight.js` chooses it and words the case from the feeds it already has, so it costs no request to YouTube and works the same in the demo. It happens when the Tonight screen is first opened that night.
 
 - **A night** is a date like `2027-01-02` and lasts until 4 in the morning.
-- **The pick** is the best score over all picked topics, after these rules: it is no later part of a series, it lasts 15 to 90 minutes (or the length the user chose), its topic was not the last one or more picked, and its channel was not in the last 10 picks. When nothing passes, the last rule is dropped first. Rated, saved, started and watched videos never count, nor do earlier picks.
+- **The pick** (`app/pick.js`) is never a later part of a series, and lasts 15 to 90 minutes, or the length the user chose. These two give way only when nothing else is left. Rated, saved, started and watched videos never count, nor do earlier picks.
+- **Among the rest** the feed's score decides, with small numbers added by `judge()`: less for a demo or announcement, for a topic or channel that was just picked, and for a title like a recent one; more for a video that did better than its channel usually does (`usual` in the feed: the median views of a channel with 8 or more videos in the library).
+- **Earlier nights teach it** which topics and lengths to prefer: liked, opened or saved counts for, swapped away, disliked or left alone counts against. The effect stays small, at most 0.10 for a topic and 0.05 for a length.
 - **The case** is up to four true sentences made from `why`, `parts` and the video's numbers, personal ones first, and one catch. Add a source of evidence, such as transcripts, in `makeCase`.
 - **The server keeps** the last 30 nights with the case as it was worded that night, because a video leaves the feeds once it is opened. The first pick of a night stands. It can be swapped once.
 
