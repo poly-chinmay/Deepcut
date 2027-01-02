@@ -42,16 +42,16 @@ const part = (title, text, ...content) => h('section', { class: 'part' }, h('h2'
 
 function learnedPart(taste) {
   const columns = [['channels', 'Channels'], ['words', 'Words in titles'], ['lengths', 'Lengths']].map(([kind, title]) => [title, list(taste[kind], t => typeof t?.effect === 'number').slice(0, 6), kind])
-  if (!columns.some(([, rows]) => rows.length)) return part('What Deepcut has learned', 'Nothing yet. Press Good or Not for me on a few videos, and what they have in common shows up here.')
-  return part('What Deepcut has learned', 'A bar to the right moves videos up in your feed, a bar to the left moves them down.',
+  if (!columns.some(([, rows]) => rows.length)) return part('What Deepcut has learned', 'Nothing yet. Rate, save or watch a few videos, and what they have in common shows up here.')
+  return part('What Deepcut has learned', 'A bar to the right moves videos up in your feed, a bar to the left moves them down. Ratings count most, and recent ones more than old ones. What you open, save, finish or keep passing by counts a little.',
     h('div', { class: 'learned' }, columns.map(([title, rows, kind]) => h('div', {}, h('h3', {}, title),
       rows.length ? h('ul', {}, rows.map(row => learnedRow(row, kind))) : h('p', { class: 'about' }, 'Nothing clear yet.')))))
 }
 
-function learnedRow({ name, effect, good, bad }, kind) {
+function learnedRow({ name, effect, good, bad, habits }, kind) {
   const bar = h('i', { class: effect < 0 ? 'down' : 'up' })
   bar.style.width = Math.min(1, Math.abs(effect)) * 50 + '%'
-  const votes = [good && `${good} good`, bad && `${bad} not for you`].filter(Boolean).join(', ')
+  const votes = [good && `${good} good`, bad && `${bad} not for you`, habits && `${count(habits, 'video')} you didn’t rate`].filter(Boolean).join(', ')
   return h('li', {}, h('bdi', {}, kind === 'lengths' ? LENGTH_NAMES[name] ?? name : name), h('span', { class: 'bar', 'aria-hidden': 'true' }, bar),
     h('small', {}, h('span', { class: 'sr' }, effect < 0 ? 'Moves down: ' : 'Moves up: '), votes))
 }
