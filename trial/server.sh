@@ -45,7 +45,9 @@ if [ -z "$(docker compose ps -q api)" ] || [ ! -s state/mail-password ]; then   
 else
     ops/backup.sh
     ops/deploy.sh "$release"
-    docker compose up -d --no-deps --no-build --force-recreate --wait edge certificate            # their settings are files and not in the image
+    docker compose up -d --no-deps --no-build --wait edge certificate
+    docker compose exec -T edge sh /etc/trial/edge.sh again          # its settings are files and not in the image
+    docker compose restart certificate
 fi
 # shellcheck disable=SC2086  # several parts
 docker compose up -d --no-build --wait --wait-timeout 300 $parts
