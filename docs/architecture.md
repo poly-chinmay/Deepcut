@@ -21,7 +21,7 @@ Deepcut is a personal product that runs on one computer. It builds its own libra
 | `server/parse.py`, `server/collect.py`, `server/channels.json`, `server/topics.json`, `tools/build_library.py`, `data/library.json`, `tests/test_parse.py`, `tests/test_collect.py` | collector |
 | `server/library.py`, `server/server.py`, `server/tastetest.py`, `server/engine.py`, `server/eval.py`, `start.sh`, `start.bat`, `tools/install_*.{sh,bat,py}`, `tests/test_server.py`, `tests/test_library.py`, `tests/test_tastetest.py` | server |
 | `engine/`, `server/rank.py`, `tools/bench.py`, `tests/test_rank.py`, `tests/test_engine.py`, `docs/benchmark.md` | engine |
-| `app/`, `tests/app.e2e.js`, `tests/mock_server.js` | app |
+| `app/`, `tests/app.e2e.js`, `tests/mood.test.js`, `tests/mock_server.js` | app |
 | `README.md`, `.github/`, `tools/build_demo.py`, `tools/record_demo.js`, `dist/`, the rest of `docs/` | lead |
 
 ## Video
@@ -59,6 +59,7 @@ Thread-safe. Every public method is one transaction. `:memory:` works for tests.
     Library(path, topics, channels, seed=None)            # seed: path of data/library.json. What is new in it is taken over at the start
     topics() -> [topic]                                   # {id, name, group, queries, terms, custom}
     add_topic(name) -> topic;  delete_topic(id)           # raise Refused(status, message), as in the prototype
+    keep_night(night, picks) / nights()                   # Tonight's record, see below
     save_search(topic_id, query, videos, at)              # videos in YouTube's order; replaces that query's old ranks
     save_channel(channel_id, name, handle, videos, at)
     link_channel(topic_id, channel_id, name, handle, source)   # source: "curated" | "found"
@@ -131,12 +132,16 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | Call | Body | Answer |
 |---|---|---|
 | `GET /api/state` | | `{version: 2, engine: "Blood"\|"Python", topics: [{id, name, group, custom, count, at}], settings, collector, actions, counts: {videos, channels}}` |
-| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen`, and `inside: {substance, moment: {at, title} or null}` when it is known; n = 60 per topic |
+| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen, usual`, and `inside: {substance, moment: {at, title} or null}` when it is known; n = 60 per topic |
+| `GET /api/path?topic=` | | `{videos: [video + score, parts, topic]}`: what a learning path can be made of, at most 300 |
+| `POST /api/path` | `{topic, path: {steps: [{name, videos: [id]}], out: [id]} \| null}` | `{ok}`. Keeps a learning path, or drops it |
 | `GET /api/find?q=` | | `{videos: [video + topic], moments: [{video, at, title}]}`. Moments are chapters about the words |
+| `GET /api/ask?topics=&words=&min=&max=` | | `{feeds: {topicId: [card]}, found: [card + topic], counts: {word: n}}`, see Ask |
 | `GET /api/taste` | | `{taste, tuning, defaults, ratings: [{id, title, channel, good, topic}]}` |
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
 | `POST /api/save`, `/api/started`, `/api/watched` | `{id, on}` | `{ok}`. Watched ends started |
 | `POST /api/shown` | `{ids, at}` | `{ok}`. Cards that were on screen for a second |
+| `POST /api/tonight` | `{night, picks: [{id, topic, reasons, catch}]}` | `{ok}`. One pick, or two when it was swapped |
 | `POST /api/channel` | `{id, rule}` | `{ok}` |
 | `POST /api/settings` | any of `{picks, length, tuning, onboarded}` | `{settings}` |
 | `POST /api/topics` `{name}`, `DELETE /api/topics/<id>` | | `{topic}`, `{ok}` |
@@ -146,7 +151,18 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | `POST /api/tastetest/<id>` | `{answers: {videoId: true\|false}}` | `{result, overall}` |
 | `GET /api/tastetest` | | `{overall, sessions: [...]}` |
 
-`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], started: [the same], watched: [id], channels: {channelId: {rule, name}}}`.
+`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], started: [the same], watched: [id], channels: {channelId: {rule, name}}, paths: {topicId: {at, steps: [{name, videos: [video + topic]}], out: [id]}}, nights: [{night, picks: [video + topic, reasons, catch]}, newest first]}`.
+
+## Tonight's record
+
+One video a night, with the case for it. `app/tonight.js` chooses it and words the case from the feeds it already has, so it costs no request to YouTube and works the same in the demo. It happens when the Tonight screen is first opened that night.
+
+- **A night** is a date like `2027-01-02` and lasts until 4 in the morning.
+- **The pick** (`app/pick.js`) is never a later part of a series, and lasts 15 to 90 minutes, or the length the user chose. These two give way only when nothing else is left. Rated, saved, started and watched videos never count, nor do earlier picks.
+- **Among the rest** the feed's score decides, with small numbers added by `judge()`: less for a demo or announcement, for a topic or channel that was just picked, and for a title like a recent one; more for a video that did better than its channel usually does (`usual` in the feed: the median views of a channel with 8 or more videos in the library).
+- **Earlier nights teach it** which topics and lengths to prefer: liked, opened or saved counts for, swapped away, disliked or left alone counts against. The effect stays small, at most 0.10 for a topic and 0.05 for a length.
+- **The case** is up to four true sentences made from `why`, `parts` and the video's numbers, personal ones first, and one catch. When a card has `inside.moment`, a chapter worth jumping to, the case names it. Add other evidence in `makeCase`.
+- **The server keeps** the last 30 nights with the case as it was worded that night, because a video leaves the feeds once it is opened. The first pick of a night stands. It can be swapped once.
 
 ## Taste test
 
@@ -157,19 +173,40 @@ A blind comparison, to answer whether Deepcut beats YouTube's own order. The old
 - The up to 10 videos are mixed and shown without source, score or reason. Videos already rated, watched or used in an earlier test are left out of both sides. A video on both sides counts for both.
 - Result: how many of each five the person would watch. Overall: both rates, the difference, and a 95% bootstrap interval that resamples sessions, widened for the small number of sessions. Below 8 sessions it says that it is too early to tell. Never claim a winner when the interval includes 0.
 
+## Ask
+
+"45 minutes, funny, while I eat" gives three videos. There is no language model: `app/mood.js` reads the request with word lists, which also means that a pick can say exactly what it was picked for.
+
+1. `understand()` turns the text into a wish: a length, moods, topics, other words, what to leave out, and new or older.
+2. `questionFor()` picks the topics that can fit the moods. `GET /api/ask` (`server/ask.py`) ranks those topics, and the videos that have the words, with the same engine and the same ratings as the feed. Lengths are 0.6 to 1.25 times what was asked, so that there is a next best. Without a length, each topic's usual limits hold.
+3. `choose()` scores each video by subject, mood, length and engine score, and takes the best three from different channels. A rare word counts for more than a common one, which is what `counts` is for, so "build a synth" is about synths. Several moods count half by their average and half by the weakest.
+
+Honesty: a card only claims what is known, which is the topic, the channel's section and words in the title. What doesn't fit is said ("may not be funny", "doesn’t mention “india”"). When the library has nothing on a subject, the page says so before it offers the rest. A new mood is one entry in `MOODS`. Both `api` objects answer `ask()` alike, and all choosing is in `mood.js`, so the demo and the server pick the same. `ALIASES` holds other names for one thing, like World War Two. With children around, comedy and dark videos are left out, and the page says that it can't tell what is right for them.
+
+## Learning paths
+
+A path puts a topic's videos in an order to learn from. It uses what the library has and asks YouTube for nothing.
+
+- **Steps are written by hand** for each built-in topic, in `app/path-steps.js`: a name, a line about it, and the words that put a title there. A new built-in topic needs steps too; `tests/path.test.js` checks that. A topic the user added gets three general steps.
+- **`app/path.js` makes the path**, for the server and the demo alike. A video goes to the step with the longest matching words in its title. Each step takes two videos: the engine's score, without the preference for a small audience, then nearer to the level of the step, not too long, and from different channels. The level comes from words like "introduction" or "advanced" and from lecture numbers. A `level` from -1 to 1 on a video, for example from its transcript, wins over that guess.
+- **A path stays as it is** once the user keeps it, opens a video or marks one as finished. New videos come in only through "Look for better videos", and watched or started ones always stay. Swapped videos are remembered in `out`.
+- Progress is the list of watched videos, so a video finished in the feed counts here too.
+
 ## App
 
-Screens: Feed, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
+Screens: Feed, Tonight, Ask, Learn, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
 
 ### How it looks
 
 A deep cut is a track that few people have heard, so each video is a record in its sleeve.
 
 - **The record sticks out further the longer the video is**, up to 90 minutes. The taste test shows no record, because that would tell the length.
-- **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
+- **On Learn, each topic is a record**, and it sticks out further the more of its path is watched.
+- **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed and of Ask, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
 - **The dark theme is black**, so thumbnails and topic colours stand out.
 - **Round is for pressing, square is for looking at.** Buttons and handles are round like records, pictures are square like sleeves.
 - **The first video has a Play button.** Good, Not for me and Save are icons on the other cards, with their names for screen readers (`app/icons.js`, drawn from Lucide).
-- **Below 900 pixels, five places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). On wider screens all of them are in the header.
+- **Below 900 pixels, six places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). From 900 to 1339 pixels the header has every other place and that row stays. Wider screens have all of them in the header.
 - A video without a thumbnail gets a sleeve drawn from its id, so it always looks the same.
+- **No emoji anywhere**, also not in titles from YouTube: `h()` and `say()` take them out (`noEmoji` in `app/store.js`).
 - Besley is for names and titles, Archivo for everything else. Both are in `app/fonts/` (SIL Open Font License), because the extension and the demo load nothing from font sites.

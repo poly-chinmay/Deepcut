@@ -5,9 +5,10 @@ from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 import inside
+from ask import candidates
 from engine import Engine, make_request
 from library import Library, Refused, topics_ok
-from rank import DEFAULTS
+from rank import DEFAULTS, MAX_SECS
 from tastetest import TasteTest
 
 HERE = Path(__file__).resolve().parent
@@ -15,6 +16,9 @@ APP = HERE.parent / "app"
 SEED = HERE.parent / "data" / "library.json"
 MAX_BODY = 20_000               # bytes
 MAX_TOPICS = 100                # in one feed request
+# For a learning path a well known video is as good as a small one, and more than a few from one channel are fine.
+PATH = {"n": 300, "per_channel": 40}
+PATH_TUNING = {"niche": .1, "max_views": 1e12}
 # Written out, because on Windows other programs can change what Python's own list says.
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
          ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2"}
@@ -140,11 +144,30 @@ class Handler(BaseHTTPRequestHandler):
         if set(picks) <= set(ids): library.want_inside(inside.to_read(feeds, [t for t in found["topics"] if t["id"] in picks]))     # not for a preview of one topic
         feeds = inside.add(feeds, found["topics"], library.inside())
         videos = {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
+        usual = library.usual_views([videos[v["id"]] for feed in feeds.values() for v in feed])
+        for v in videos.values(): v["usual"] = usual.get(v["channel_id"])
         self.reply(200, {"feeds": {t: [{**videos[v["id"]], **v} for v in feed] for t, feed in feeds.items()}, "at": int(time.time())})
+
+    def get_path(self, query):
+        """What a learning path can be made of: the topic's videos without anything personal, except for hidden channels. app/path.js puts them in order."""
+        library = self.server.library
+        found = library.rank_input([query.get("topic", "")])
+        if not found["topics"]: raise Refused(404, "That topic doesn't exist.")
+        topic, videos = found["topics"][0]["id"], {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
+        feed = self.server.engine.feeds(found, {"tuning": PATH_TUNING, "block": library.personal_input()["block"]}, **PATH)[topic]
+        self.reply(200, {"videos": [{**videos[v["id"]], **{k: v[k] for k in ("score", "parts")}, "topic": topic} for v in feed]})
 
     def get_find(self, query):
         library = self.server.library
         self.reply(200, {"videos": library.with_topic(library.find(query.get("q", ""))), "moments": library.find_moments(query.get("q", ""))})
+
+    def get_ask(self, query):
+        listed = lambda key: [x for x in query.get(key, "").split(",") if x][:MAX_TOPICS]
+        try: low, high = (min(MAX_SECS, max(0, int(query[key]))) if key in query else other for key, other in (("min", None), ("max", MAX_SECS)))
+        except ValueError: raise Refused(400, "A length is a number of seconds.") from None
+        library = self.server.library
+        answer = candidates(library, self.server.engine, listed("topics"), listed("words"), low, high)
+        self.reply(200, inside.add_to_ask(answer, library.topics(), library.inside()))
 
     def get_taste(self, query):
         library = self.server.library
@@ -168,6 +191,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_started(self, body): self.done(self.server.library.started(body.get("id"), body.get("on")))
     def post_shown(self, body): self.done(self.server.library.shown(body.get("ids"), body.get("at")))
+
+    def post_tonight(self, body): self.done(self.server.library.keep_night(body.get("night"), body.get("picks")))
+
+    def post_path(self, body):
+        if "path" not in body: raise Refused(400, "That isn't a learning path.")
+        self.done(self.server.library.set_path(body.get("topic"), body["path"]))
 
     def post_channel(self, body):
         if "rule" not in body: raise Refused(400, "A channel can be followed, blocked or neither.")

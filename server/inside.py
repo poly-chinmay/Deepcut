@@ -52,15 +52,25 @@ def add(feeds, topics, chapters):
         if topics[id].get("by_channel"):
             out[id] = feed
             continue
-        about, rows = matcher(topics[id]["terms"]), []
-        for v in feed:
-            known = chapters.get(v["id"])
-            score = substance(known) if known else None
-            if score is not None:
-                v = {**v, "score": rounded(v["score"] + WEIGHT * (score - .5)), "inside": {"substance": score, "moment": moment(known, about)}}
-            rows.append(v)
-        out[id] = sorted(rows, key=lambda v: -v["score"])
+        about = matcher(topics[id]["terms"])
+        rows = [look(v, about, chapters) for v in feed]
+        out[id] = sorted([{**v, "score": rounded(v["score"] + WEIGHT * (v["inside"]["substance"] - .5))} if "inside" in v else v for v in rows], key=lambda v: -v["score"])
     return out
+
+
+def look(video, about, chapters):
+    """The video with `inside`, or as it was when nothing is known."""
+    known = chapters.get(video["id"])
+    score = substance(known) if known else None
+    return video if score is None else {**video, "inside": {"substance": score, "moment": moment(known, about)}}
+
+
+def add_to_ask(answer, topics, chapters):
+    """The same for the Ask screen. What its words found keeps its order, because that says how well it fits."""
+    topics = {t["id"]: t for t in topics}
+    none = {"terms": []}
+    found = [look(v, matcher(topics.get(v["topic"], none)["terms"]), chapters) if v["id"] in chapters and not topics.get(v["topic"], none).get("by_channel") else v for v in answer["found"]]
+    return {**answer, "feeds": add(answer["feeds"], topics.values(), chapters), "found": found}
 
 
 def to_read(feeds, topics, each=20):

@@ -42,15 +42,23 @@ const place = {
 
 const $ = id => document.getElementById(id)
 
+const EMOJI = /(?:(?![©®™])\p{Extended_Pictographic}|\p{Regional_Indicator})(?:[\ufe0f\p{Emoji_Modifier}]|\u200d\p{Extended_Pictographic})*|\p{Emoji_Modifier}|[\ufe0f\u20e3]/gu     // a joiner outside an emoji stays: Hindi and Persian need it
+/** Deepcut shows no emoji, also not the ones in YouTube titles. The data keeps them, because the engine reads them as hype. */
+function noEmoji(text) {
+  const plain = text.replace(EMOJI, '')
+  if (plain === text) return text
+  return plain.trim() ? plain.replace(/ {2,}/g, ' ') : 'Untitled'
+}
+
 /** Makes an element. Strings become text nodes, so data can never turn into markup. */
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag)
   for (const [name, value] of Object.entries(attrs)) {
     if (name.startsWith('on')) node.addEventListener(name.slice(2), value)
-    else if (name.startsWith('aria-') || typeof value !== 'boolean') { if (value !== undefined) node.setAttribute(name, value) }
+    else if (name.startsWith('aria-') || typeof value !== 'boolean') { if (value !== undefined) node.setAttribute(name, typeof value === 'string' && name !== 'value' ? noEmoji(value) : value) }
     else node.toggleAttribute(name, value)
   }
-  node.append(...children.flat().filter(child => child || child === 0))
+  node.append(...children.flat().filter(child => child || child === 0).map(child => typeof child === 'string' ? noEmoji(child) : child))
   return node
 }
 

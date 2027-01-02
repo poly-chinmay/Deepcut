@@ -259,6 +259,31 @@ class Personal(LibraryCase):
         self.assertEqual(lib.videos(["chan0"])[0]["views"], 77_777)
         self.assertEqual(([c["name"] for c in lib.channels_for("beta")], lib.actions()["ratings"]), (["New"], {"chan0": True}))
 
+    def test_nights(self):
+        lib = self.lib
+        lib.save_search("alpha", "alpha q0", [video(i) for i in "abc"], NOW)
+        pick = lambda id, **more: {"id": id, "topic": "alpha", "reasons": [f"Why {id}."], "catch": None, **more}
+        last = lambda: [(n["night"], [p["id"] for p in n["picks"]]) for n in lib.nights()]
+        lib.keep_night("2026-03-01", [pick("a")])
+        lib.keep_night("2026-03-01", [pick("b")])                   # a second tab was later
+        self.assertEqual(last(), [("2026-03-01", ["a"])])
+        lib.keep_night("2026-03-01", [pick("a"), pick("b", topic="gone", catch=" Long.\n")])
+        self.assertEqual({k: lib.nights()[0]["picks"][1][k] for k in ("title", "topic", "reasons", "catch")}, {"title": "b talk", "topic": None, "reasons": ["Why b."], "catch": "Long."})
+        lib.keep_night("2026-03-01", [pick("a")])                   # the swap was undone
+        for day in range(1, 32): lib.keep_night(f"2026-05-{day:02}", [pick("c")])
+        self.assertEqual((len(last()), last()[0][0], last()[-1][0]), (30, "2026-05-31", "2026-05-02"))
+        self.assertEqual(lib.export()["nights"], lib.nights())
+        for night in (None, 5, "soon", "2026-02-30", "20260301", "9999-01-01"): self.refused(400, lib.keep_night, night, [pick("a")])
+        for picks in (None, [], [pick("a")] * 3, ["a"], [{"id": "a"}]): self.refused(400, lib.keep_night, "2026-06-01", picks)
+        self.refused(404, lib.keep_night, "2026-06-01", [pick("nope")])
+
+    def test_usual_views(self):
+        lib = self.lib
+        lib.save_channel("UC_big", "Big", "@big", [video(f"v{n}", views=100 * n, channel_id="UC_big") for n in range(1, 9)], NOW)
+        lib.save_channel("UC_few", "Few", "@few", [video(f"w{n}", channel_id="UC_few") for n in range(7)], NOW)
+        self.assertEqual(lib.usual_views(lib.videos(["v1", "v2", "w1"])), {"UC_big": 450})
+        self.assertEqual(lib.usual_views([]), {})
+
     def test_started_and_shown(self):
         lib, now = self.lib, time.time()
         for i in "abc": lib.started(i, True)
@@ -296,6 +321,25 @@ class Personal(LibraryCase):
         for bad in ({"length": "huge"}, {"length": []}, {"onboarded": 1}, {"tuning": {"match": "1"}}, {"tuning": {"x": 1}}, {"picks": "alpha"}, {"other": 1}, {"length": "long", "picks": 5}):
             self.refused(400, lib.save_settings, bad)
         self.assertEqual(lib.settings(), library.SETTINGS)
+        path = {"steps": [{"name": "One", "videos": ["a"]}], "out": []}
+        for topic in ("nope", 5, None): self.refused(404, lib.set_path, topic, path)
+        for bad in ({}, [], {**path, "steps": []}, {**path, "out": None}, {**path, "steps": [{"videos": ["a"]}]}, {**path, "steps": [{"name": "One", "videos": [5]}]}): self.refused(400, lib.set_path, "alpha", bad)
+        self.refused(404, lib.set_path, "alpha", {**path, "steps": [{"name": "One", "videos": ["nope"]}]})
+        self.assertEqual(lib.paths(), {})
+
+    def test_paths(self):
+        """A path stays as it was made: its videos are kept, also when no topic leads to them any more."""
+        lib = self.lib
+        topic = lib.add_topic("Gamma rays")
+        lib.save_search(topic["id"], topic["queries"][0], [video("p1"), video("p2")], NOW)
+        lib.set_path("alpha", {"steps": [{"name": "One", "videos": ["p1", "gone"]}, {"name": "Two", "videos": ["gone"]}], "out": ["p2"]})
+        lib.set_path(topic["id"], {"steps": [{"name": "One", "videos": ["p2"]}], "out": []})
+        lib.delete_topic(topic["id"])
+        self.assertEqual([v["id"] for v in lib.videos(["p1", "p2"])], ["p1"])
+        paths = lib.paths()
+        self.assertEqual((list(paths), paths["alpha"]["out"]), (["alpha"], ["p2"]))
+        self.assertEqual([(s["name"], [(v["id"], v["topic"]) for v in s["videos"]]) for s in paths["alpha"]["steps"]], [("One", [("p1", "alpha")])])
+        self.assertEqual(lib.export()["paths"], paths)
 
     def test_settings(self):
         lib = self.lib

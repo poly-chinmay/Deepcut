@@ -8,7 +8,7 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
   clearTimeout(noteTimer)
   onNoteClose = onclose
   const hadFocus = $('bar').contains(document.activeElement)
-  $('note').textContent = text
+  $('note').textContent = noEmoji(text)
   $('note-acts').replaceChildren(...actions.map(([label, run]) => button(label, () => { say(''); run() })))
   // Only hidden from sight: screen readers need the message area to exist before its text changes.
   $('bar').classList.toggle('sr', !text)
@@ -52,14 +52,14 @@ const COLLECTOR = {
 
 const isFeed = () => screens[state.view] === screens.feed
 
-/** A button for each section, right after Feed. */
+/** A button for each section, right after Tonight. */
 function drawSections() {
   const nav = $('nav'), shown = [...nav.querySelectorAll('[data-section]')]
   if (shown.map(node => node.dataset.view).join() === sections().map(t => t.id).join()) return
   for (const node of shown) node.remove()
-  nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, icon(t.id), t.name)))
+  nav.querySelector('[data-view=tonight]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, icon(t.id), t.name)))
   // On a small screen the bar at the bottom has no room for them, so there they sit above the videos.
-  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
+  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, { id: 'tonight', name: 'Tonight' }, { id: 'learn', name: 'Learn' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
 }
 
 function drawSide() {
@@ -70,7 +70,8 @@ function drawSide() {
     else node.removeAttribute('aria-current')
   }
   $('nav').hidden = !onboarded
-  $('lanes').hidden = !onboarded || !isFeed() || !sections().length
+  $('lanes').hidden = !onboarded || !(isFeed() || ['tonight', 'learn'].includes(state.view))
+  for (const node of document.querySelectorAll('[data-view=tonight]')) node.toggleAttribute('data-new', !tonights())
   $('go').hidden = state.view !== 'topics' || !state.topics.length
   $('saved-count').textContent = state.actions.saved.length || ''
   $('length').hidden = !onboarded || !isFeed()
@@ -93,15 +94,15 @@ function draw() {
   for (const { id } of sections()) screens[id] = screens.feed
   if (!screens[state.view] || (isFeed() && state.view !== 'feed' && !sectionOf(state.view))) state.view = 'feed'
   drawn = drawing()
-  document.body.dataset.screen = isFeed() ? (state.view === 'feed' ? 'feed' : 'section') : 'page'
+  document.body.dataset.screen = isFeed() ? (state.view === 'feed' ? 'feed' : 'section') : state.view === 'tonight' ? 'tonight' : 'page'
   document.body.className = ''          // the feed gives the page the colour of its first video
   drawSide()
   screens[state.view].draw()
-  document.title = state.view === 'feed' ? 'Deepcut' : `${$('title').textContent}, Deepcut`
+  document.title = state.view === 'feed' ? 'Deepcut' : `${screens[state.view].name ?? $('title').textContent}, Deepcut`
 }
 
 function show(view) {
-  if (view !== state.view) place.push({ view })
+  if (view !== state.view || place.get().path) place.push({ view })
   state.view = view
   say('')
   draw()
@@ -127,7 +128,7 @@ let drawn
 const drawing = () => state.view + state.settings.onboarded
 
 function feedsArrived(isQuiet) {
-  if (state.view === 'taste' || (isFeed() && (!isQuiet || !state.deck.length))) screens[state.view].update()
+  if (['taste', 'tonight'].includes(state.view) || (isFeed() && (!isQuiet || !state.deck.length))) screens[state.view].update()
   else if (isFeed()) drawEnd()          // the cards stay, but what follows them can have changed
 }
 

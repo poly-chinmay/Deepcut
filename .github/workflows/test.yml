@@ -56,4 +56,6 @@ jobs:
           node-version: 22
       - run: npm install --no-save playwright@1.63.0
       - run: npx playwright install --with-deps chromium
+      - run: node tests/mood.test.js
+      - run: node tests/path.test.js
       - run: node tests/app.e2e.js

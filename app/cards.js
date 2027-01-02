@@ -101,6 +101,7 @@ function askTaste({ id, title, topic }) {
 /** Brings the cards on screen up to date without moving them. */
 function markCards() {
   for (const item of document.querySelectorAll('.grid > li')) item.mark?.()
+  if (state.view === 'learn') screens.learn.update()
 }
 
 /** The reason as a sentence. Opening it shows the numbers behind the rank. */

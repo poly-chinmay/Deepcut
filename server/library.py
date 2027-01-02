@@ -2,7 +2,7 @@
 
 The public methods of Library are the interface that the collector and the server use. Each is one transaction.
 """
-import contextlib, datetime, json, os, re, sqlite3, sys, threading, time, unicodedata
+import contextlib, datetime, json, os, re, sqlite3, statistics, sys, threading, time, unicodedata
 from pathlib import Path
 import inside
 from rank import LIMITS               # how far each tuning value can go
@@ -18,6 +18,7 @@ BY_NAME = "name:"
 CHANNEL = f"coalesce(videos.channel_id, '{BY_NAME}' || videos.channel)"
 COLUMNS = ", ".join(CHANNEL if f == "channel_id" else f"videos.{f}" for f in FIELDS)
 # How exact YouTube's "3 months ago" is. A smaller unit replaces an estimate made from a bigger one.
+NIGHTS = 30                          # picks of the night that are kept, so none comes back within that time
 REMEMBER = 30                        # days a video counts as shown; after that it may come back to the top
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
 
@@ -318,8 +319,10 @@ class Library:
 
     def drop_loose_videos(self):
         """Forget videos that no topic leads to any more, unless the user did something with them."""
-        self.db.execute("""DELETE FROM videos WHERE id NOT IN (SELECT video FROM hits UNION SELECT video FROM ratings UNION SELECT video FROM saved
+        loose = self.rows("""SELECT id FROM videos WHERE id NOT IN (SELECT video FROM hits UNION SELECT video FROM ratings UNION SELECT video FROM saved
             UNION SELECT video FROM watched UNION SELECT video FROM started) AND (channel_id IS NULL OR channel_id NOT IN (SELECT channel FROM links))""")
+        on_paths = {v for p in self.get_kv("paths", {}).values() for s in p["steps"] for v in s["videos"]}
+        self.db.executemany("DELETE FROM videos WHERE id = ?", [(v,) for v, in loose if v not in on_paths])
 
     # Topics
 
@@ -368,6 +371,7 @@ class Library:
             db.execute("DELETE FROM channels WHERE id NOT IN (SELECT channel FROM links)")
             db.execute("UPDATE ratings SET topic = NULL WHERE topic = ?", (id,))
             self.put("settings", {**self.settings(), "picks": [p for p in self.settings()["picks"] if p != id]})
+            self.put("paths", {t: p for t, p in self.get_kv("paths", {}).items() if t != id})
             self.drop_loose_videos()
 
     # For the collector
@@ -479,6 +483,15 @@ class Library:
             for row in self.rows(f"SELECT {COLUMNS} FROM videos WHERE id IN ({marks(part)})", *part): found[row[0]] = dict(zip(FIELDS, row))
         return [found[i] for i in ids if i in found]
 
+    def usual_views(self, videos):
+        """{channelId: views its videos usually get}, for channels of these videos with 8 or more in the library."""
+        found = {}
+        ids = sorted({v["channel_id"] for v in videos if v["channel_id"]})
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            for c, n in self.rows(f"SELECT channel_id, views FROM videos WHERE channel_id IN ({marks(part)}) AND views > 0", *part): found.setdefault(c, []).append(n)
+        return {c: int(statistics.median(n)) for c, n in found.items() if len(n) >= 8}
+
     def with_topic(self, videos):
         """Adds the topic whose searches found a video most often, or that has its channel. None if there is none."""
         topics = self.all_topics()
@@ -542,6 +555,32 @@ class Library:
             db.executemany("INSERT OR IGNORE INTO shown VALUES (?,?)", [(i, day) for i in sorted(known)])
             db.execute("DELETE FROM shown WHERE day < ?", (day_of(time.time()) - REMEMBER,))
 
+    def keep_night(self, night, picks):
+        """Tonight's record: one video, or two when it was swapped, each with the case for it as the app worded it. The first
+        pick of a night stands, so a second tab that picked at the same time shows the same one."""
+        try: day = datetime.date.fromisoformat(night)
+        except (TypeError, ValueError): day = None
+        if not day or day.isoformat() != night or day.toordinal() > day_of(time.time()) + 1: raise Refused(400, "That night isn't valid.")
+        if not (isinstance(picks, list) and 1 <= len(picks) <= 2 and all(isinstance(p, dict) and isinstance(p.get("reasons"), list) for p in picks)):
+            raise Refused(400, "A night has one or two videos, each with its reasons.")
+        with self.change():
+            for p in picks: self.need_video(p.get("id"))
+            topics = self.all_topics()
+            kept = [{"id": p["id"], "topic": p["topic"] if isinstance(p.get("topic"), str) and p["topic"] in topics else None,
+                     "reasons": [r for r in map(text_or_none, p["reasons"][:6]) if r], "catch": text_or_none(p.get("catch"))} for p in picks]
+            nights = {n["night"]: n["picks"] for n in self.nights()}
+            if night in nights and nights[night][0]["id"] != kept[0]["id"]: return
+            nights[night] = kept
+            self.put("nights", [{"night": n, "picks": [{k: p[k] for k in ("id", "topic", "reasons", "catch")} for p in nights[n]]}
+                                for n in sorted(nights, reverse=True)[:NIGHTS]])
+
+    def nights(self):
+        """[{night, picks: [video + topic, reasons, catch]}], newest first. The last pick of a night is the one that counts."""
+        kept = self.get_kv("nights", [])
+        videos = {v["id"]: v for v in self.videos(list({p["id"] for n in kept for p in n["picks"]}))}
+        found = [{"night": n["night"], "picks": [{**videos[p["id"]], **p} for p in n["picks"] if p["id"] in videos]} for n in kept]
+        return [n for n in found if n["picks"]]
+
     def save(self, id, on): self.mark("saved", id, on)
 
     def set_channel(self, channel_id, rule):
@@ -560,13 +599,38 @@ class Library:
             if not name: raise Refused(404, "That channel isn't in the library.")
             db.execute("INSERT OR REPLACE INTO rules VALUES (?,?,?)", (channel_id, rule, name[0]))
 
+    def set_path(self, topic, path):
+        """Keeps a learning path as the app put it together: {steps: [{name, videos: [id]}], out: [id]}, or null to leave it. Videos that are gone by now are skipped."""
+        def ids_ok(ids, most): return isinstance(ids, list) and len(ids) <= most and all(isinstance(i, str) and clean(i) == i for i in ids)
+        if not isinstance(topic, str) or topic not in self.all_topics(): raise Refused(404, "That topic doesn't exist.")
+        if path is not None:
+            steps = path.get("steps") if isinstance(path, dict) else None
+            if not (isinstance(steps, list) and 0 < len(steps) <= 20 and all(isinstance(s, dict) and text_or_none(s.get("name"), 80) and ids_ok(s.get("videos"), 20) for s in steps)
+                    and ids_ok(path.get("out"), 500)): raise Refused(400, "That isn't a learning path.")
+        with self.change():
+            paths = self.get_kv("paths", {})
+            old = paths.pop(topic, None)
+            if path is not None:
+                known = {v["id"] for v in self.videos([i for s in steps for i in s["videos"]])}
+                steps = [{"name": clean(s["name"], 80), "videos": [i for i in s["videos"] if i in known]} for s in steps]
+                if not any(s["videos"] for s in steps): raise Refused(404, "Those videos aren't in the library.")
+                paths[topic] = {"at": old["at"] if old else int(time.time()), "steps": [s for s in steps if s["videos"]], "out": path["out"]}
+            self.put("paths", paths)
+
+    def paths(self):
+        """{topicId: {at, steps: [{name, videos: [video + topic]}], out}}"""
+        def full(topic, ids): return [{**v, "topic": topic} for v in self.videos(ids)]
+        return {t: {**p, "steps": [{**s, "videos": full(t, s["videos"])} for s in p["steps"]]} for t, p in self.get_kv("paths", {}).items()}
+
     def actions(self):
         with self.lock:
             saved = self.videos([r[0] for r in self.rows("SELECT video FROM saved ORDER BY n DESC")])
             return {"ratings": {v: bool(g) for v, g in self.rows("SELECT video, good FROM ratings ORDER BY at, rowid")}, "saved": self.with_topic(saved),
                     "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")],
                     "started": self.with_topic(self.videos([r[0] for r in self.rows("SELECT video FROM started ORDER BY n DESC")])),
-                    "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")}}
+                    "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")},
+                    "paths": self.paths(),
+                    "nights": self.nights()}
 
     def personal_input(self):
         """{ratings, watched, follow, block, tuning, seen}: the personal part of an engine request. Started videos are left out of
@@ -624,5 +688,5 @@ class Library:
         with self.lock:
             a = self.actions()
             return {"app": "Deepcut", "version": 2, "at": int(time.time()), "settings": self.settings(), "topics": [t for t in self.topics() if t["custom"]],
-                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"],
+                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"], "nights": a["nights"], "paths": a["paths"],
                     "tastetests": [t for t in self.tests() if t.get("answers")]}

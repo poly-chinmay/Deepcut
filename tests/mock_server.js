@@ -24,7 +24,7 @@ function makeMock() {
     topics: TOPICS.map(([id, name, group]) => ({ id, name, group, custom: false, at: now() - 7200 })),
     videos: Object.fromEntries(TOPICS.map(([id, name]) => [id, [...Array(40).keys()].map(n => makeVideo(id, name, n))])),
     settings: { picks: [], length: 'any', tuning: {}, onboarded: false },
-    ratings: {}, saved: [], started: [], watched: [], shown: {}, channels: {}, tests: [],
+    ratings: {}, saved: [], started: [], watched: [], shown: {}, channels: {}, nights: [], paths: {}, tests: [],
     collector: { state: 'idle', message: 'The next look for new videos is tonight.', resting_until: null, searches_left: 9, pages_left: 55, queued: 0, done: 4, last_at: now() - 7200 },
     calls: [],             // every change the app asked for, like "rate ai-agents-1 true"
     refused: [],           // requests that the real server would refuse
@@ -67,10 +67,19 @@ function makeMock() {
   const routes = {
     'GET state': () => ({ version: 2, engine: 'Blood', settings: mock.settings, collector: mock.collector, counts: { videos: all().length, channels: 8 },
       topics: mock.topics.map(t => ({ ...t, count: count(t.id) })),
-      actions: { ratings: Object.fromEntries(Object.entries(mock.ratings).map(([id, r]) => [id, r.good])), saved: mock.saved.map(byId).filter(Boolean), started: mock.started.map(byId).filter(Boolean), watched: mock.watched, channels: mock.channels } }),
+      actions: { ratings: Object.fromEntries(Object.entries(mock.ratings).map(([id, r]) => [id, r.good])), saved: mock.saved.map(byId).filter(Boolean), started: mock.started.map(byId).filter(Boolean), watched: mock.watched, channels: mock.channels,
+        nights: mock.nights.map(n => ({ ...n, picks: n.picks.map(p => ({ ...byId(p.id), ...p })) })),
+        paths: Object.fromEntries(Object.entries(mock.paths).map(([t, p]) => [t, { ...p, at: 1, steps: p.steps.map(s => ({ ...s, videos: s.videos.map(id => ({ ...byId(id), topic: t })) })) }])) } }),
     'GET feed': (_, query) => { mock.feeds++; return { at: now(), feeds: Object.fromEntries((query.get('topics') || '').split(',').filter(id => mock.videos[id]).map(id => [id, rank(id)])) } },
+    'GET path': (_, query) => ({ videos: mock.videos[query.get('topic')].filter(v => v.secs >= 480).map((v, i) => ({ ...v, topic: query.get('topic'), score: 1 - i / 100, parts: { depth: .5 } })) }),
+    'POST path': b => { mock.calls.push(`path ${b.topic} ${b.path ? 'on' : 'off'}`); if (b.path) mock.paths[b.topic] = b.path; else delete mock.paths[b.topic]; return { ok: true } },
     'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40),
       moments: query.get('q').toLowerCase() === 'worked' ? [{ video: all().find(v => v.topic === 'databases'), at: 3725, title: EVIL }] : [] }),
+    'GET ask': (_, query) => {
+      const [topics, words] = ['topics', 'words'].map(key => (query.get(key) || '').split(',').filter(Boolean)), fits = v => v.secs >= (query.get('min') ?? 0) && v.secs <= (query.get('max') ?? 1e9)
+      return { feeds: Object.fromEntries(topics.filter(id => mock.videos[id]).map(id => [id, rank(id).filter(fits)])), found: mock.topics.flatMap(t => rank(t.id).map(v => ({ ...v, topic: t.id }))).filter(v => fits(v) && words.some(w => v.title.toLowerCase().includes(w))),
+        counts: Object.fromEntries(words.map(w => [w, all().filter(v => v.title.toLowerCase().includes(w)).length])) }
+    },
     'GET taste': () => {
       const ratings = Object.entries(mock.ratings).map(([id, r]) => ({ ...byId(id), ...r })).reverse(), good = ratings.filter(r => r.good).length
       return { defaults: DEFAULTS, tuning: mock.settings.tuning, ratings,
@@ -82,6 +91,7 @@ function makeMock() {
     'POST save': b => { mock.calls.push(`save ${b.id} ${b.on}`); on('saved', b); return { ok: true } },
     'POST started': b => { mock.calls.push(`started ${b.id} ${b.on}`); on('started', b); return { ok: true } },
     'POST shown': b => { for (const id of b.ids) mock.shown[id] = b.at; return { ok: true } },
+    'POST tonight': b => { mock.calls.push(`tonight ${b.night} ${b.picks.map(p => p.id).join()}`); if (mock.nights.find(n => n.night === b.night)?.picks[0].id !== b.picks[0].id && mock.nights.some(n => n.night === b.night)) return { ok: true }; mock.nights = [b, ...mock.nights.filter(n => n.night !== b.night)]; return { ok: true } },
     'POST watched': b => { if (b.on) on('started', { id: b.id, on: false }); mock.calls.push(`watched ${b.id} ${b.on}`); on('watched', b); return { ok: true } },
     'POST channel': b => { mock.calls.push(`channel ${b.id} ${b.rule}`); if (b.rule) mock.channels[b.id] = { rule: b.rule, name: all().find(v => v.channel_id === b.id).channel }; else delete mock.channels[b.id]; return { ok: true } },
     'POST settings': b => { mock.calls.push('settings ' + Object.keys(b).join()); Object.assign(mock.settings, b); return { settings: mock.settings } },

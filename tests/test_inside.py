@@ -97,6 +97,8 @@ class Api(ServerCase):
         card = next(v for v in self.feed() if v["id"] == first)
         self.assertEqual(card["inside"]["moment"]["title"], "Alpha by example")
         self.assertNotIn(first, [v["id"] for v in self.lib.unread_inside(100)])
+        asked = self.get("ask?topics=alpha&words=alpha&min=0")
+        for cards in (asked["feeds"]["alpha"], asked["found"]): self.assertEqual(next(v for v in cards if v["id"] == first)["inside"]["moment"]["title"], "Alpha by example")
         found = self.get("find?q=worked")
         self.assertEqual([(m["video"]["id"], m["at"], m["title"]) for m in found["moments"]], [(first, 600, "Worked results")])
         self.assertIn("topic", found["moments"][0]["video"])
