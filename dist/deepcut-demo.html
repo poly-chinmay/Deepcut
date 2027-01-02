@@ -3470,8 +3470,9 @@ const isHosted = () => !api.demo && Boolean(state.account || state.out || locati
 const accountApi = {
   get: () => call('GET', 'account'),
   sendCode: email => call('POST', 'account/code', { email }),
-  signIn: (email, code, agreed) => call('POST', 'account/session', { email, code, agreed }),      // agreed: the version of the terms, or left out
+  signIn: (email, code, agreed, helps) => call('POST', 'account/session', { email, code, agreed, helps }),      // agreed: the version of the terms, or left out
   signOut: id => call('DELETE', id ? 'account/sessions/' + encodeURIComponent(id) : 'account/session'),
+  help: on => call(on ? 'POST' : 'DELETE', 'account/helping'),
   delete: email => call('DELETE', 'account', { email }),
 }
 
@@ -3551,8 +3552,8 @@ function codeField(email, name, then) {
     check: text => /^[0-9]{8}$/.test(plain(text)) ? '' : 'The code has 8 digits.',
     run: async code => {
       if (!isSame(email, state.account)) forgetPerson()          // before the cookie changes, so no tab can send one person's changes as another
-      const enter = async agreed => {
-        const { account } = await accountApi.signIn(email, plain(code), agreed)
+      const enter = async (agreed, helps) => {
+        const { account } = await accountApi.signIn(email, plain(code), agreed, helps)
         store.set('account', account.email)
         then()
       }
@@ -3567,17 +3568,18 @@ function codeField(email, name, then) {
 function askTerms(enter, version) {
   const tick = (id, ...words) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', id }), h('span', {}, words))
   const adult = tick('adult', 'I am 18 or older'), agree = tick('agree', 'I agree to the ', legalPage('terms', 'terms'), ', and to Deepcut using my data as the ', legalPage('privacy page', 'privacy'), ' says')
+  const helps = tick('helps', 'Let Deepcut learn from my ratings and taste tests, to choose better videos for everyone. Optional. Nobody else sees what you rated, and you can turn it off any time under Your account')
   const wrong = h('p', { class: 'wrong', role: 'alert' })
   const go = button('Continue', async () => {
     const missing = [adult, agree].map(label => label.querySelector('input')).find(input => !input.checked)
-    if (missing) { wrong.textContent = 'Deepcut needs both to go on.'; return missing.focus() }
+    if (missing) { wrong.textContent = 'Deepcut needs the first two to go on.'; return missing.focus() }
     go.disabled = true
     wrong.textContent = ''
-    try { await enter(version) } catch (error) { go.disabled = false; wrong.textContent = wordsFor(error) }
+    try { await enter(version, helps.querySelector('input').checked) } catch (error) { go.disabled = false; wrong.textContent = wordsFor(error) }
   }, { class: 'solid' })
   $('title').textContent = 'Before you start'
   $('view').replaceChildren(h('p', { class: 'intro' }, 'The code is right. You can take your agreement back at any time by deleting your account.'),
-    h('div', { class: 'terms' }, adult, agree, wrong, go, button('Stop here', () => screens.signin.draw(), { class: 'plain' })))
+    h('div', { class: 'terms' }, adult, agree, helps, wrong, go, button('Stop here', () => screens.signin.draw(), { class: 'plain' })))
   adult.querySelector('input').focus()
 }
 
@@ -3608,7 +3610,7 @@ screens.signin = {
     const said = place.get().said
     $('view').replaceChildren(
       said ? h('p', { class: 'said', role: 'status' }, said) : '',
-      h('p', { class: 'intro' }, state.account ? 'You were signed out because it has been a while. What you did here is kept and sent after you sign in.' : 'Small, lasting videos on the topics you pick. There is no password: we email you a code. If you are new, this also makes your account. ', state.account ? '' : h('a', { href: '/about.html' }, 'What Deepcut does')),
+      h('p', { class: 'intro' }, state.account ? 'You were signed out because it has been a while. What you did here is kept and sent after you sign in.' : 'Small, lasting videos on the topics you pick. There is no password: we email you a code. If you are new, this also makes your account. ', state.account ? '' : h('a', { href: '/about.html' }, 'What Deepcut does'), state.account ? '' : ' ', state.account ? '' : h('a', { href: '/early' }, 'Ask for early access')),
       emailField(async text => this.askCode(text, (await accountApi.sendCode(text)).invited_only), email),
       h('p', { class: 'promise' }, 'Deepcut keeps your email and what you pick, rate and watch here, and uses it to choose videos for you. It also counts how many people come back each week, as a total without names. You can download all of it or delete it at any time. The only cookies are the ones that keep you signed in.'), legalLinks())
     if (isBack) $('email').focus()
@@ -3638,7 +3640,7 @@ screens.account = {
       return
     }
     if (state.view !== 'account') return
-    $('view').replaceChildren(mePart(account), devicesPart(account), dataPart(), deletePart(account), legalLinks())
+    $('view').replaceChildren(mePart(account), devicesPart(account), dataPart(), helpPart(account), deletePart(account), legalLinks())
   },
 }
 
@@ -3679,6 +3681,18 @@ function dataPart() {
   const link = h('a', { download: 'deepcut-export.json' }, 'Download everything Deepcut knows about you')
   api.exportLink().then(href => { link.href = href })
   return part('Your data', 'Your email, and what you picked, rated, saved, watched and were shown. Nobody else sees it. It chooses your videos, and your visits count once a week in a total without names. The pictures come from YouTube, which can see that your browser asks for them.', h('p', { class: 'export' }, link))
+}
+
+function helpPart({ helps_since }) {
+  let isOn = Boolean(helps_since)
+  const words = () => isOn ? 'Stop using my ratings' : 'Let my ratings help'
+  const press = button(words(), async () => {
+    press.disabled = true
+    try { await accountApi.help(!isOn); isOn = !isOn; press.textContent = words(); say(isOn ? 'Thank you. Your ratings help from now on.' : 'Your ratings are yours alone again.') } catch (error) { failed(error, true) }
+    press.disabled = false
+    press.focus()
+  })
+  return part('Helping everyone’s picks', 'If you say yes, Deepcut learns from your ratings and taste tests, to choose better videos for everyone. Nobody else sees what you rated, and Deepcut works the same if you say no.', h('p', {}, press))
 }
 
 function deletePart({ email, sessions }) {
