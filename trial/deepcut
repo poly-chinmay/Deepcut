@@ -20,8 +20,11 @@ case ${1:-} in
     invite|uninvite|remove|allow|delete-account) docker compose run --rm -T migrate python -m hosted.support "$@";;
     backup) ops/backup.sh;;
     back) ops/deploy.sh --back;;
+    new-certificates)                                # between the parts, once a year. Closed for about a minute
+        docker compose run --rm -T --no-deps --entrypoint rm init -f /out/done/done
+        docker compose up -d --no-build --force-recreate --wait;;
     stop) docker compose stop edge; echo "Nobody can reach Deepcut now. To open it again: deepcut start";;
     start) docker compose start edge;;
     logs) docker compose logs --since 15m --no-log-prefix api worker edge certificate;;
-    *) echo "Use: deepcut status | mail-password | invite <emails> | uninvite <email> | remove <address> | allow <id> | delete-account <email> | backup | back | stop | start | logs" >&2; exit 2;;
+    *) echo "Use: deepcut status | mail-password | invite <emails> | uninvite <email> | remove <address> | allow <id> | delete-account <email> | backup | back | new-certificates | stop | start | logs" >&2; exit 2;;
 esac

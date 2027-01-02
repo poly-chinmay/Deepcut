@@ -1,6 +1,6 @@
 # Running Deepcut for people
 
-What whoever runs the hosted version does, in the order they need it. The commands are for the setup of `compose.yaml` and were all tried there by `tests/hosted/test_ops.py`. [deploy.md](deploy.md) has the same for the cloud. Nothing here has run with real people yet.
+What whoever runs the hosted version does, in the order they need it. The commands are for the setup of `compose.yaml` and were all tried there by `tests/hosted/test_ops.py`. [trial.md](trial.md) is the same on a rented server, and [deploy.md](deploy.md) in the cloud. Nothing here has run with real people yet.
 
 ## Something is wrong
 

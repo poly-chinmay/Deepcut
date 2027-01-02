@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, product]
   pull_request:
-    paths: [hosted/**, infra/**, load/**, edge/**, server/**, engine/**, app/**, data/**, tests/hosted/**, tests/test_library.py, compose.yaml, .dockerignore, .github/workflows/hosted.yml]
+    paths: [hosted/**, infra/**, load/**, edge/**, server/**, engine/**, app/**, data/**, tests/hosted/**, tests/test_library.py, trial/**, ops/**, compose.yaml, .dockerignore, .github/workflows/hosted.yml]
 permissions:
   contents: read
 concurrency:
@@ -60,6 +60,19 @@ jobs:
           curl -fsSk https://localhost:8443/ | grep -qi '<title>'
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/api/state)" = 401
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/readyz)" != 200
+      - name: The same on a rented server, and unfinished legal pages don't go online
+        env: { COMPOSE_FILE: "compose.yaml:trial/compose.yaml", COMPOSE_PROJECT_NAME: trial, DOMAIN: deepcut.test, MAIL_FROM: no-reply@deepcut.test, SMTP_URL: "smtp://mail.test:2587", HTTP_PORT: "8080", HTTPS_PORT: "8444" }
+        run: |
+          mkdir -p state/watch && touch state/mail-password
+          docker compose up -d --no-build --wait --wait-timeout 180 edge
+          there() { curl -sk -o /dev/null -w '%{http_code}' --resolve deepcut.test:8444:127.0.0.1 --resolve deepcut.test:8080:127.0.0.1 "$@"; }
+          test "$(there https://deepcut.test:8444/up)" = 200
+          test "$(there http://deepcut.test:8080/x)" = 301
+          docker compose exec -T edge sh /etc/trial/edge.sh again
+          touch state/watch/trouble && test "$(there https://deepcut.test:8444/up)" = 503
+          docker compose down -v
+          printf 'SERVER=root@127.0.0.1\nDOMAIN=deepcut.example\n' > /tmp/settings
+          ! SETTINGS=/tmp/settings trial/send.sh 2> /tmp/said && grep -q "aren't finished" /tmp/said
       - if: failure()
         run: docker compose --profile edge ps -a && docker compose --profile edge logs --tail 50
       - if: always()

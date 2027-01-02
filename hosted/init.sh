@@ -21,11 +21,13 @@ certificate postgres 70 DNS:postgres
 certificate pgbouncer 70 DNS:pgbouncer
 certificate redis 999 DNS:redis
 give ca.crt edge api worker migrate postgres pgbouncer redis
-for p in owner_password api_password worker_password redis_password; do password $p; done
-give owner_password postgres migrate
-give api_password api migrate pgbouncer
-give worker_password worker migrate pgbouncer
-give redis_password redis api
+if [ ! -e postgres/owner_password ]; then                       # without done/done only the certificates are made again: the database keeps its passwords
+    for p in owner_password api_password worker_password redis_password; do password $p; done
+    give owner_password postgres migrate
+    give api_password api migrate pgbouncer
+    give worker_password worker migrate pgbouncer
+    give redis_password redis api
+fi
 chown -R 101:101 edge; chown -R 10001 api worker migrate; chown -R 70 postgres pgbouncer; chown -R 999 redis
 if [ -d certificate ]; then mkdir -p certificate/webroot; chown -R 101:101 certificate; fi        # only on a rented server: trial/compose.yaml
 rm -rf "$work"

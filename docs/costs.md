@@ -16,8 +16,8 @@ A plan, not a decision. Today Deepcut costs nothing, because it runs on one Mac.
 | Step | A month | Who pays |
 |---|---|---|
 | **Demo** on one Mac, as now | $0 | Nobody |
-| **Trial**, 10 to 20 people, one rented server and a mail service | about $30 | You. Set an end: 3 months, so about $100 with a domain |
-| **Small and free**, some hundred people, the same server | about $30 to $60 | You, or gifts. A gift gives nothing extra, so nobody buys access to videos |
+| **Trial**, 10 to 20 people, one rented server and a mail service | about $10, see [trial.md](trial.md) | You. Set an end: 3 months, so about $40 with a domain |
+| **Small and free**, some hundred people, the same server or the next larger one | about $10 to $60 | You, or gifts. A gift gives nothing extra, so nobody buys access to videos |
 | **Open to everyone**, in the cloud | $205 to $325 | Members, and only after the question above is answered |
 
 ## Would members cover it?
