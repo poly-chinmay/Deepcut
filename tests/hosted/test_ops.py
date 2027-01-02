@@ -55,6 +55,7 @@ def test_signing_in_through_everything(run):
     state = c.get("/api/state")
     assert state.status_code == 200 and state.json()["account"]["email"].startswith("ann-")
     assert c.get("/readyz").status_code == 404 and httpx.get(ORIGIN + "/api/state", verify=False).status_code == 401
+    for page in ("/", "/about.html", "/about/about.css", "/legal/privacy.html"): assert httpx.get(ORIGIN + page, verify=False).status_code == 200, page
     logs = run("docker", "compose", "logs", "api", "worker", "edge").stdout
     assert "ann-" not in logs and "127.0.0.1" not in logs.split("edge", 1)[-1].replace('"from":"127.0.0.0"', "")
 
