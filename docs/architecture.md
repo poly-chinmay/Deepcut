@@ -59,6 +59,7 @@ Thread-safe. Every public method is one transaction. `:memory:` works for tests.
     Library(path, topics, channels, seed=None)            # seed: path of data/library.json. What is new in it is taken over at the start
     topics() -> [topic]                                   # {id, name, group, queries, terms, custom}
     add_topic(name) -> topic;  delete_topic(id)           # raise Refused(status, message), as in the prototype
+    keep_night(night, picks) / nights()                   # Tonight's record, see below
     save_search(topic_id, query, videos, at)              # videos in YouTube's order; replaces that query's old ranks
     save_channel(channel_id, name, handle, videos, at)
     link_channel(topic_id, channel_id, name, handle, source)   # source: "curated" | "found"
@@ -125,6 +126,7 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
 | `POST /api/save`, `/api/started`, `/api/watched` | `{id, on}` | `{ok}`. Watched ends started |
 | `POST /api/shown` | `{ids, at}` | `{ok}`. Cards that were on screen for a second |
+| `POST /api/tonight` | `{night, picks: [{id, topic, reasons, catch}]}` | `{ok}`. One pick, or two when it was swapped |
 | `POST /api/channel` | `{id, rule}` | `{ok}` |
 | `POST /api/settings` | any of `{picks, length, tuning, onboarded}` | `{settings}` |
 | `POST /api/topics` `{name}`, `DELETE /api/topics/<id>` | | `{topic}`, `{ok}` |
@@ -134,7 +136,16 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | `POST /api/tastetest/<id>` | `{answers: {videoId: true\|false}}` | `{result, overall}` |
 | `GET /api/tastetest` | | `{overall, sessions: [...]}` |
 
-`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], started: [the same], watched: [id], channels: {channelId: {rule, name}}}`.
+`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], started: [the same], watched: [id], channels: {channelId: {rule, name}}, nights: [{night, picks: [video + topic, reasons, catch]}, newest first]}`.
+
+## Tonight's record
+
+One video a night, with the case for it. `app/tonight.js` chooses it and words the case from the feeds it already has, so it costs no request to YouTube and works the same in the demo. It happens when the Tonight screen is first opened that night.
+
+- **A night** is a date like `2027-01-02` and lasts until 4 in the morning.
+- **The pick** is the best score over all picked topics, after these rules: it is no later part of a series, it lasts 15 to 90 minutes (or the length the user chose), its topic was not the last one or more picked, and its channel was not in the last 10 picks. When nothing passes, the last rule is dropped first. Rated, saved, started and watched videos never count, nor do earlier picks.
+- **The case** is up to four true sentences made from `why`, `parts` and the video's numbers, personal ones first, and one catch. Add a source of evidence, such as transcripts, in `makeCase`.
+- **The server keeps** the last 30 nights with the case as it was worded that night, because a video leaves the feeds once it is opened. The first pick of a night stands. It can be swapped once.
 
 ## Taste test
 
@@ -147,7 +158,7 @@ A blind comparison, to answer whether Deepcut beats YouTube's own order. The old
 
 ## App
 
-Screens: Feed, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
+Screens: Feed, Tonight, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
 
 ### How it looks
 

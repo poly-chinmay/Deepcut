@@ -12,7 +12,7 @@ const state = {
   live: null,              // null until the first answer, then whether the server answered the last time
   topics: [], feeds: {}, feedKey: '',
   settings: { picks: [], length: 'any', tuning: {}, onboarded: false },
-  actions: { ratings: {}, saved: [], started: [], watched: [], channels: {} },
+  actions: { ratings: {}, saved: [], started: [], watched: [], channels: {}, nights: [] },
   collector: null, counts: null, engine: '',
   view: 'feed',
   deck: [], shown: 0,      // the feed as drawn; newer rankings wait for the next draw
@@ -35,6 +35,7 @@ function take(data) {
     started: list(actions.started, isVideo),
     watched: list(actions.watched, id => typeof id === 'string'),
     channels: isObject(actions.channels) ? { ...actions.channels } : {},
+    nights: list(actions.nights, n => isObject(n) && typeof n.night === 'string' && Array.isArray(n.picks) && n.picks.length > 0 && n.picks.every(isVideo)),
   }
   state.counts = isObject(data.counts) ? data.counts : null
 }
@@ -66,6 +67,7 @@ const APPLY = {
   watched([id, on]) { if (on) APPLY.started([id, false]); state.actions.watched = [...without(state.actions.watched, id), ...(on ? [id] : [])] },
   channel([id, rule], { name } = {}) { if (rule) state.actions.channels[id] = { rule, name }; else delete state.actions.channels[id] },
   settings([changes]) { Object.assign(state.settings, changes) },
+  tonight([night], { picks } = {}) { if (picks) state.actions.nights = [{ night, picks }, ...state.actions.nights.filter(n => n.night !== night)].slice(0, NIGHTS) },
   shown() {},              // only the server needs to know
 }
 

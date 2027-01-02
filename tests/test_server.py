@@ -70,7 +70,7 @@ class Endpoints(ServerCase):
         self.assertEqual(set(state), {"version", "engine", "topics", "settings", "collector", "actions", "counts"})
         self.assertEqual((state["version"], state["engine"], state["counts"]), (2, "Python", {"videos": 52, "channels": 1}))
         self.assertEqual(state["topics"][0], {"id": "alpha", "name": "Alpha", "group": "Tests", "custom": False, "count": 52, "at": NOW})
-        self.assertEqual(state["actions"], {"ratings": {}, "saved": [], "started": [], "watched": [], "channels": {}})
+        self.assertEqual(state["actions"], {"ratings": {}, "saved": [], "started": [], "watched": [], "channels": {}, "nights": []})
 
     def test_feed(self):
         data = self.get("feed?topics=alpha,beta,nope")
@@ -105,6 +105,13 @@ class Endpoints(ServerCase):
         self.assertNotEqual(later[0]["id"], first)
         self.assertEqual([v["seen"] for v in later if v["id"] == first], [.08])
         self.assertEqual(self.call("POST", "/api/shown", {"ids": "x", "at": 1})[0], 400)
+
+    def test_tonight(self):
+        pick = {"id": "small00", "topic": "alpha", "reasons": ["It is good."], "catch": None}
+        self.post("tonight", {"night": "2027-01-02", "picks": [pick]})
+        night, = self.get("state")["actions"]["nights"]
+        self.assertEqual((night["night"], night["picks"][0]["title"], night["picks"][0]["reasons"]), ("2027-01-02", "Alpha lecture about subject00", ["It is good."]))
+        self.assertEqual(self.call("POST", "/api/tonight", {"night": "2027-01-02"})[0], 400)
 
     def test_started(self):
         first = self.feed()[0]["id"]

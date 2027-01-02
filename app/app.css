@@ -212,6 +212,23 @@ article h2 { margin: 14px 0 8px; }
 .empty { padding: 12px 0; display: grid; gap: 12px; justify-items: start; }
 .empty h2 { font: 700 26px/1.15 var(--display); letter-spacing: -.02em; }
 
+/* Tonight's record: one video and the case for it, all in the colour of its topic */
+[data-screen=tonight] h1 { font-size: clamp(28px, 3.2cqw, 38px); }
+[data-screen=tonight] #head { padding: 10px var(--side) 8px; }
+#nav [data-new]::after, #lanes [data-new]::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.lead.tonight .acts > button:not(.more) { width: auto; padding-inline: 16px; }
+.lead.tonight .acts .word { display: inline; }
+.case h3 { font-size: 16px; margin: 22px 0 8px; }
+.case ul { display: grid; gap: 8px; max-width: 56ch; }
+.case li { padding-left: 22px; position: relative; text-wrap: pretty; }
+.case li::before { content: ''; position: absolute; left: 0; top: .38em; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle, var(--page) 0 1.5px, currentColor 2px); }
+.case p { margin: 14px 0 22px; max-width: 56ch; }
+.ends { margin-top: 14px; font-size: 15px; }
+.tonight blockquote { margin: 40px 0 0; max-width: 34em; font: 500 clamp(19px, 2cqw, 24px)/1.4 var(--display); letter-spacing: -.01em; text-wrap: pretty; }
+.tonight blockquote footer { margin-top: 8px; font: 15px/1.4 var(--sans); letter-spacing: 0; }
+.crate h3 { margin: 2px 0 4px; }
+.crate .meta { margin: 0; }
+
 /* Fields */
 .line { margin-bottom: 40px; max-width: 600px; }
 .line label { display: block; font-weight: 600; margin-bottom: 8px; }
@@ -305,6 +322,11 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 #go { background: var(--page); border-top: 1px solid var(--line); padding: 12px var(--side); }
 #done { min-width: min(280px, 100%); min-height: 50px; font-size: 17px; }
 
+@container (min-width: 720px) {
+  .lead.tonight article { grid-template-rows: 1fr auto auto auto auto auto 1fr; }
+  .tonight .case { grid-row: 4; }
+  .tonight .ends { grid-row: 6; }
+}
 @container (min-width: 760px) {
   .group { grid-template-columns: 200px 1fr; }
   .tuning { grid-template-columns: minmax(260px, 2fr) 3fr; }
@@ -322,6 +344,10 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 @media (max-width: 1339px) {
   /* The state of the collector takes one row here, and only above videos */
   body[data-screen=page] #library { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1099px) {
+  #nav { margin-left: -8px; gap: 0; }
+  #nav button { font-size: 14px; padding-inline: 8px; }
 }
 @media (min-width: 900px) {
   #side { grid-template-columns: auto 1fr; }
@@ -341,9 +367,9 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #nav { position: fixed; z-index: 3; inset: auto 0 0; margin: 0; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: var(--bar); color: var(--bar-dim); border-top: 1px solid light-dark(#d5ced9, #2f2b33); }
   #nav .icon { display: block; }
   #nav button, #nav button:hover { position: relative; flex-direction: column; gap: 3px; padding: 6px 0 4px; border-radius: 0; font-size: 12px; background: none; }
-  #nav :is([data-section], [data-view=test]) { display: none; }
-  #nav button[aria-current], #nav:has([data-section][aria-current]) [data-view=feed], #nav:has([data-view=test][aria-current]) [data-view=taste] { background: none; color: var(--bar-text); }
-  #nav button[aria-current] .icon, #nav:has([data-section][aria-current]) [data-view=feed] .icon, #nav:has([data-view=test][aria-current]) [data-view=taste] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 2.4; }
+  #nav :is([data-section], [data-view=tonight], [data-view=test]) { display: none; }
+  #nav button[aria-current], #nav:has(:is([data-section], [data-view=tonight])[aria-current]) [data-view=feed], #nav:has([data-view=test][aria-current]) [data-view=taste] { background: none; color: var(--bar-text); }
+  #nav button[aria-current] .icon, #nav:has(:is([data-section], [data-view=tonight])[aria-current]) [data-view=feed] .icon, #nav:has([data-view=test][aria-current]) [data-view=taste] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 2.4; }
   #nav :focus-visible { outline-offset: -3px; }
   #saved-count { position: absolute; top: 4px; left: calc(50% + 8px); background: var(--bar-text); color: var(--bar); border-radius: 9px; padding: 0 5px; line-height: 1.35; }
   #saved-count:empty { display: none; }

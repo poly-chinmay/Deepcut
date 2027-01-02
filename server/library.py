@@ -17,6 +17,7 @@ BY_NAME = "name:"
 CHANNEL = f"coalesce(videos.channel_id, '{BY_NAME}' || videos.channel)"
 COLUMNS = ", ".join(CHANNEL if f == "channel_id" else f"videos.{f}" for f in FIELDS)
 # How exact YouTube's "3 months ago" is. A smaller unit replaces an estimate made from a bigger one.
+NIGHTS = 30                          # picks of the night that are kept, so none comes back within that time
 REMEMBER = 30                        # days a video counts as shown; after that it may come back to the top
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
 
@@ -518,6 +519,32 @@ class Library:
             db.executemany("INSERT OR IGNORE INTO shown VALUES (?,?)", [(i, day) for i in sorted(known)])
             db.execute("DELETE FROM shown WHERE day < ?", (day_of(time.time()) - REMEMBER,))
 
+    def keep_night(self, night, picks):
+        """Tonight's record: one video, or two when it was swapped, each with the case for it as the app worded it. The first
+        pick of a night stands, so a second tab that picked at the same time shows the same one."""
+        try: day = datetime.date.fromisoformat(night)
+        except (TypeError, ValueError): day = None
+        if not day or day.isoformat() != night or day.toordinal() > day_of(time.time()) + 1: raise Refused(400, "That night isn't valid.")
+        if not (isinstance(picks, list) and 1 <= len(picks) <= 2 and all(isinstance(p, dict) and isinstance(p.get("reasons"), list) for p in picks)):
+            raise Refused(400, "A night has one or two videos, each with its reasons.")
+        with self.change():
+            for p in picks: self.need_video(p.get("id"))
+            topics = self.all_topics()
+            kept = [{"id": p["id"], "topic": p["topic"] if isinstance(p.get("topic"), str) and p["topic"] in topics else None,
+                     "reasons": [r for r in map(text_or_none, p["reasons"][:6]) if r], "catch": text_or_none(p.get("catch"))} for p in picks]
+            nights = {n["night"]: n["picks"] for n in self.nights()}
+            if night in nights and nights[night][0]["id"] != kept[0]["id"]: return
+            nights[night] = kept
+            self.put("nights", [{"night": n, "picks": [{k: p[k] for k in ("id", "topic", "reasons", "catch")} for p in nights[n]]}
+                                for n in sorted(nights, reverse=True)[:NIGHTS]])
+
+    def nights(self):
+        """[{night, picks: [video + topic, reasons, catch]}], newest first. The last pick of a night is the one that counts."""
+        kept = self.get_kv("nights", [])
+        videos = {v["id"]: v for v in self.videos(list({p["id"] for n in kept for p in n["picks"]}))}
+        found = [{"night": n["night"], "picks": [{**videos[p["id"]], **p} for p in n["picks"] if p["id"] in videos]} for n in kept]
+        return [n for n in found if n["picks"]]
+
     def save(self, id, on): self.mark("saved", id, on)
 
     def set_channel(self, channel_id, rule):
@@ -542,7 +569,8 @@ class Library:
             return {"ratings": {v: bool(g) for v, g in self.rows("SELECT video, good FROM ratings ORDER BY at, rowid")}, "saved": self.with_topic(saved),
                     "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")],
                     "started": self.with_topic(self.videos([r[0] for r in self.rows("SELECT video FROM started ORDER BY n DESC")])),
-                    "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")}}
+                    "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")},
+                    "nights": self.nights()}
 
     def personal_input(self):
         """{ratings, watched, follow, block, tuning, seen}: the personal part of an engine request. Started videos are left out of
@@ -591,5 +619,5 @@ class Library:
         with self.lock:
             a = self.actions()
             return {"app": "Deepcut", "version": 2, "at": int(time.time()), "settings": self.settings(), "topics": [t for t in self.topics() if t["custom"]],
-                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"],
+                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"], "nights": a["nights"],
                     "tastetests": [t for t in self.tests() if t.get("answers")]}

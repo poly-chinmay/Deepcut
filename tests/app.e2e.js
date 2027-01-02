@@ -250,6 +250,64 @@ async function main() {
     mock.ratings = {}
   })
 
+  await step('tonight: one pick with its case, one swap, and the same pick in every tab', async () => {
+    const pick = page => page.locator('.tonight h2').textContent(), night = () => mock.nights[0]
+    await page.locator('#nav [data-view=tonight][data-new]').waitFor()
+    await go(page, 'tonight')
+    await page.locator('.tonight .case li').first().waitFor()
+    assert.equal(await page.locator('.tonight article').count(), 1)
+    assert.equal(await page.locator('#nav [data-new]').count(), 0)
+    const first = await pick(page)
+    await until(() => night()?.picks.length === 1, 'the pick on the server')
+    await shot(page, 'tonight')
+    await button(page, 'Pick another').click()
+    const second = await pick(page)
+    assert.notEqual(second, first)
+    assert.ok(await button(page, 'Pick another').count() === 0, 'only one swap')
+    await until(() => night().picks.length === 2, 'the swap on the server')
+    await button(page, 'Undo').click()
+    assert.equal(await pick(page), first)
+    await until(() => night().picks.length === 1, 'the undo on the server')
+    const other = await openTab()
+    await go(other, 'tonight')
+    assert.equal(await pick(other), first)
+    await other.close()
+    // The next night this one is among the earlier ones, and another video has its place.
+    night().night = '2020-01-01'
+    await wake(page)
+    await page.locator('.crate li', { hasText: first }).waitFor()
+    assert.notEqual(await pick(page), first)
+    mock.nights = []
+    await wake(page)
+    await page.locator('.crate').waitFor({ state: 'hidden' })
+    await go(page, 'feed')
+  })
+
+  await step('tonight: what is chosen, and what is said for and against it', async () => {
+    const say = await page.evaluate(() => {
+      const v = (id, more) => ({ id, title: 'A talk', secs: 3000, score: 1, ...more })
+      const choose = (feeds, nights = [], more) => chooseRecord(feeds, Object.keys(feeds), nights, more)?.id
+      const night = (...picks) => [{ night: '2020-01-01', picks }]
+      return {
+        later: ['19 - Optimizers', 'Raft 6.2: Logs', 'Oral History, Part 2', '#15 - Planning', 'Lecture II', 'Databases III (2020)'].map(isLaterPart),
+        whole: ['Lecture 1: Start', 'Revolution I', '10 years of Go', 'Events (DEBS 2021)', 'One agent, 47 use cases', 'Web 2.0 is over'].map(isLaterPart),
+        part: choose({ a: [v('x', { score: 2, title: 'Part 2' }), v('y')] }),
+        long: choose({ a: [v('x', { score: 2, secs: 9000 }), v('y')] }),
+        wanted: choose({ a: [v('x', { score: 2, secs: 9000 }), v('y')] }, [], { length: 'long' }),
+        turn: choose({ a: [v('x', { score: 2 })], b: [v('y')] }, night({ id: 'z', topic: 'a' })),
+        again: choose({ a: [v('x', { score: 2 }), v('y')] }, night({ id: 'x', topic: 'a' })),
+        onlyPart: choose({ a: [v('x', { title: 'Part 2' })] }),
+        none: choose({ a: [] }) ?? null,
+        old: makeCase(v('x', { place: 1, views: 500, published_at: Date.now() / 1000 - 9.5 * 365 * 86400, parts: { match: 1, lasting: 1, hype: 0 }, why: ['from a channel you follow'], channel: 'Me' }), { name: 'Jazz', count: 1200 }),
+        poor: makeCase(v('x', { secs: 1000, views: 90000, place: 30 }), { name: 'Jazz', count: 5 }),
+      }
+    })
+    assert.deepEqual([new Set(say.later), new Set(say.whole)], [new Set([true]), new Set([false])])
+    assert.deepEqual([say.part, say.long, say.wanted, say.turn, say.again, say.onlyPart, say.none], ['y', 'y', 'x', 'y', 'y', 'x', null])
+    assert.deepEqual(say.old, { reasons: ['You follow Me.', 'Of the 1,200 videos Deepcut has for Jazz, it ranks first for you.', 'It has only 500 views, so it is easy to miss.', '50 minutes leaves room to go deep.'], catch: 'It is 9 years old, so some details may be out of date.' })
+    assert.equal(say.poor.reasons.length, 1)
+  })
+
   await step('the length filter works, and is remembered', async () => {
     await page.getByLabel('Over an hour').check()
     const clocks = await page.locator('.clock').allTextContents()
@@ -528,7 +586,7 @@ async function main() {
   })
 
   await step('no sideways scrolling from 360 to 1920 pixels, and contrast is at least 4.5 in both themes', async () => {
-    for (const view of ['feed', 'saved', 'find', 'topics', 'taste', 'test']) {
+    for (const view of ['feed', 'tonight', 'saved', 'find', 'topics', 'taste', 'test']) {
       await go(page, view)
       await page.waitForTimeout(400)
       for (const width of [360, 600, 860, 1024, 1920]) {
@@ -620,6 +678,8 @@ async function main() {
     await go(demo, 'feed')
     await demo.locator('.grid').first().waitFor()
     assert.ok(!(await titles(demo)).includes(second))
+    await go(demo, 'tonight')
+    await demo.locator('.tonight .case li').first().waitFor()
     await go(demo, 'find')
     await demo.getByLabel('Search all videos').fill('type cedar')
     await demo.getByText(/2 videos for/).waitFor()

@@ -259,6 +259,24 @@ class Personal(LibraryCase):
         self.assertEqual(lib.videos(["chan0"])[0]["views"], 77_777)
         self.assertEqual(([c["name"] for c in lib.channels_for("beta")], lib.actions()["ratings"]), (["New"], {"chan0": True}))
 
+    def test_nights(self):
+        lib = self.lib
+        lib.save_search("alpha", "alpha q0", [video(i) for i in "abc"], NOW)
+        pick = lambda id, **more: {"id": id, "topic": "alpha", "reasons": [f"Why {id}."], "catch": None, **more}
+        last = lambda: [(n["night"], [p["id"] for p in n["picks"]]) for n in lib.nights()]
+        lib.keep_night("2026-03-01", [pick("a")])
+        lib.keep_night("2026-03-01", [pick("b")])                   # a second tab was later
+        self.assertEqual(last(), [("2026-03-01", ["a"])])
+        lib.keep_night("2026-03-01", [pick("a"), pick("b", topic="gone", catch=" Long.\n")])
+        self.assertEqual({k: lib.nights()[0]["picks"][1][k] for k in ("title", "topic", "reasons", "catch")}, {"title": "b talk", "topic": None, "reasons": ["Why b."], "catch": "Long."})
+        lib.keep_night("2026-03-01", [pick("a")])                   # the swap was undone
+        for day in range(1, 32): lib.keep_night(f"2026-05-{day:02}", [pick("c")])
+        self.assertEqual((len(last()), last()[0][0], last()[-1][0]), (30, "2026-05-31", "2026-05-02"))
+        self.assertEqual(lib.export()["nights"], lib.nights())
+        for night in (None, 5, "soon", "2026-02-30", "20260301", "9999-01-01"): self.refused(400, lib.keep_night, night, [pick("a")])
+        for picks in (None, [], [pick("a")] * 3, ["a"], [{"id": "a"}]): self.refused(400, lib.keep_night, "2026-06-01", picks)
+        self.refused(404, lib.keep_night, "2026-06-01", [pick("nope")])
+
     def test_started_and_shown(self):
         lib, now = self.lib, time.time()
         for i in "abc": lib.started(i, True)

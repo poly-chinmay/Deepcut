@@ -165,6 +165,8 @@ class Handler(BaseHTTPRequestHandler):
     def post_started(self, body): self.done(self.server.library.started(body.get("id"), body.get("on")))
     def post_shown(self, body): self.done(self.server.library.shown(body.get("ids"), body.get("at")))
 
+    def post_tonight(self, body): self.done(self.server.library.keep_night(body.get("night"), body.get("picks")))
+
     def post_channel(self, body):
         if "rule" not in body: raise Refused(400, "A channel can be followed, blocked or neither.")
         self.done(self.server.library.set_channel(body.get("id"), body["rule"]))
