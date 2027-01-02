@@ -160,7 +160,8 @@ def test_one_sweep_an_hour_however_many_workers(databases, later, owner, caplog)
     workers = [Worker(databases["worker"], None) for _ in range(3)]
     with caplog.at_level("INFO", "deepcut.worker"):
         for w in workers: w.look_after()
-    assert json.loads(caplog.messages[-1]) == {"jobs_waiting": 1, "oldest_job_s": 0, "by_kind": {"sweep": {"waiting": 1, "oldest": 0}}}
+    said = json.loads(caplog.messages[-1]); age = said["oldest_job_s"]         # a slow computer may need a second or more
+    assert 0 <= age < 30 and said == {"jobs_waiting": 1, "oldest_job_s": age, "by_kind": {"sweep": {"waiting": 1, "oldest": age}}}
     assert [r[0] for r in rows(owner)] == ["sweep"]
     assert workers[1].one() and rows(owner) == []
     for w in workers: w.look_after()
