@@ -33,6 +33,8 @@ const httpApi = {
   started: (id, on) => call('POST', 'started', { id, on }),
   shown: (ids, at) => call('POST', 'shown', { ids, at }),
   watched: (id, on) => call('POST', 'watched', { id, on }),
+  pathVideos: topic => call('GET', 'path?topic=' + encodeURIComponent(topic)),
+  path: (topic, path) => call('POST', 'path', { topic, path }),
   channel: (id, rule) => call('POST', 'channel', { id, rule }),
   settings: changes => call('POST', 'settings', changes),
   addTopic: name => call('POST', 'topics', { name }),

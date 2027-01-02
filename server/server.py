@@ -14,6 +14,9 @@ APP = HERE.parent / "app"
 SEED = HERE.parent / "data" / "library.json"
 MAX_BODY = 20_000               # bytes
 MAX_TOPICS = 100                # in one feed request
+# For a learning path a well known video is as good as a small one, and more than a few from one channel are fine.
+PATH = {"n": 300, "per_channel": 40}
+PATH_TUNING = {"niche": .1, "max_views": 1e12}
 # Written out, because on Windows other programs can change what Python's own list says.
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
          ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2"}
@@ -138,6 +141,15 @@ class Handler(BaseHTTPRequestHandler):
         videos = {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
         self.reply(200, {"feeds": {t: [{**videos[v["id"]], **v} for v in feed] for t, feed in feeds.items()}, "at": int(time.time())})
 
+    def get_path(self, query):
+        """What a learning path can be made of: the topic's videos without anything personal, except for hidden channels. app/path.js puts them in order."""
+        library = self.server.library
+        found = library.rank_input([query.get("topic", "")])
+        if not found["topics"]: raise Refused(404, "That topic doesn't exist.")
+        topic, videos = found["topics"][0]["id"], {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
+        feed = self.server.engine.feeds(found, {"tuning": PATH_TUNING, "block": library.personal_input()["block"]}, **PATH)[topic]
+        self.reply(200, {"videos": [{**videos[v["id"]], **{k: v[k] for k in ("score", "parts")}, "topic": topic} for v in feed]})
+
     def get_find(self, query):
         library = self.server.library
         self.reply(200, {"videos": library.with_topic(library.find(query.get("q", "")))})
@@ -164,6 +176,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_started(self, body): self.done(self.server.library.started(body.get("id"), body.get("on")))
     def post_shown(self, body): self.done(self.server.library.shown(body.get("ids"), body.get("at")))
+
+    def post_path(self, body):
+        if "path" not in body: raise Refused(400, "That isn't a learning path.")
+        self.done(self.server.library.set_path(body.get("topic"), body["path"]))
 
     def post_channel(self, body):
         if "rule" not in body: raise Refused(400, "A channel can be followed, blocked or neither.")

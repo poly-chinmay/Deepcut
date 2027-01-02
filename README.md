@@ -14,6 +14,7 @@ Thumbnails were blocked on the machine that took this picture, so it shows the s
 - **A new mix every day.** What your feed has already shown sinks a little each day, so other good videos get their turn.
 - **Comedy, While you eat and History.** Three sections with a screen of their own. They show only channels that fit, so Comedy has stand-up, sketches and panel shows, and no pranks or reactions. While you eat keeps to 10 to 45 minutes.
 - **Continue watching.** A talk you opened waits at the top until you say you finished it.
+- **Learn.** Pick a topic and get about 12 of its videos in order, from the basics to advanced, in steps like “Inside the index”. Deepcut remembers how far you are, and the record of a topic comes out of its sleeve as you go.
 - **Find.** Search everything in the library, now more than 10,500 videos from over 300 channels.
 - **Topics.** 28 to choose from, or add your own. Deepcut then looks for videos and channels about it.
 - **Your taste.** See what your ratings taught it, take any of it back, and move sliders to change the ranking while a preview follows.

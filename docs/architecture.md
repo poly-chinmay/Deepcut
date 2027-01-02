@@ -120,6 +120,8 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 |---|---|---|
 | `GET /api/state` | | `{version: 2, engine: "Blood"\|"Python", topics: [{id, name, group, custom, count, at}], settings, collector, actions, counts: {videos, channels}}` |
 | `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen`; n = 60 per topic |
+| `GET /api/path?topic=` | | `{videos: [video + score, parts, topic]}`: what a learning path can be made of, at most 300 |
+| `POST /api/path` | `{topic, path: {steps: [{name, videos: [id]}], out: [id]} \| null}` | `{ok}`. Keeps a learning path, or drops it |
 | `GET /api/find?q=` | | `{videos: [video + topic]}` |
 | `GET /api/taste` | | `{taste, tuning, defaults, ratings: [{id, title, channel, good, topic}]}` |
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
@@ -134,7 +136,7 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | `POST /api/tastetest/<id>` | `{answers: {videoId: true\|false}}` | `{result, overall}` |
 | `GET /api/tastetest` | | `{overall, sessions: [...]}` |
 
-`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], started: [the same], watched: [id], channels: {channelId: {rule, name}}}`.
+`actions` is `{ratings: {id: good}, saved: [video + topic, newest first], started: [the same], watched: [id], channels: {channelId: {rule, name}}, paths: {topicId: {at, steps: [{name, videos: [video + topic]}], out: [id]}}}`.
 
 ## Taste test
 
@@ -145,19 +147,30 @@ A blind comparison, to answer whether Deepcut beats YouTube's own order. The old
 - The up to 10 videos are mixed and shown without source, score or reason. Videos already rated, watched or used in an earlier test are left out of both sides. A video on both sides counts for both.
 - Result: how many of each five the person would watch. Overall: both rates, the difference, and a 95% bootstrap interval that resamples sessions, widened for the small number of sessions. Below 8 sessions it says that it is too early to tell. Never claim a winner when the interval includes 0.
 
+## Learning paths
+
+A path puts a topic's videos in an order to learn from. It uses what the library has and asks YouTube for nothing.
+
+- **Steps are written by hand** for each built-in topic, in `app/path-steps.js`: a name, a line about it, and the words that put a title there. A new built-in topic needs steps too; `tests/path.test.js` checks that. A topic the user added gets three general steps.
+- **`app/path.js` makes the path**, for the server and the demo alike. A video goes to the step with the longest matching words in its title. Each step takes two videos: the engine's score, without the preference for a small audience, then nearer to the level of the step, not too long, and from different channels. The level comes from words like "introduction" or "advanced" and from lecture numbers. A `level` from -1 to 1 on a video, for example from its transcript, wins over that guess.
+- **A path stays as it is** once the user keeps it, opens a video or marks one as finished. New videos come in only through "Look for better videos", and watched or started ones always stay. Swapped videos are remembered in `out`.
+- Progress is the list of watched videos, so a video finished in the feed counts here too.
+
 ## App
 
-Screens: Feed, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
+Screens: Feed, Learn, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
 
 ### How it looks
 
 A deep cut is a track that few people have heard, so each video is a record in its sleeve.
 
 - **The record sticks out further the longer the video is**, up to 90 minutes. The taste test shows no record, because that would tell the length.
+- **On Learn, each topic is a record**, and it sticks out further the more of its path is watched.
 - **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
 - **The dark theme is black**, so thumbnails and topic colours stand out.
 - **Round is for pressing, square is for looking at.** Buttons and handles are round like records, pictures are square like sleeves.
 - **The first video has a Play button.** Good, Not for me and Save are icons on the other cards, with their names for screen readers (`app/icons.js`, drawn from Lucide).
 - **Below 900 pixels, five places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). On wider screens all of them are in the header.
 - A video without a thumbnail gets a sleeve drawn from its id, so it always looks the same.
+- **No emoji anywhere**, also not in titles from YouTube: `h()` and `say()` take them out (`noEmoji` in `app/store.js`).
 - Besley is for names and titles, Archivo for everything else. Both are in `app/fonts/` (SIL Open Font License), because the extension and the demo load nothing from font sites.
