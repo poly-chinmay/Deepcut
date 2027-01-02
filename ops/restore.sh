@@ -40,7 +40,8 @@ if [ -z "$switch" ]; then
 fi
 old=deepcut_before_$(date -u +%Y%m%d%H%M%S)
 psql -d postgres --single-transaction -c "ALTER DATABASE deepcut RENAME TO $old" -c 'ALTER DATABASE deepcut_restored RENAME TO deepcut'
+trap '[ $? = 0 ] || echo "The backup is in place, but Deepcut did not start with it. The old database is $old. Look at: docker compose logs migrate api worker" >&2' EXIT
 docker compose run --rm -T migrate                       # the tables of this release, if the backup is older
-docker compose start --wait pgbouncer api worker
+docker compose up -d --no-deps --no-build --no-recreate --wait pgbouncer api worker      # older versions of compose have no start --wait
 echo "Deepcut runs with the backup. The old database is still there, with people's data, so delete it within 7 days:"
 echo "  docker compose exec postgres dropdb -U deepcut_owner $old"
