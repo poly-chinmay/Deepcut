@@ -54,7 +54,7 @@ Email = Annotated[str, Field(max_length=254, pattern=rf"^[A-Za-z0-9.!#$%&'*+/=?^
 
 class Body(BaseModel): model_config = ConfigDict(extra="forbid", strict=True)
 class Address(Body): email: Email
-class SignIn(Body): email: Email; code: Annotated[str, Field(pattern=r"^[0-9]{8}$")]; agreed: Annotated[str, Field(max_length=40)] | None = None
+class SignIn(Body): email: Email; code: Annotated[str, Field(pattern=r"^[0-9]{8}$")]; agreed: Annotated[str, Field(max_length=40)] | None = None; helps: bool = False
 
 
 router = APIRouter(prefix="/api/account")
@@ -73,7 +73,7 @@ def send_code(request: Request, response: Response, body: Address):
 
 @router.post("/session", dependencies=CHANGE, status_code=201)
 def sign_in(request: Request, response: Response, body: SignIn):
-    try: value, email = accounts.sign_in(request.app.state.database, secret(request, CODE), body.email, body.code, device(request), secret(request, SESSION), body.agreed, request.app.state.invited_only)
+    try: value, email = accounts.sign_in(request.app.state.database, secret(request, CODE), body.email, body.code, device(request), secret(request, SESSION), body.agreed, request.app.state.invited_only, body.helps)
     except accounts.MustAgree: return JSONResponse({"error": "Agree to the terms first.", "needs": "terms", "version": legal.TERMS}, 409)
     keep(response, SESSION, value, 90 * 86400, "lax")                # the database decides when it is over, which can be sooner
     forget(response, CODE)
@@ -82,6 +82,16 @@ def sign_in(request: Request, response: Response, body: SignIn):
 
 @router.get("", dependencies=READ)
 def account(request: Request, who: Me): return accounts.about(request.app.state.database, who)
+
+@router.post("/helping", dependencies=CHANGE)
+def help_out(request: Request, who: Me):
+    accounts.help_out(request.app.state.database, who, True)
+    return OK
+
+@router.delete("/helping", dependencies=CHANGE)
+def stop_helping(request: Request, who: Me):
+    accounts.help_out(request.app.state.database, who, False)
+    return OK
 
 @router.delete("/session", dependencies=CHANGE)
 def sign_out(request: Request, response: Response, who: Me):

@@ -29,6 +29,14 @@ It works once, for 10 minutes, at {origin}. Nobody from Deepcut will ever ask yo
 
 If you didn't try to sign in, you don't need to do anything.
 """),
+    "welcome": ("You're in: your early access to Deepcut", """You asked for early access to Deepcut, and it's your turn.
+
+Open {origin}/early#invited and type this email address. There is no password: you get a code by email. The topics you chose are waiting for you.
+
+Your invitation works for 60 days.
+
+If it wasn't you who asked, you don't need to do anything. We don't write again, and your address is deleted from the list after 6 months at most.
+"""),
 }
 
 LETTERS = Path(__file__).parent / "letters"

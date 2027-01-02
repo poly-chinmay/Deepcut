@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deepcut early access</title>
+<meta name="description" content="A YouTube feed for the deep cuts. Press your own record and get on the list.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2542d">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Deepcut early access">
+<meta property="og:description" content="A YouTube feed for the deep cuts. Press your own record and get on the list.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{origin}/early">
+<meta property="og:image" content="{origin}/early/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/48.png">
+<link rel="preload" href="/fonts/besley.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/early/early.css">
+</head>
+<body data-step="open" data-terms="{terms}">
+<div id="stage" aria-hidden="true">
+  <div id="paint"></div>
+  <div id="record">
+    <canvas id="grooves" width="1400" height="1400"></canvas>
+    <svg id="etching" viewBox="0 0 1000 1000"><path id="ring" d="M500 287A213 213 0 1 1 499.9 287" fill="none"/><text><textPath href="#ring"></textPath></text></svg>
+    <div class="sheen"></div>
+    <div class="label"><div class="print"></div><div class="words"><b></b><small></small></div></div>
+  </div>
+  <canvas id="sleeve" width="1000" height="1000"></canvas>
+  <svg id="arm" viewBox="-60 -60 900 120"><circle r="46"/><path d="M0 0H560L640 26"/><path class="head" d="M628 8l62 22-12 32-62-22z"/></svg>
+  <canvas id="sky"></canvas>
+</div>
+
+<header>
+  <a class="brand" href="/about.html">Deepcut</a>
+  <button type="button" id="sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>Sound</button>
+</header>
+
+<main>
+<noscript><p class="plain">This page needs JavaScript to put you on the list.</p></noscript>
+<form novalidate>
+<section data-step="open">
+  <h1 class="huge">Deepcut</h1>
+  <p class="sub">A YouTube feed for the deep cuts.</p>
+  <p>Long, useful videos that hardly anyone has seen. We’re letting people in a few at a time.</p>
+  <p class="go"><button type="button" class="solid next">Get early access</button><button type="button" class="loud">Turn the sound on</button></p>
+</section>
+
+<section data-step="topics" hidden>
+  <h2 tabindex="-1">What are you into?</h2>
+  <p class="hint">Each one gets a track on your record.</p>
+  <div class="pills" role="group" aria-label="Topics">{topics}</div>
+  <p class="wrong" role="alert"></p>
+  <p class="go"><button type="button" class="solid next">Next</button><button type="button" class="back">Back</button><span class="count">1 of 4</span></p>
+</section>
+
+<section data-step="length" hidden>
+  <h2 tabindex="-1">How long can you go?</h2>
+  <p class="hint">Spin the record, or move the slider.</p>
+  <p class="figure" aria-hidden="true"><b>45</b><span>minutes</span></p>
+  <p class="quip" aria-hidden="true"></p>
+  <input type="range" id="minutes" min="0" max="8" value="4" aria-label="How long a video you can watch">
+  <p class="go"><button type="button" class="solid next">Next</button><button type="button" class="back">Back</button><span class="count">2 of 4</span></p>
+</section>
+
+<section data-step="find" hidden>
+  <h2 tabindex="-1">What’s the best video nobody you know has seen?</h2>
+  <label for="find" class="hint">A title or a few words. We etch it into your record.</label>
+  <textarea id="find" rows="2" maxlength="200" enterkeyhint="next" autocomplete="off"></textarea>
+  <p class="go"><button type="button" class="solid next">Next</button><button type="button" class="back">Back</button><button type="button" class="back skip">Nothing comes to mind</button><span class="count">3 of 4</span></p>
+</section>
+
+<section data-step="email" hidden>
+  <h2 tabindex="-1" id="ask-email">What’s your email?</h2>
+  <label for="email" class="hint">Your email</label>
+  <input type="email" id="email" maxlength="254" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="name@example.com">
+  <p class="trap" aria-hidden="true"><label>Leave this empty <input id="site" tabindex="-1" autocomplete="off"></label></p>
+  <label class="tick"><input type="checkbox" id="agree"><span>I’m 18 or older, and I agree to the <a href="/legal/terms.html" target="_blank" rel="noopener">terms</a> and the <a href="/legal/privacy.html" target="_blank" rel="noopener">privacy page</a>.</span></label>
+  <label class="tick"><input type="checkbox" id="helps"><span>Let Deepcut learn from my ratings and taste tests, to choose better videos for everyone. Optional, and you can turn it off any time.</span></label>
+  <p class="wrong" role="alert"></p>
+  <p class="go"><button type="submit" class="solid" id="join">Press my record</button><button type="button" class="back">Back</button><span class="count">4 of 4</span></p>
+  <p class="small">We keep your answers until you make an account, for 6 months at most. To get off the list sooner, write to us: the privacy page has the address.</p>
+</section>
+
+<section data-step="code" hidden>
+  <h2 tabindex="-1">Your record is ready. The code plays it.</h2>
+  <label for="code" class="hint">We sent 8 digits to <b id="sent-to"></b>. They work for 10 minutes.</label>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" enterkeyhint="go" spellcheck="false">
+  <p class="wrong" role="alert"></p>
+  <p class="go"><button type="button" class="solid" id="play">Play it</button><button type="button" class="back" id="again">Send a new code</button><button type="button" class="back" id="other">Use another email</button></p>
+  <p class="small" id="lost"></p>
+</section>
+
+<section data-step="done" hidden>
+  <h2 tabindex="-1">Today is full.</h2>
+  <p class="hint">Your place is kept. So many people came that today’s codes ran out. We write to <b id="mine"></b> as soon as there is room, often the next day. You don’t have to do anything.</p>
+  <p class="go"><button type="button" class="solid" id="share">Send it to a friend</button><button type="button" id="save">Save your record</button></p>
+  <p class="wrong" role="status"></p>
+  <p class="small">You have an account already? <a href="/">Sign in here</a>.</p>
+</section>
+</form>
+</main>
+
+<footer><a href="#invited" id="invited">I have an invitation</a><a href="/about.html">What Deepcut does</a><a href="/legal/privacy.html">Privacy</a></footer>
+
+<div id="scene" hidden><p role="status"></p><button type="button" id="skip">Skip</button></div>
+<canvas id="dive" aria-hidden="true" hidden></canvas>
+<div id="hook" aria-hidden="true" hidden><i>Everyone</i><i>plays</i><i>the</i><i>hits.</i></div>
+<script src="/early/early.js"></script>
+</body>
+</html>

@@ -123,7 +123,7 @@ function makeMock() {
     if (`${method} ${name} ${id}` === 'POST account code') return [202, { ok: true }]
     if (`${method} ${name} ${id}` === 'POST account session') {
       if (body.code !== a.code) return [400, { error: 'That is not the code, or it is too old. Ask for a new one.' }]
-      if (!a.people[body.email] && !body.agreed) return [409, { error: 'Agree to the terms first.', needs: 'terms', version: '2027-01-02' }]
+      if (!a.people[body.email] && !body.agreed) return [409, { error: 'Agree to the terms first.', needs: 'terms', version: '2027-01-03' }]
       a.people[body.email] = true
       a.email = body.email
       a.sessions = [{ id: 's1', started_at: now(), seen_at: now(), device: 'Safari on iPhone', current: true }, { id: 's2', started_at: now() - 86400, seen_at: now() - 3600, device: 'Firefox on Windows', current: false }]
@@ -131,7 +131,7 @@ function makeMock() {
     }
     if (!a.email) return [401, { error: 'Sign in first.' }]
     if (name !== 'account') return
-    if (method === 'GET') return [200, { email: a.email, created_at: now() - 86400, agreed: { terms: '2027-01-02', at: now() }, sessions: a.sessions }]
+    if (method === 'GET') return [200, { email: a.email, created_at: now() - 86400, agreed: { terms: '2027-01-03', at: now() }, sessions: a.sessions }]
     if (id === 'sessions') a.sessions = a.sessions.filter(s => s.current)
     else { if (!id) delete a.people[a.email]; a.email = null }
     return [200, { ok: true }]

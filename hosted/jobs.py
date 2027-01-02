@@ -37,13 +37,13 @@ class Job:
 
 # For the api
 
-def add(db, kind, payload, key=None):
+def add(db, kind, payload, key=None, useful=None):
     """Inside the caller's transaction. False: one with this key already waits. Raises Busy when too many wait."""
-    return add_all(db, kind, {key: payload} if key else [payload]) == 1
+    return add_all(db, kind, {key: payload} if key else [payload], useful) == 1
 
 
-def add_all(db, kind, payloads):
-    """payloads: {key: payload}, or a list for jobs without a key. Returns how many were new."""
+def add_all(db, kind, payloads, useful=None):
+    """payloads: {key: payload}, or a list for jobs without a key. useful: seconds, where it isn't what KINDS says. Returns how many were new."""
     limits = KINDS[kind]
     keys = sorted(payloads) if isinstance(payloads, dict) else [None] * len(payloads)      # sorted: two at once must not wait for each other
     listed = [payloads[k] for k in keys] if isinstance(payloads, dict) else payloads
@@ -53,7 +53,7 @@ def add_all(db, kind, payloads):
     if waiting >= limits.most: raise Busy(RETRY_AFTER)
     return db.execute("""INSERT INTO jobs (kind, key, payload, expires_at, tries_left)
         SELECT %s, k, p::jsonb, unix_now() + %s, %s FROM unnest(%s::text[], %s::text[]) WITH ORDINALITY AS t (k, p, n) ORDER BY n LIMIT %s ON CONFLICT DO NOTHING""",
-        (kind, limits.useful, limits.tries, keys, [json.dumps(p) for p in listed], limits.most - waiting)).rowcount
+        (kind, useful or limits.useful, limits.tries, keys, [json.dumps(p) for p in listed], limits.most - waiting)).rowcount
 
 
 def count(db, kind):

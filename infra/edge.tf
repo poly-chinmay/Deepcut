@@ -14,7 +14,7 @@ locals {
       core-rule-set = { for r in ["EC2MetaDataSSRF", "GenericLFI", "GenericRFI", "RestrictedExtensions", "CrossSiteScripting"] : "${r}_QUERYARGUMENTS" => "${r}_QueryArguments" }
       sql-database  = { for r in ["SQLi", "SQLiExtendedPatterns"] : "${r}_QUERYARGUMENTS" => "${r}_QueryArguments" }
     } }
-    body = { path = "^/api/(topics|tonight|path|library)$", rules = {
+    body = { path = "^/api/(topics|tonight|path|library|early)$", rules = {
       core-rule-set = { for r in ["EC2MetaDataSSRF", "GenericLFI", "GenericRFI", "CrossSiteScripting"] : "${r}_BODY" => "${r}_Body" }
       sql-database  = { for r in ["SQLi", "SQLiExtendedPatterns"] : "${r}_BODY" => "${r}_Body" }
     } }
@@ -32,7 +32,7 @@ locals {
 
   # Requests a minute from one address
   rates = {
-    sign-in = { limit = 20, path = "^/api/account/(code|session)/?$" }
+    sign-in = { limit = 20, path = "^/api/(account/(code|session)|early)/?$" }
     api     = { limit = 1200, path = "^/api/" }
     all     = { limit = 3000, path = "^/" }
   }

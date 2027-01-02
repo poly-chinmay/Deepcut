@@ -114,7 +114,7 @@ def taste(request: Request, mine: Mine):
 def export(request: Request, mine: Mine, who: Annotated[Person, Depends(person)]):
     with mine.together():
         shown = [{"id": video, "day": str(datetime.date.fromordinal(day))} for video, day in mine.rows("SELECT video, day FROM shown ORDER BY day, video")]
-        everything = {**mine.export(), "shown": shown}
+        everything = {**mine.export(), "shown": shown, "early_access": mine.get_kv("early")}
     return JSONResponse({**everything, "account": accounts.about(request.app.state.database, who)}, headers={"Content-Disposition": f'attachment; filename="deepcut-{time.strftime("%Y-%m-%d")}.json"'})
 
 
