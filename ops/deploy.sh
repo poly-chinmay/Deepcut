@@ -30,8 +30,8 @@ if [ -z "$fine" ] || [ -z "$new" ]; then
     echo "$release did not start. $now goes on as before." >&2
     exit 1
 fi
-sleep 4                                                  # the edge looks for new copies every 3 seconds
-drop "$old"
+# The edge needs a few seconds to see that a copy is gone, and tries two others meanwhile. So never two at once.
+for id in $old; do sleep 7; drop "$id"; done
 if ! compose up -d --no-deps --no-build --wait --wait-timeout "${DEPLOY_WAIT:-90}" worker; then echo "The worker of $release does not start, so mail waits. Go back with: ops/deploy.sh --back" >&2; fine=; fi
 { grep -Ev '^(RELEASE|PREVIOUS)=' "$env" || true; echo "RELEASE=$release"; [ "$release" = "$now" ] && echo "PREVIOUS=$(kept PREVIOUS)" || echo "PREVIOUS=$now"; } > "$env.new"
 mv "$env.new" "$env"
