@@ -15,7 +15,7 @@ function nightOf(at = Date.now()) {
 
 const OLD = 7                                // years; until then age speaks for a video that lasted, from then on against it
 
-function duration(secs) {
+function inWords(secs) {
   const mins = Math.max(1, Math.round(secs / 60)), hours = Math.floor(mins / 60)
   return hours ? count(hours, 'hour') + (mins % 60 ? ' ' + count(mins % 60, 'minute') : '') : count(mins, 'minute')
 }
@@ -38,17 +38,17 @@ function makeCase(v, topic, now = Date.now() / 1000) {
     standing(v, now) >= 1 / 3 && `It has ${(v.views / v.usual).toFixed(v.views / v.usual < 3 ? 1 : 0)} times the views that ${channel} usually gets.`,
     v.views < 15000 && `It has only ${viewCount(v.views)}, so it is easy to miss.`,
     parts.lasting >= 1 && years >= 1 && years < OLD && `It is ${count(years, 'year')} old, and nothing in its title ties it to the news of that time.`,
-    v.secs >= 2700 ? `${duration(v.secs)} leaves room to go deep.` : v.secs >= 1500 && `${duration(v.secs)} is enough for some detail, and short enough for one evening.`,
+    v.secs >= 2700 ? `${inWords(v.secs)} leaves room to go deep.` : v.secs >= 1500 && `${inWords(v.secs)} is enough for some detail, and short enough for one evening.`,
   ].filter(Boolean).slice(0, 4)
   if (!reasons.length) reasons.push(`It is the best one left for ${topic.name} that you have not had here yet.`)
   const against = [
     parts.hype > 0 && 'Its title sounds a bit like an advert.',
     parts.match < 1 && `Its title does not mention ${topic.name}, so it may be about something close to it.`,
     isLaterPart(v.title) && 'It is part of a series, so you may miss what came before.',
-    v.secs > SITTING[1] && `It takes ${duration(v.secs)}. You may need two evenings.`,
+    v.secs > SITTING[1] && `It takes ${inWords(v.secs)}. You may need two evenings.`,
     years >= OLD && `It is ${count(years, 'year')} old, so some details may be out of date.`,
     v.views < 1000 && `Only ${viewCount(v.views)} means that few people have tried it.`,
-    v.secs >= 3600 && `It takes ${duration(v.secs)}, so start early.`,
+    v.secs >= 3600 && `It takes ${inWords(v.secs)}, so start early.`,
   ].find(Boolean)
   return { reasons, catch: against || null }
 }
@@ -115,7 +115,7 @@ screens.tonight = {
 function record(video, picks) {
   const item = h('li'), { id, title } = video, topic = topicOf(video.topic)
   item.video = video
-  const facts = [duration(video.secs), viewCount(video.views), age(video.published_at)].filter(Boolean).join(', ')
+  const facts = [inWords(video.secs), viewCount(video.views), age(video.published_at)].filter(Boolean).join(', ')
   const quote = ownWords(video.snippet), ends = h('p', { class: 'ends' })
   const save = toggle('Save', title, () => state.actions.saved.some(v => v.id === id), on => { change('save', [id, on], { video }); drawSide() })
   const swap = picks.length < 2 && button('Pick another', () => {
