@@ -4,9 +4,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
+from ask import candidates
 from engine import Engine, make_request
 from library import Library, Refused, topics_ok
-from rank import DEFAULTS
+from rank import DEFAULTS, MAX_SECS
 from tastetest import TasteTest
 
 HERE = Path(__file__).resolve().parent
@@ -153,6 +154,12 @@ class Handler(BaseHTTPRequestHandler):
     def get_find(self, query):
         library = self.server.library
         self.reply(200, {"videos": library.with_topic(library.find(query.get("q", "")))})
+
+    def get_ask(self, query):
+        listed = lambda key: [x for x in query.get(key, "").split(",") if x][:MAX_TOPICS]
+        try: low, high = (min(MAX_SECS, max(0, int(query[key]))) if key in query else other for key, other in (("min", None), ("max", MAX_SECS)))
+        except ValueError: raise Refused(400, "A length is a number of seconds.") from None
+        self.reply(200, candidates(self.server.library, self.server.engine, listed("topics"), listed("words"), low, high))
 
     def get_taste(self, query):
         library = self.server.library

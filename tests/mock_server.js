@@ -73,6 +73,11 @@ function makeMock() {
     'GET path': (_, query) => ({ videos: mock.videos[query.get('topic')].filter(v => v.secs >= 480).map((v, i) => ({ ...v, topic: query.get('topic'), score: 1 - i / 100, parts: { depth: .5 } })) }),
     'POST path': b => { mock.calls.push(`path ${b.topic} ${b.path ? 'on' : 'off'}`); if (b.path) mock.paths[b.topic] = b.path; else delete mock.paths[b.topic]; return { ok: true } },
     'GET find': (_, query) => ({ videos: [...new Map(all().filter(v => v.title.toLowerCase().includes(query.get('q').toLowerCase())).map(v => [v.id, v])).values()].slice(0, 40) }),
+    'GET ask': (_, query) => {
+      const [topics, words] = ['topics', 'words'].map(key => (query.get(key) || '').split(',').filter(Boolean)), fits = v => v.secs >= (query.get('min') ?? 0) && v.secs <= (query.get('max') ?? 1e9)
+      return { feeds: Object.fromEntries(topics.filter(id => mock.videos[id]).map(id => [id, rank(id).filter(fits)])), found: mock.topics.flatMap(t => rank(t.id).map(v => ({ ...v, topic: t.id }))).filter(v => fits(v) && words.some(w => v.title.toLowerCase().includes(w))),
+        counts: Object.fromEntries(words.map(w => [w, all().filter(v => v.title.toLowerCase().includes(w)).length])) }
+    },
     'GET taste': () => {
       const ratings = Object.entries(mock.ratings).map(([id, r]) => ({ ...byId(id), ...r })).reverse(), good = ratings.filter(r => r.good).length
       return { defaults: DEFAULTS, tuning: mock.settings.tuning, ratings,

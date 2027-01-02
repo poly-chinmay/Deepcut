@@ -21,7 +21,7 @@ Deepcut is a personal product that runs on one computer. It builds its own libra
 | `server/parse.py`, `server/collect.py`, `server/channels.json`, `server/topics.json`, `tools/build_library.py`, `data/library.json`, `tests/test_parse.py`, `tests/test_collect.py` | collector |
 | `server/library.py`, `server/server.py`, `server/tastetest.py`, `server/engine.py`, `server/eval.py`, `start.sh`, `start.bat`, `tools/install_*.{sh,bat,py}`, `tests/test_server.py`, `tests/test_library.py`, `tests/test_tastetest.py` | server |
 | `engine/`, `server/rank.py`, `tools/bench.py`, `tests/test_rank.py`, `tests/test_engine.py`, `docs/benchmark.md` | engine |
-| `app/`, `tests/app.e2e.js`, `tests/mock_server.js` | app |
+| `app/`, `tests/app.e2e.js`, `tests/mood.test.js`, `tests/mock_server.js` | app |
 | `README.md`, `.github/`, `tools/build_demo.py`, `tools/record_demo.js`, `dist/`, the rest of `docs/` | lead |
 
 ## Video
@@ -123,6 +123,7 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | `GET /api/path?topic=` | | `{videos: [video + score, parts, topic]}`: what a learning path can be made of, at most 300 |
 | `POST /api/path` | `{topic, path: {steps: [{name, videos: [id]}], out: [id]} \| null}` | `{ok}`. Keeps a learning path, or drops it |
 | `GET /api/find?q=` | | `{videos: [video + topic]}` |
+| `GET /api/ask?topics=&words=&min=&max=` | | `{feeds: {topicId: [card]}, found: [card + topic], counts: {word: n}}`, see Ask |
 | `GET /api/taste` | | `{taste, tuning, defaults, ratings: [{id, title, channel, good, topic}]}` |
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
 | `POST /api/save`, `/api/started`, `/api/watched` | `{id, on}` | `{ok}`. Watched ends started |
@@ -147,6 +148,16 @@ A blind comparison, to answer whether Deepcut beats YouTube's own order. The old
 - The up to 10 videos are mixed and shown without source, score or reason. Videos already rated, watched or used in an earlier test are left out of both sides. A video on both sides counts for both.
 - Result: how many of each five the person would watch. Overall: both rates, the difference, and a 95% bootstrap interval that resamples sessions, widened for the small number of sessions. Below 8 sessions it says that it is too early to tell. Never claim a winner when the interval includes 0.
 
+## Ask
+
+"45 minutes, funny, while I eat" gives three videos. There is no language model: `app/mood.js` reads the request with word lists, which also means that a pick can say exactly what it was picked for.
+
+1. `understand()` turns the text into a wish: a length, moods, topics, other words, what to leave out, and new or older.
+2. `questionFor()` picks the topics that can fit the moods. `GET /api/ask` (`server/ask.py`) ranks those topics, and the videos that have the words, with the same engine and the same ratings as the feed. Lengths are 0.6 to 1.25 times what was asked, so that there is a next best. Without a length, each topic's usual limits hold.
+3. `choose()` scores each video by subject, mood, length and engine score, and takes the best three from different channels. A rare word counts for more than a common one, which is what `counts` is for, so "build a synth" is about synths. Several moods count half by their average and half by the weakest.
+
+Honesty: a card only claims what is known, which is the topic, the channel's section and words in the title. What doesn't fit is said ("may not be funny", "doesn’t mention “india”"). When the library has nothing on a subject, the page says so before it offers the rest. A new mood is one entry in `MOODS`. Both `api` objects answer `ask()` alike, and all choosing is in `mood.js`, so the demo and the server pick the same. `ALIASES` holds other names for one thing, like World War Two. With children around, comedy and dark videos are left out, and the page says that it can't tell what is right for them.
+
 ## Learning paths
 
 A path puts a topic's videos in an order to learn from. It uses what the library has and asks YouTube for nothing.
@@ -158,7 +169,7 @@ A path puts a topic's videos in an order to learn from. It uses what the library
 
 ## App
 
-Screens: Feed, Learn, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
+Screens: Feed, Ask, Learn, Saved, Find, Topics, Your taste, Taste test. The app talks only to an `api` object with one method per call above. There are two: `app/api.js` (HTTP) and `app/api-demo.js` (the same answers from `engine.wasm`, a bundled `window.DEEPCUT_LIBRARY` and localStorage; no collecting). `app/index.html` is the one page for the extension, the local address and the demo. With the server off, the extension shows the last feed it saw, and says how to start the server.
 
 ### How it looks
 
@@ -166,11 +177,11 @@ A deep cut is a track that few people have heard, so each video is a record in i
 
 - **The record sticks out further the longer the video is**, up to 90 minutes. The taste test shows no record, because that would tell the length.
 - **On Learn, each topic is a record**, and it sticks out further the more of its path is watched.
-- **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
+- **A colour always stands for a topic** (`inkOf` in `app/cards.js`): on a picked topic, the dot by a card's topic, its sleeve or record, and the top of the feed and of Ask, which takes the colour of the first video. A section, like Comedy, has a colour of its own in the same way. Nothing else is coloured.
 - **The dark theme is black**, so thumbnails and topic colours stand out.
 - **Round is for pressing, square is for looking at.** Buttons and handles are round like records, pictures are square like sleeves.
 - **The first video has a Play button.** Good, Not for me and Save are icons on the other cards, with their names for screen readers (`app/icons.js`, drawn from Lucide).
-- **Below 900 pixels, five places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). On wider screens all of them are in the header.
+- **Below 900 pixels, six places sit in a bar at the bottom** and the sections are a row above the videos (`#lanes`). On wider screens all of them are in the header.
 - A video without a thumbnail gets a sleeve drawn from its id, so it always looks the same.
 - **No emoji anywhere**, also not in titles from YouTube: `h()` and `say()` take them out (`noEmoji` in `app/store.js`).
 - Besley is for names and titles, Archivo for everything else. Both are in `app/fonts/` (SIL Open Font License), because the extension and the demo load nothing from font sites.

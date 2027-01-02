@@ -130,6 +130,23 @@ const demoApi = (() => {
       const score = v => { const title = fold(v.title), rest = fold(v.channel + ' ' + v.snippet); return words.every(w => title.includes(w) || rest.includes(w)) ? 1 + words.filter(w => title.includes(w)).length : 0 }
       return { videos: words.length ? [...videos.values()].filter(v => !blocked.has(v.channel_id)).map(v => [score(v), v]).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 40).map(([, v]) => withTopic(v)) : [] }
     },
+    /** As in server/ask.py. */
+    async ask({ topics: ids, words, min, max }) {
+      const mine = { ...personal(), per_channel: 1e4 }, fits = v => v.secs >= (min ?? 0) && v.secs <= (max ?? Infinity)
+      const own = t => min < 480 ? { ...t, tuning: { ...t.tuning, min_secs: Math.min(min, 180) } } : t
+      const cards = (feed, most) => feed.map(v => ({ ...videos.get(v.id), ...v })).filter(fits).slice(0, most)
+      const { feeds } = await rank(allTopics().filter(t => ids.includes(t.id)).map(own), { n: 1e4, mine })
+      // Words count from their start, as in the server's search.
+      const parts = new Map([...videos.values()].map(v => [v.id, ' ' + fold([v.title, v.channel, v.snippet].join(' ')).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')]))
+      const having = words.map(word => [word, [...videos.keys()].filter(id => fold(word).split(/[^\p{L}\p{M}\p{N}]+/u).every(w => parts.get(id).includes(' ' + w)))]), worth = new Map()
+      for (const [, listed] of having) for (const id of listed) worth.set(id, (worth.get(id) ?? 0) + 1 / Math.log(2 + listed.length))
+      const hits = new Map([...worth.keys()].map(id => videos.get(id)).filter(fits).map(v => [v.id, { ...v, hits: { found: { ranks: [], channel: true } } }]))
+      const { min_secs } = own({}).tuning ?? {}
+      const found = hits.size ? (await getEngine()).rank({ now: Math.floor(Date.now() / 3600000) * 3600, n: 1e4, ...mine, topics: [{ id: 'found', terms: [], by_channel: true }], videos: [...hits.values()],
+        tuning: { ...mine.tuning, niche_views: 50000, max_views: 1e12, ...(min_secs !== undefined && { min_secs }) } }).feeds.found : []
+      return { feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, cards(feed, 200)])), found: cards(found, 1e4).sort((a, b) => worth.get(b.id) - worth.get(a.id)).slice(0, 100).map(withTopic),
+        counts: Object.fromEntries(having.map(([word, listed]) => [word, listed.length])) }
+    },
     async taste() {
       const { taste } = await rank([], { mine: personal() })
       return { taste, tuning: me.settings.tuning, defaults: DEFAULTS, ratings: rated().reverse().map(([id, r]) => ({ id, title: videos.get(id).title, channel: videos.get(id).channel, ...r })) }

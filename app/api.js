@@ -27,6 +27,7 @@ const httpApi = {
   state: () => call('GET', 'state'),
   feed: topics => call('GET', 'feed?topics=' + topics.map(encodeURIComponent).join()),
   find: text => call('GET', 'find?q=' + encodeURIComponent(text)),
+  ask: question => call('GET', 'ask?' + new URLSearchParams(question)),      // {topics, words, min, max}; the lengths can be left out
   taste: () => call('GET', 'taste'),
   rate: (id, good, topic) => call('POST', 'rate', { id, good, topic }),
   save: (id, on) => call('POST', 'save', { id, on }),

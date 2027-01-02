@@ -97,7 +97,7 @@ function draw() {
   document.body.className = ''          // the feed gives the page the colour of its first video
   drawSide()
   screens[state.view].draw()
-  document.title = state.view === 'feed' ? 'Deepcut' : `${$('title').textContent}, Deepcut`
+  document.title = state.view === 'feed' ? 'Deepcut' : `${screens[state.view].name ?? $('title').textContent}, Deepcut`
 }
 
 function show(view) {
