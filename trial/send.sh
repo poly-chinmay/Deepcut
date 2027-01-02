@@ -20,7 +20,7 @@ echo "== Send $release to $SERVER"
 # The server keeps its own state/, backups/ and .env. Everything else there becomes what is in git.
 git archive --format=tar HEAD | on 'set -eu; umask 022; rm -rf /opt/deepcut.new; mkdir -p /opt/deepcut /opt/deepcut.new; tar -xf - -C /opt/deepcut.new
     command -v rsync > /dev/null || { apt-get update -qq; apt-get install -y -qq rsync > /dev/null; }
-    rsync -a --delete --exclude=/.env --exclude=/state --exclude=/backups /opt/deepcut.new/ /opt/deepcut/; rm -rf /opt/deepcut.new'
+    rsync -a --inplace --delete --exclude=/.env --exclude=/state --exclude=/backups /opt/deepcut.new/ /opt/deepcut/; rm -rf /opt/deepcut.new'
 { echo "COMPOSE_FILE=compose.yaml:trial/compose.yaml"; grep -E '^(DOMAIN|SMTP_URL|SIGN_UP|ACME_SERVER)=' "$settings"; echo "MAIL_FROM='$(get MAIL_FROM)'"; echo "LIBRARY_FINGERPRINT=$fingerprint"; } |
     on 'set -eu; cd /opt/deepcut; umask 077; cat > .env.new; [ ! -e .env ] || grep -E "^(RELEASE|PREVIOUS)=" .env >> .env.new || true; mv .env.new .env'
 on "/opt/deepcut/trial/server.sh $release"
