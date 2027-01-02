@@ -116,7 +116,7 @@ The calls of architecture.md, unchanged, each needing a session. Differences: `s
 | `DELETE /api/account/sessions/<id>` | | `{ok}`: sign out there |
 | `DELETE /api/account` | `{email}` typed again, and a sign-in younger than 10 minutes | `{ok}` |
 
-**Signing in** is an emailed code of 8 digits: 10 minutes, one use, 5 tries. No passwords, so there are none to steal. Passkeys can come later. **The session** is 32 random bytes in the cookie `__Host-deepcut` (Secure, HttpOnly, SameSite=Lax, Path=/). The database has only its SHA-256. It ends after 30 days without use and 90 days in any case, and is replaced at each sign-in.
+**Signing in** is an emailed code of 8 digits: 10 minutes, one use, 5 tries, and only in the browser that asked for it (cookie `__Host-deepcut-code`), so a stranger can't use up someone's tries. No passwords, so there are none to steal. Passkeys can come later. **The session** is 32 random bytes in the cookie `__Host-deepcut` (Secure, HttpOnly, SameSite=Lax, Path=/). The database has only its SHA-256. It ends after 30 days without use and 90 days in any case, and is replaced at each sign-in.
 
 The Chrome extension stays with the local version.
 
