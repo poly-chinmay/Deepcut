@@ -13,8 +13,10 @@ python3 -c "import sys; from hosted import legal; legal.check('https://' + sys.a
 fingerprint=
 if [ -n "$VIDEOS_FROM" ]; then fingerprint=$(python3 "$VIDEOS_FROM/server/send.py" "https://$DOMAIN" | sed -n 's/.*LIBRARY_FINGERPRINT=//p'); [ -n "$fingerprint" ] || { echo "There is no Deepcut in $VIDEOS_FROM." >&2; exit 2; }; fi
 release=$(git rev-parse --short=12 HEAD)
+# Some companies, such as Azure, give no root but a user who may become it with sudo.
+case "$SERVER" in root@*) as="sh -c";; *) as="sudo sh -c";; esac
 # shellcheck disable=SC2086  # several options
-on() { ssh -o StrictHostKeyChecking=accept-new ${SSH_OPTIONS:-} "$SERVER" "$@"; }
+on() { ssh -o StrictHostKeyChecking=accept-new ${SSH_OPTIONS:-} "$SERVER" "$as '$(printf '%s' "$1" | sed "s/'/'\\\\''/g")'"; }
 
 echo "== Send $release to $SERVER"
 # The server keeps its own state/, backups/ and .env. Everything else there becomes what is in git.

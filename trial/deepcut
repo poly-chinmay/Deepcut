@@ -1,6 +1,7 @@
 #!/bin/sh
 # The command `deepcut` on the rented server. Short, because it may be typed on a phone.
 set -eu
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
 cd /opt/deepcut
 case ${1:-} in
     status)
