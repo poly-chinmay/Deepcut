@@ -3,6 +3,6 @@
 # time, because Let's Encrypt allows only five failures an hour.
 wait=900
 while :; do
-    if lego run --accept-tos --domains "$DOMAIN" --key-type EC256 --http --http.webroot /run/certificate/webroot --path /run/certificate/lego; then wait=900; sleep 43200 & wait $!
+    if /lego run --accept-tos --domains "$DOMAIN" --key-type EC256 --http --http.webroot /run/certificate/webroot --path /run/certificate/lego; then wait=900; sleep 43200 & wait $!
     else sleep "$wait" & wait $!; wait=$((wait < 14400 ? wait * 2 : 14400)); fi
 done

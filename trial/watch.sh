@@ -21,6 +21,8 @@ found=$(
     [ "${late:-0}" = 0 ] || echo "$late mails with codes did not go out in the last hour."
     ends() { docker compose exec -T edge sh -c "openssl x509 -checkend $2 -noout -in $1 || echo soon" 2>/dev/null | grep -q soon; }
     ends /tmp/tls.crt 1209600 && echo "The certificate for the website ends within 14 days: docker compose logs certificate"
+    [ -z "$(find .env -mmin +60)" ] || ! docker compose exec -T edge openssl x509 -noout -issuer -in /tmp/tls.crt 2>/dev/null | grep -q "on this machine" ||
+        echo "There is no certificate from Let's Encrypt yet, so browsers warn: docker compose logs certificate"
     ends /run/deepcut/ca.crt 2592000 && echo "The certificates between the parts end within 30 days, see docs/trial.md."
     true
 )
