@@ -3,8 +3,12 @@
 const isLocalPage = /^https?:$/.test(location.protocol)       // served by a Deepcut server, this computer's or a hosted one
 const SERVER = isLocalPage ? location.origin : 'http://127.0.0.1:8787'
 
-/** Errors carry offline: true when no server answered, otherwise a sentence for the user. */
-async function call(method, path, body) {
+/**
+ * Errors carry offline: true when no server answered, otherwise a sentence for the user.
+ * A hosted server that has too much to do answers 429 or 503 and says how long to wait. A short wait happens here, twice at most.
+ * After that the error carries wait, in seconds.
+ */
+async function call(method, path, body, tries = 2) {
   let response, data
   try {
     response = await fetch(SERVER + '/api/' + path, {
@@ -18,7 +22,12 @@ async function call(method, path, body) {
   } catch {
     throw Object.assign(new Error('The Deepcut server is not answering.'), { offline: true })
   }
-  if (!response.ok) throw Object.assign(new Error(data?.error || 'The Deepcut server could not do that.'), { status: response.status })
+  const wait = [429, 503].includes(response.status) && Number(response.headers.get('Retry-After'))
+  if (wait && tries && wait <= 5) {
+    await new Promise(done => setTimeout(done, wait * 1000 * (1 + Math.random() / 2)))      // not everyone at the same moment
+    return call(method, path, body, tries - 1)
+  }
+  if (!response.ok) throw Object.assign(new Error(data?.error || 'The Deepcut server could not do that.'), { status: response.status, ...(wait && { wait }) })
   return data
 }
 

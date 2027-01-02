@@ -1,0 +1,152 @@
+"""Limits per person, address and copy, counted in a real Redis.
+
+    docker run -d --name deepcut-redis -p 127.0.0.1:56379:6379 redis:7-alpine
+    TEST_REDIS_URL=redis://127.0.0.1:56379/0 TEST_DATABASE_URL=... python -m pytest tests/hosted/test_limits.py
+"""
+import json, os, threading, time, uuid
+import pytest
+from hosted import identity
+from hosted.db import Busy
+from hosted.limits import SIZES, Limits, TooMany, address, email_in, slots
+
+NOWHERE = "redis://127.0.0.1:1/0"
+
+
+@pytest.fixture
+def limits():
+    made = Limits(os.environ.get("TEST_REDIS_URL") or pytest.exit("Set TEST_REDIS_URL, as tests/hosted/test_limits.py says.", 2), {**SIZES, "few": (5, 2)})
+    made.redis.flushdb()
+    return made
+
+def used(limits, name, who, times):
+    """How many of these were let through."""
+    done = 0
+    for _ in range(times):
+        try: limits.count(name, who); done += 1
+        except TooMany: pass
+    return done
+
+
+# Counting
+
+def test_each_person_has_their_own(limits):
+    assert used(limits, "collect", "ann", 10) == 6 and used(limits, "collect", "bob", 1) == 1 and used(limits, "read", "ann", 1) == 1
+
+def test_the_window_slides(limits):
+    """At the limit, 5 in 2 seconds on average, without a second burst when a new window begins. And the promised wait is enough."""
+    let, began = [], time.time()
+    while time.time() - began < 6:
+        try: limits.count("few", "ann"); let.append(time.time())
+        except TooMany as e: assert 1 <= e.retry_after <= 4
+        time.sleep(.01)
+    assert all(b - a > .2 for a, b in zip(let, let[5:])) and all(b - a > 1.5 for a, b in zip(let, let[10:])) and 11 <= len(let) <= 20
+    with pytest.raises(TooMany) as e: [limits.count("few", "ann") for _ in range(6)]
+    time.sleep(e.value.retry_after)
+    limits.count("few", "ann")
+
+def test_copies_count_together_and_exactly(limits):
+    copies, done = [Limits(os.environ["TEST_REDIS_URL"]) for _ in range(3)], []
+    threads = [threading.Thread(target=lambda c=c: done.append(used(c, "heavy", "ann", 15))) for c in copies * 3]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    assert sum(done) == 60
+
+def test_nothing_readable_and_nothing_forever_in_redis(limits):
+    limits.count("sign_in_email", "ann@example.com"); limits.count("sign_in", "203.0.113.9")
+    keys = [k.decode() for k in limits.redis.keys()]
+    assert len(keys) == 2 and not any("ann" in k or "203" in k for k in keys) and all(0 < limits.redis.ttl(k) <= 7200 for k in keys)
+
+def test_without_redis(caplog):
+    gone = Limits(NOWHERE)
+    began = time.perf_counter()
+    for _ in range(200): gone.count("read", "ann")                   # let through, without waiting for Redis each time
+    assert time.perf_counter() - began < 1 and len(caplog.records) == 1 and "ann" not in caplog.text
+    with pytest.raises(Busy): gone.count("sign_in", "1.2.3.4")
+    with pytest.raises(Busy): gone.count("sign_in_email", "a@b.c")
+
+def test_redis_comes_back(limits):
+    limits.redis.connection_pool.disconnect()
+    limits.out_until = time.monotonic() + .2
+    time.sleep(.25)
+    assert used(limits, "collect", "ann", 10) == 6
+
+
+# Who is counted
+
+class Asked:
+    def __init__(self, host="10.0.0.9", **headers):
+        self.client, self.headers = type("Peer", (), {"host": host}), {k.replace("_", "-"): v for k, v in headers.items()}
+
+@pytest.mark.parametrize("headers, expected", [({}, "10.0.0.9"), ({"x_deepcut_address": "203.0.113.9"}, "203.0.113.9"), ({"x_forwarded_for": "9.9.9.9"}, "10.0.0.9"), ({"x_deepcut_address": "odd"}, "10.0.0.9"),
+    ({"x_deepcut_address": "::ffff:203.0.113.9"}, "203.0.113.9"), ({"x_deepcut_address": "2001:db8:1:2:aaaa::1"}, "2001:db8:1:2::/64"), ({"x_deepcut_address": "2001:db8:1:2:bbbb::9"}, "2001:db8:1:2::/64")])
+def test_address(headers, expected): assert address(Asked(**headers)) == expected
+
+@pytest.mark.parametrize("body, expected", [(b'{"email": " Ann@Example.com "}', "ann@example.com"), (b'{"email": 5}', None), (b"[1]", None), (b"{", None), (b"\xff", None), (b"", None), (b"5", None), (b"[" * 20000, None)])
+def test_email(body, expected): assert email_in(body) == expected
+
+
+# In the api
+
+@pytest.fixture
+def app(client, someone, limits, monkeypatch):
+    """A client, and the people it can be signed in as: app.who = ann."""
+    ann = someone("ann@example.com")
+    c = client(ann)
+    c.app.state.limits = limits
+    c.who = ann
+    monkeypatch.setattr(identity, "known", lambda request: c.who)
+    return c
+
+def test_too_many_requests(app, limits, someone):
+    limits.sizes = {**SIZES, "read": (3, 60)}
+    assert [app.get("/api/find?q=x").status_code for _ in range(4)] == [200, 200, 200, 429]
+    r = app.get("/api/state")
+    assert r.status_code == 429 and 1 <= int(r.headers["retry-after"]) <= 120 and r.json()["error"].endswith(".")
+    assert app.post("/api/save", json={"id": "small00", "on": True}).status_code == 200      # changes have a count of their own
+    app.who = someone("bob@example.com")
+    assert app.get("/api/state").status_code == 200
+    app.who = None                                                   # nobody is signed in, so the address counts
+    assert [app.get("/api/find?q=x", headers={"X-Deepcut-Address": "203.0.113.9"}).status_code for _ in range(4)][-1] == 429
+    assert app.get("/api/find?q=x", headers={"X-Deepcut-Address": "203.0.113.10"}).status_code == 200
+
+def test_sign_in_counts_email_and_address(limits, client):
+    from fastapi import Depends
+    from hosted.limits import limit
+    c = client()
+    c.app.state.limits = limits
+    c.app.router.routes.insert(0, __import__("fastapi").routing.APIRoute("/api/test/code", lambda: {"ok": True}, methods=["POST"], dependencies=[Depends(limit("sign_in"))]))
+    def ask(email, ip): return c.post("/api/test/code", json={"email": email}, headers={"X-Deepcut-Address": ip})
+    assert [ask("ann@example.com", f"203.0.113.{n}").status_code for n in range(6)] == [200] * 5 + [429]
+    assert ask(" ANN@example.com", "203.0.113.99").status_code == 429
+    late = [ask(f"p{n}@example.com", "198.51.100.7") for n in range(21)]
+    assert [r.status_code for r in late] == [200] * 20 + [429] and int(late[-1].headers["retry-after"]) > 60 and "later" in late[-1].json()["error"]
+    c.app.state.limits = Limits(NOWHERE)
+    assert ask("new@example.com", "192.0.2.1").status_code == 503
+
+def test_every_call_has_a_limit():
+    from hosted.api import router
+    for r in router.routes:
+        if "{rest" not in r.path: assert any("limit" in d.call.__qualname__ for d in r.dependant.dependencies), r.path
+
+
+# Heavy work
+
+def test_slots():
+    take, inside, done = slots("heavy"), [], []
+    def work():
+        gen = take()
+        try: next(gen)
+        except Busy as e: return done.append(("busy", e.retry_after))
+        inside.append(1); time.sleep(.3); done.append(("ok", len(inside))); inside.pop()
+        next(gen, None)
+    threads = [threading.Thread(target=work) for _ in range(10)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    assert sum(d[0] == "ok" for d in done) == 6 and [d for d in done if d[0] == "busy"] == [("busy", 2)] * 4 and max(d[1] for d in done if d[0] == "ok") == 4
+
+def test_a_slot_comes_back_after_a_fault(app, monkeypatch):
+    def broken(*_, **__): raise RuntimeError
+    monkeypatch.setattr(app.app.state.engine, "feeds", broken)
+    assert {app.get("/api/feed?topics=alpha").status_code for _ in range(12)} == {500}
+    monkeypatch.undo()
+    assert app.get("/api/feed?topics=alpha").status_code == 200

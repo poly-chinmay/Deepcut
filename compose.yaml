@@ -31,12 +31,17 @@ services:
       - for-redis:/out/redis
 
   edge:
-    image: owasp/modsecurity-crs:nginx-alpine        # the edge part replaces this with its own configuration in edge/
-    profiles: [edge]
+    <<: *careful
+    image: owasp/modsecurity-crs:nginx-alpine@sha256:9b03c9dc266f944e2383c8ed7d941ad02493cdc931b254122925d54e0861c76d    # nginx 1.30.9, Core Rule Set 4.32.0
     depends_on: { api: { condition: service_healthy } }
     networks: [public, private]
     ports: ["127.0.0.1:8443:8443"]
-    volumes: ["for-edge:/run/deepcut:ro"]
+    entrypoint: []
+    command: [nginx, -c, /etc/edge/nginx.conf, -g, "daemon off;"]
+    volumes: ["for-edge:/run/deepcut:ro", "./edge:/etc/edge:ro"]
+    stop_signal: SIGQUIT                             # finishes what is on its way
+    stop_grace_period: 20s
+    healthcheck: { test: [CMD, curl, -fsSk, -o, /dev/null, "https://127.0.0.1:8443/robots.txt"], interval: 5s, start_period: 10s }
 
   api:
     <<: [*careful, *image]

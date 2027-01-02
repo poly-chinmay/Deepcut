@@ -96,13 +96,15 @@ function change(method, args, info) {
   if (state.live !== false) return sync(method !== 'settings')
 }
 
-/** Sends waiting changes one at a time, also when several tabs are open. A refused one is dropped, and explained. */
-let sending = Promise.resolve()
+/** Sends waiting changes one at a time, also when several tabs are open. A refused one is dropped, and explained. One that came too soon waits. */
+let sending = Promise.resolve(), busyUntil = 0
 function send() {
   const work = async () => {
     for (let next; (next = outbox()[0]);) {
+      const wait = (busyUntil - Date.now()) / 1000
+      if (wait > 0) throw Object.assign(new Error('Deepcut is busy.'), { wait })
       try { await api[next.method](...next.args) } catch (error) {
-        if (error.offline) throw error
+        if (error.offline || error.wait) throw error
         if (!next.info?.old) say(error.message, { stay: true })
       }
       store.remove(next.key)
@@ -175,7 +177,13 @@ function planPoll() {
   if (api.demo) return
   const now = state.collector?.state
   const isBusy = now === 'working' || (now === 'idle' && state.settings.picks.some(id => !topicOf(id)?.count))
-  poll = setTimeout(() => { if (!document.hidden) connect() }, !state.live ? 10000 : isBusy ? 5000 : 60000)
+  poll = setTimeout(() => { if (!document.hidden) connect() }, Date.now() < busyUntil ? busyUntil - Date.now() : !state.live ? 10000 : isBusy ? 5000 : 60000)
+}
+
+/** The server asked for a break. What is on the page stays, changes stay in the outbox, and everything goes on by itself after it. */
+function rest(wait) {
+  busyUntil = Math.max(busyUntil, Date.now() + wait * 1000)
+  planPoll()
 }
 
 /** Version 1 kept picks, saved videos and ratings in the browser only. They move to the server once. */

@@ -14,3 +14,6 @@ class Person:
 
 
 def person(request: Request) -> Person: raise Refused(401, "Sign in first.")
+
+
+def known(request: Request) -> Person | None: return None            # the same, without refusing anyone

@@ -19,6 +19,10 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
 
 /** asked: the user pressed a button for this, so say that nothing came of it. The header can be out of sight. */
 function failed(error, asked) {
+  if (error.wait && !asked) {
+    if (state.live === null) say(error.message)          // nothing to look at yet
+    return rest(error.wait)
+  }
   if (!error.offline) { console.warn(error); return say(error.message || 'Something went wrong on this page.', { stay: true }) }
   const isNews = state.live !== false
   Object.assign(state, { live: false, collector: null })

@@ -29,6 +29,7 @@ function makeMock() {
     calls: [],             // every change the app asked for, like "rate ai-agents-1 true"
     refused: [],           // requests that the real server would refuse
     feeds: 0, slow: 0, broken: '',   // how often the feed was read, ms before each answer, and a path that fails
+    busy: [],              // one [status, seconds] for each of the next requests: too much to do, as a hosted server says it
     addVideo(topic, rest) {
       mock.videos[topic].unshift({ ...makeVideo(topic, topic, 1), ...rest })
       mock.topics.find(t => t.id === topic).at = now() + mock.videos[topic].length
@@ -127,6 +128,7 @@ function makeMock() {
       return send(403, { error: 'Only Deepcut can use this server.' })
     }
     const [, , name, id] = url.pathname.split('/'), body = text ? JSON.parse(text) : {}
+    if (mock.busy.length) { const [status, wait] = mock.busy.shift(); res.setHeader('Retry-After', wait); return send(status, { error: 'That was a lot at once.' }) }
     if (mock.broken === name) return send(500, { error: 'Something went wrong in the server. Details are in its window.' })
     if (req.method === 'DELETE' && name === 'topics') {
       mock.topics = mock.topics.filter(t => t.id !== id)

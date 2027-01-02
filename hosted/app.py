@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
-from . import api, config, identity
+from . import api, config, identity, limits as limiting
 from .db import Busy, Database
 from .jobs import Collector
 from .library import Refused
@@ -67,7 +67,8 @@ class Border:
             if not scope["path"].endswith("z"): log.info(json.dumps({"id": request_id, "method": scope["method"], "route": route, "status": code, "ms": round((time.perf_counter() - began) * 1000, 1)}))
 
 
-def create_app(database, origin, topics, engine=None, static=ROOT / "app"):
+def create_app(database, origin, topics, engine=None, static=ROOT / "app", limits=None):
+    """Without limits nothing is counted. That is for tests: start() always gives them."""
     @contextlib.asynccontextmanager
     async def life(app):
         database.open()
@@ -77,6 +78,7 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app"):
 
     app = FastAPI(title="Deepcut", docs_url=None, redoc_url=None, openapi_url=None, lifespan=life)
     app.state.database, app.state.topics, app.state.engine, app.state.collector, app.state.origin = database, topics, engine or Engine(), Collector(database), origin
+    app.state.limits = limits
 
     @app.exception_handler(Refused)
     def refused(request, e): return sentence(e.status, str(e))
@@ -102,4 +104,4 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app"):
 
 def start():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(message)s")
-    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")))
+    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")), limits=limiting.start())

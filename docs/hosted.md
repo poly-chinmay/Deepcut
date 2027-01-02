@@ -63,7 +63,9 @@ Tests that aren't about signing in use `app.dependency_overrides[person]`. There
 **Limits**, `hosted/limits.py`
 
     def limit(name: str) -> dependency                           # limit("read"), "change", "heavy", "sign_in", "collect"
-    Counts per person when there is one, otherwise per address. Raises TooMany(retry_after). With Redis gone, "sign_in" refuses and the others let through.
+    Counts per person when there is one (identity.known), otherwise per address. Raises TooMany(retry_after). With Redis gone, "sign_in" refuses and the others let through.
+    "sign_in" counts the address and the `email` of the body, whether or not it has an account.
+    def address(request) -> str                                  # from X-Deepcut-Address, which the edge writes over whatever the browser sent. IPv6 by /64
     def slots(name: str) -> dependency                           # how many "heavy" requests one copy works on at once. Full: Busy(retry_after) at once, no endless queue
 
 **Jobs**, `hosted/jobs.py`
@@ -133,11 +135,32 @@ The Chrome extension stays with the local version.
 | Database connections | 5 from each copy to pgbouncer, 20 from pgbouncer to Postgres | |
 | Copies | 2 to 10, aiming at 60% of CPU | |
 
+What the edge allows one address. Many people can share one, so this only stops floods:
+
+| What | Value |
+|---|---|
+| The app's files | 50 a second, 200 at once |
+| Calls under `/api` | 20 a second, 100 at once |
+| `/api/account/code` and `/api/account/session` together | 20 a minute, 10 at once |
+| Requests on their way | 60 |
+
+## The edge
+
+`edge/nginx.conf` ends TLS, caches the app's files, balances and limits. `edge/waf.conf` is the OWASP Core Rule Set at level 1.
+
+- **The firewall is a second wall.** The api checks input and uses parameters whether or not the edge is there.
+- **Where people write words, the words aren't judged:** the search, the request on Ask, a topic's name, the reasons of a pick, the steps of a path. Deepcut has videos about databases and shells, and "union select explained" is a good search. Without this about 1 in 700 real video titles was refused. In every other place the same text is refused.
+- **Files are cached without their `?`** and without cookies, so they are one request to the api for everyone, and the page opens even when every copy is down.
+- **A copy that dies** is skipped within about a second, and a new one is found within three. Free nginx sees only failed requests. Asking `/readyz` all the time is what the cloud's load balancer does.
+- **A change is never sent to a second copy** by the edge. The app sends it again itself, which does no harm because each change says what should be true, not what to add.
+- **Bots** are slowed by these limits, known attack tools are refused, and `robots.txt` asks the others to stay away. A bot that behaves like a person, from many addresses, isn't stopped here; in the cloud AWS WAF can add that.
+- **The app waits:** after 429 or 503 it asks again by itself up to twice if the wait is 5 seconds or less. Otherwise it pauses for the time given, keeps what is on the page, and keeps changes in its outbox.
+
 ## Run it
 
-    docker compose up --build --wait            # everything but the edge, until the edge part is in: add --profile edge then
+    docker compose up --build --wait            # then open https://localhost:8443
     docker compose down -v                      # stop, and forget the database, passwords and certificates
 
-Tests need a Postgres that they may fill and empty: `tests/hosted/conftest.py` has the two commands. `tests/hosted/test_base_library.py` runs the local library's own tests against Postgres, so both versions keep answering alike.
+Tests need a Postgres that they may fill and empty: `tests/hosted/conftest.py` has the two commands. `tests/hosted/test_base_library.py` runs the local library's own tests against Postgres, so both versions keep answering alike. `test_limits.py` also needs a Redis, `TEST_REDIS_URL`. `test_edge.py` needs only Docker: it starts the real edge in front of a made-up api.
 
 On a network that looks into HTTPS, build first with its certificate and proxy: `docker build --network host --secret id=ca,src=ca.crt --build-arg HTTPS_PROXY -t deepcut -f hosted/Dockerfile .`, then `docker compose up --no-build`.

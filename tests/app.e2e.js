@@ -663,6 +663,28 @@ async function main() {
     await until(() => mock.feeds > feeds, 'the feed ranked again with the kept ratings')
   })
 
+  await step('a server with too much to do gets its break, and no change is lost', async () => {
+    await go(page, 'feed')
+    await page.locator('.grid').first().waitFor()
+    const list = await titles(page), before = await ids(page)
+    mock.calls.length = 0
+    mock.busy.push([429, 1])
+    await button(page, 'Save: ' + list[6]).click()
+    await until(() => mock.calls.length, 'the change after a short wait')
+    assert.deepEqual(mock.calls, [`save ${before[6]} true`])
+    mock.busy.push([503, 6])                           // longer than one call waits, so the change stays in the outbox
+    await button(page, 'Save: ' + list[7]).click()
+    await until(() => !mock.busy.length, 'the refusal')
+    await button(page, 'Save: ' + list[8]).click()
+    await page.waitForTimeout(1500)
+    assert.equal(mock.calls.length, 1)                 // nothing is asked during the break
+    assert.ok(await page.locator('#offline').isHidden() && !await page.locator('#note').innerText())
+    await until(() => mock.calls.length === 3, 'both changes after the break')
+    assert.deepEqual(mock.calls.slice(1), [`save ${before[7]} true`, `save ${before[8]} true`])
+    for (const n of [6, 7, 8]) await page.evaluate(id => change('save', [id, false]), before[n])
+    await until(() => mock.calls.length === 6, 'the clean-up')
+  })
+
   await step('empty states: no topics, nothing of a length, everything hidden', async () => {
     await go(page, 'topics')
     for (const name of [/^AI agents/, /^Type design/]) await button(page, name).click()
