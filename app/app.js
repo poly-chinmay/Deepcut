@@ -62,6 +62,17 @@ function drawSections() {
   $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
 }
 
+/** A bar for each of the last 7 days. A full one means the day's goal was reached. */
+function drawDays({ days = [], goal = 1 }) {
+  $('days').hidden = !days.some(d => d.count)
+  $('days').replaceChildren(...days.map(({ day, count: n }) => {
+    const date = new Date(`${day}T12:00`), said = `${date.toLocaleDateString('en', { weekday: 'long' })}: ${count(n, 'new video')}`
+    const bar = h('li', { title: said, 'aria-label': said }, h('span', { 'aria-hidden': 'true' }, date.toLocaleDateString('en', { weekday: 'narrow' })))
+    bar.style.setProperty('--part', Math.min(1, n / goal))
+    return bar
+  }))
+}
+
 function drawSide() {
   const { onboarded, picks, length } = state.settings, { collector, live, counts } = state
   drawSections()
@@ -81,7 +92,8 @@ function drawSide() {
   if (words) {
     $('library').dataset.state = collector.state
     $('doing').textContent = words[0]
-    $('doing-more').textContent = [words[1], collector.added_today ? `${count(collector.added_today, 'new video')} in the last 24 hours.` : ''].filter(Boolean).join(' ')
+    $('doing-more').textContent = [words[1], collector.added_today ? `${count(collector.added_today, 'good new video')} today.` : ''].filter(Boolean).join(' ')
+    drawDays(collector)
     $('collect').hidden = collector.state !== 'idle' || isOff(collector) || !picks.length
   }
   $('counts').textContent = live && onboarded && counts?.videos

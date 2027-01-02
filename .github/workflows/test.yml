@@ -31,6 +31,21 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m unittest discover -s tests
+      - name: Starts at login, and again after a crash        # nothing is picked in a new library, so it asks YouTube for nothing
+        if: runner.os == 'macOS'
+        run: |
+          wait_for_it() { for i in $(seq 1 90); do curl -fs http://127.0.0.1:8787/api/state >/dev/null && return; sleep 1; done; cat ~/Library/Logs/Deepcut.log; return 1; }
+          python tools/install_autostart.py
+          wait_for_it
+          old=$(launchctl list local.deepcut | awk '/"PID"/ {print $3+0}')
+          kill -9 "$old"
+          sleep 2
+          wait_for_it
+          new=$(launchctl list local.deepcut | awk '/"PID"/ {print $3+0}')
+          test "$new" -gt 0 && test "$new" != "$old"
+          python tools/install_autostart.py --remove
+          sleep 2
+          ! curl -fs http://127.0.0.1:8787/api/state >/dev/null
 
   engine:
     runs-on: ubuntu-24.04

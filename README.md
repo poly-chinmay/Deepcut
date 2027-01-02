@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 - **Channels first.** YouTube stopped answering the prototype after about 40 searches in a row. One channel page lists about 30 videos for a single request, so Deepcut mostly reads those, and searches only to discover new channels. New channels are what makes the library grow every day.
-- **Slow on purpose.** At most 12 searches and 90 channel pages a day, one at a time, 6 to 10 seconds apart. If YouTube objects, Deepcut rests for 6 hours, then longer. It never tries to get around a block.
+- **Slow on purpose.** At most 12 searches and 60 channel pages a day, one at a time, 6 to 10 seconds apart. If YouTube objects, Deepcut rests for 6 hours, then longer. It never tries to get around a block.
 - **One engine, two places.** The ranking is written in Blood. It runs as a program next to the server, and as WebAssembly inside the web demo. A Python version gives the same answers and takes over when Blood isn't built.
 - **Private.** The server answers only this computer, and only the extension or its own page. Your ratings stay in `server/state`.
 

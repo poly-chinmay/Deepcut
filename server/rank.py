@@ -313,11 +313,11 @@ def score(video, topic, in_title, matches, focus, by_channel, weights):
 
 def feed(videos, topic, weights, n, per_channel):
     """The best videos of one topic, without repeats."""
-    topic, terms, by_channel, avoid, max_secs = topic
+    topic, terms, by_channel, avoid, max_secs, told = topic
     matches, avoided = matcher(terms), matcher(avoid)
     videos = [v for v in videos if topic in v["hits"]]
     on = [matches(v["folded"]) for v in videos]
-    focus = focus_of(videos, topic, on)
+    focus = {**focus_of(videos, topic, on), **told}
     scored = []
     for v, in_title in zip(videos, on):
         shown = v["shown"] and v["secs"] <= max_secs and not avoided(v["folded"]) and not avoided(v["name"])
@@ -342,7 +342,8 @@ def rank(request):
     """The answer to one request. Raises ValueError with a sentence if the request is malformed."""
     now = need(request, "now", float)
     n, per_channel = get(request, "n", float, 60.0), get(request, "per_channel", float, 2.0)
-    topics = [(need(t, "id", str), strings(t, "terms"), get(t, "by_channel", bool, False), strings(t, "avoid"), get(t, "max_secs", float, float(MAX_SECS))) for t in need(request, "topics", list)]
+    topics = [(need(t, "id", str), strings(t, "terms"), get(t, "by_channel", bool, False), strings(t, "avoid"), get(t, "max_secs", float, float(MAX_SECS)),
+               {c: min(1.0, max(0.0, need(known, c, float))) for known in [get(t, "focus", dict, {})] for c in known}) for t in need(request, "topics", list)]
     tuning = get(request, "tuning", dict, {})
     weights = {k: min(float(LIMITS[k][1]), max(float(LIMITS[k][0]), get(tuning, k, float, float(x)))) for k, x in DEFAULTS.items()}
     ratings = get(request, "ratings", dict, {})

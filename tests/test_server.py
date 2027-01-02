@@ -289,6 +289,7 @@ class Autostart(unittest.TestCase):
         with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "", "APPDATA": ""}), mock.patch.object(subprocess, "run") as run:
             path, text, on, off = auto.plan("darwin", "/my python/python3", home)
             self.assertEqual(plistlib.loads(text.encode())["ProgramArguments"], ["/my python/python3", script])
+            self.assertEqual(plistlib.loads(text.encode())["KeepAlive"], {"SuccessfulExit": False})      # starts again after a crash
             self.assertEqual((path, on[0][-1]), (home / "Library/LaunchAgents/local.deepcut.plist", str(path)))
             path, text, on, off = auto.plan("linux", "/my 100% python/python3", home)
             self.assertEqual(path, home / ".config/systemd/user/deepcut.service")

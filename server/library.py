@@ -58,6 +58,8 @@ STARTED_AND_SHOWN = """
 CREATE TABLE started (n INTEGER PRIMARY KEY AUTOINCREMENT, video TEXT UNIQUE NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE shown (video TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (video, day)) WITHOUT ROWID;
 """
+# Good videos that were found but not added yet, for days with little to read. An older Deepcut can ignore it, so it needs no new version.
+WAITING = """CREATE TABLE IF NOT EXISTS waiting (id TEXT PRIMARY KEY, channel TEXT NOT NULL, topic TEXT NOT NULL, score REAL NOT NULL, at INTEGER NOT NULL, video TEXT NOT NULL)"""
 FULL_TEXT = """
 CREATE VIRTUAL TABLE words USING fts5(title, channel, snippet, content='videos', content_rowid='n', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER words_add AFTER INSERT ON videos BEGIN
@@ -195,6 +197,7 @@ class Library:
                 try: db.executescript(f"BEGIN;{FULL_TEXT}COMMIT;")
                 except sqlite3.OperationalError:                    # this SQLite was built without full text search
                     if db.in_transaction: db.execute("ROLLBACK")
+            db.execute(WAITING)
             self.full_text = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'words'").fetchone())
             return db
         except BaseException:
@@ -282,15 +285,15 @@ class Library:
             self.db.executemany("INSERT OR IGNORE INTO hits SELECT ?, id, ? FROM videos WHERE id = ?", [(n, i, v) for i, v in enumerate(ids)])
         return True
 
-    def put_channel(self, channel_id, name, handle, at):
-        """at is None for a channel whose page was not read yet."""
+    def put_channel(self, channel_id, name, handle, at, dates=None):
+        """at is None for a channel whose page was not read yet. dates: when everything on its page came out, also what wasn't kept."""
         name, handle = text_or_none(name), text_or_none(handle)
         if handle and handle != channel_id:                         # known only by its handle until now
             for old in self.db.execute("SELECT id FROM channels WHERE id = ? COLLATE NOCASE", (handle,)).fetchall():
                 self.db.execute("INSERT OR IGNORE INTO links SELECT topic, ?, source FROM links WHERE channel = ?", (channel_id, old[0]))
                 self.db.execute("DELETE FROM links WHERE channel = ?", old)
                 self.db.execute("DELETE FROM channels WHERE id = ?", old)
-        dates = [r[0] for r in self.db.execute("SELECT published_at FROM videos WHERE channel_id = ?", (channel_id,))]
+        dates = dates or [r[0] for r in self.db.execute("SELECT published_at FROM videos WHERE channel_id = ?", (channel_id,))]
         self.db.execute("""INSERT INTO channels (id, name, handle, at, next_at) VALUES (?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET
             name = CASE WHEN excluded.at IS NULL THEN coalesce(name, excluded.name) ELSE coalesce(excluded.name, name) END,
             handle = CASE WHEN excluded.at IS NULL THEN coalesce(handle, excluded.handle) ELSE coalesce(excluded.handle, handle) END,
@@ -376,15 +379,49 @@ class Library:
             self.drop_loose_videos()
             return True
 
-    def save_channel(self, channel_id, name, handle, videos, at, asked=None):
+    def save_channel(self, channel_id, name, handle, videos, at, asked=None, dates=None, waiting=(), focus=None):
         """Also sets when the channel is due again. Videos that left its page are kept. asked is the @handle the page
-        was asked for, which can differ from the channel's handle of today."""
+        was asked for, which can differ from the channel's handle of today. waiting: [(score, topic id, video)] for add_waiting().
+        focus: {topic id: share of its titles on topic}, which the kept videos alone can't tell. Returns how many videos are new."""
         with self.change():
             if asked and asked.startswith("@"):
                 self.put_channel(channel_id, name, asked, None)
                 self.put(f"handle {asked.lower()}", channel_id)     # channels.json keeps listing it this way
+            before = self.db.execute("SELECT count(*) FROM videos").fetchone()[0]
             self.put_videos(videos, at, (channel_id, name))
-            self.put_channel(channel_id, name, handle, at)
+            self.put_channel(channel_id, name, handle, at, dates)
+            self.db.executemany("""INSERT INTO waiting VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET
+                topic = excluded.topic, score = excluded.score, at = excluded.at, video = excluded.video""",
+                [(v["id"], channel_id, t, score, int(at), json.dumps({**v, "channel_id": channel_id})) for score, t, v in waiting])
+            self.db.execute("DELETE FROM waiting WHERE channel = ? AND id IN (SELECT id FROM videos)", (channel_id,))
+            known = self.get_kv("focus", {})
+            if focus: self.put("focus", {**known, **{t: {**known.get(t, {}), channel_id: round(x, 3)} for t, x in focus.items()}})
+            return self.db.execute("SELECT count(*) FROM videos").fetchone()[0] - before
+
+    def have(self, ids):
+        """Those of these videos that are in the library."""
+        return {v["id"] for v in self.videos(ids)}
+
+    def waiting(self):
+        """{topic id: good videos that wait to be added}"""
+        return dict(self.rows("SELECT topic, count(*) FROM waiting GROUP BY topic"))
+
+    def add_waiting(self, n, topic_ids, per_channel):
+        """Moves up to n waiting videos into the library: the best ones, one topic after the other. Returns how many."""
+        with self.change() as db:
+            db.execute("DELETE FROM waiting WHERE id IN (SELECT id FROM videos) OR channel NOT IN (SELECT channel FROM links)")
+            by_topic, count = {t: [] for t in topic_ids}, {}
+            for i, channel, topic in db.execute("SELECT id, channel, topic FROM waiting WHERE channel NOT IN (SELECT channel FROM rules WHERE rule = 'block') ORDER BY score DESC, id"):
+                if topic not in by_topic or count.get(channel, 0) >= per_channel: continue
+                count[channel] = count.get(channel, 0) + 1
+                by_topic[topic].append(i)
+            turns = sorted((place, k, i) for k, ids in enumerate(by_topic.values()) for place, i in enumerate(ids))
+            ids = [i for _, _, i in turns[:n]]
+            for i in ids:
+                at, video = db.execute("SELECT at, video FROM waiting WHERE id = ?", (i,)).fetchone()
+                self.put_videos([json.loads(video)], at)
+                db.execute("DELETE FROM waiting WHERE id = ?", (i,))
+            return len(ids)
 
     def link_channel(self, topic_id, channel_id, name, handle, source):
         """source is "curated" or "found". Finding a curated channel leaves it curated. False if the topic is gone."""
@@ -438,7 +475,8 @@ class Library:
             if not searches_only:
                 for topic, video in self.rows(f"SELECT topic, id FROM links JOIN videos ON channel_id = links.channel WHERE topic IN ({marks(ids)})", *ids):
                     hit(video, topic)["channel"] = True
-            return {"topics": [{k: topics[t][k] for k in FOR_ENGINE if k in topics[t]} for t in ids],
+            focus = self.get_kv("focus", {})
+            return {"topics": [{**{k: topics[t][k] for k in FOR_ENGINE if k in topics[t]}, **({"focus": focus[t]} if focus.get(t) else {})} for t in ids],
                     "videos": [{**v, "hits": videos[v["id"]]} for v in self.videos(sorted(videos))]}
 
     def search_order(self, topic_id):
