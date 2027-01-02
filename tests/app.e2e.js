@@ -92,7 +92,7 @@ async function main() {
   const ids = page => page.locator('.grid article h2 a').evaluateAll(all => all.map(a => new URL(a.href).searchParams.get('v')))
   const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' })
   const focused = page => page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent)
-  const go = (page, view) => page.locator(`#nav [data-view=${view}]`).click()
+  const go = (page, view) => page.locator(`:is(#nav, #lanes) [data-view=${view}]:visible`).first().click()
   const wake = page => page.evaluate(() => window.dispatchEvent(new Event('focus')))
   const sent = (text, what = text) => until(() => mock.calls.includes(text), what)
   const shot = async (page, name) => {
@@ -245,9 +245,81 @@ async function main() {
     await page.goBack()
     assert.ok(!(await titles(page)).some(title => title.startsWith('Comedy')), 'the feed is only the picked topics')
     await go(page, 'topics')
-    assert.equal(await button(page, /^Comedy/).count(), 1, 'only in the menu')
+    await page.locator('#view .pick').first().waitFor()
+    assert.equal(await page.locator('#view').getByRole('button', { name: /^Comedy/ }).count(), 0, 'not among the topics')
+    await page.setViewportSize({ width: 1440, height: 800 })
+    assert.ok(await page.locator('#nav [data-view=comedy]').isVisible(), 'in the menu when it has room')
+    await page.setViewportSize({ width: 1280, height: 800 })
     await go(page, 'feed')
     mock.ratings = {}
+  })
+
+  await step('tonight: one pick with its case, one swap, and the same pick in every tab', async () => {
+    const pick = page => page.locator('.tonight h2').textContent(), night = () => mock.nights[0]
+    await page.locator('#nav [data-view=tonight][data-new]').waitFor()
+    await go(page, 'tonight')
+    await page.locator('.tonight .case li').first().waitFor()
+    assert.equal(await page.locator('.tonight article').count(), 1)
+    assert.equal(await page.locator('#nav [data-new]').count(), 0)
+    const first = await pick(page)
+    await until(() => night()?.picks.length === 1, 'the pick on the server')
+    await shot(page, 'tonight')
+    await button(page, 'Pick another').click()
+    const second = await pick(page)
+    assert.notEqual(second, first)
+    assert.ok(await button(page, 'Pick another').count() === 0, 'only one swap')
+    await until(() => night().picks.length === 2, 'the swap on the server')
+    await button(page, 'Undo').click()
+    assert.equal(await pick(page), first)
+    await until(() => night().picks.length === 1, 'the undo on the server')
+    const other = await openTab()
+    await go(other, 'tonight')
+    assert.equal(await pick(other), first)
+    await other.close()
+    // The next night this one is among the earlier ones, and another video has its place.
+    night().night = '2020-01-01'
+    await wake(page)
+    await page.locator('.crate li', { hasText: first }).waitFor()
+    assert.notEqual(await pick(page), first)
+    mock.nights = []
+    await wake(page)
+    await page.locator('.crate').waitFor({ state: 'hidden' })
+    await go(page, 'feed')
+  })
+
+  await step('tonight: what is chosen, and what is said for and against it', async () => {
+    const say = await page.evaluate(() => {
+      const v = (id, more) => ({ id, title: 'A talk', secs: 3000, score: 1, ...more })
+      const choose = (feeds, nights = [], more) => chooseRecord(feeds, Object.keys(feeds), nights, more)?.id
+      const night = (...picks) => [{ night: '2020-01-01', picks }]
+      return {
+        later: ['19 - Optimizers', 'Raft 6.2: Logs', 'Oral History, Part 2', '#15 - Planning', 'Lecture II', 'Databases III (2020)', 'Lecture10 Rome Part 1', 'Biology [2 of 11]', 'LLM Inference (12): Rewards',
+          'COMPILER DESIGN -18', 'Graphics 17 - Shaders', 'Bare Metal Series 7.2', 'Ch 14: Momentum', 'Source Dive// 005', 'Scratch 5: Scaling', 'Building an OS - 7 - GCC'].map(isLaterPart),
+        whole: ['Lecture 1: Start', 'Revolution I', '10 years of Go', 'Events (DEBS 2021)', 'One agent, 47 use cases', 'Web 2.0 is over', 'Lecture Series 2022', 'Part 1 of 3', 'World War II', 'Apollo 11: The Landing', 'Joint Venture Ep.62: A Column', 'History, 1760-1851', 'In video 4K'].map(isLaterPart),
+        pitch: ['A filter, MEGA DEMO', 'Chisels (for sale)', 'Introducing Dynamo', 'Democracy in Rome', 'The launchpad'].map(isPitch),
+        part: choose({ a: [v('x', { score: 2, title: 'Part 2' }), v('y')] }),
+        long: choose({ a: [v('x', { score: 2, secs: 9000 }), v('y')] }),
+        wanted: choose({ a: [v('x', { score: 2, secs: 9000 }), v('y')] }, [], { length: 'long' }),
+        turn: choose({ a: [v('x', { score: 1.05 })], b: [v('y')] }, night({ id: 'z', topic: 'a', title: '' })),
+        strong: choose({ a: [v('x', { score: 1.5 })], b: [v('y')] }, night({ id: 'z', topic: 'a', title: '' })),
+        again: choose({ a: [v('x', { score: 2 }), v('y')] }, night({ id: 'x', topic: 'a', title: '' })),
+        sameTalk: choose({ a: [v('x', { score: 1.1, title: 'Building coding agents from scratch' }), v('y', { title: 'Poetry' })] }, night({ id: 'z', topic: 'b', title: 'Building coding agents from scratch, again' })),
+        loved: choose({ a: [v('x', { views: 9000, usual: 1000 })], b: [v('y', { score: 1.03, views: 1000, usual: 1000 })] }),
+        taught: choose({ a: [v('x')], b: [v('y', { score: 1.02 })] }, [1, 2, 3, 4].map(n => ({ night: '2020-01-0' + n, picks: [{ id: 'z' + n, topic: n > 2 ? 'a' : 'b', title: '', secs: 3000 }] })).concat([{ night: '2019-01-01', picks: [{ id: 'q', topic: 'a', title: '', secs: 3000 }] }]), { outcome: p => p.topic === 'a' ? 1 : -1 }),
+        onlyPart: choose({ a: [v('x', { title: 'Part 2' })] }),
+        none: choose({ a: [] }) ?? null,
+        old: makeCase(v('x', { place: 1, views: 500, usual: 100, published_at: Date.now() / 1000 - 9.5 * 365 * 86400, parts: { match: 1, lasting: 1, hype: 0 }, why: ['from a channel you follow'], channel: 'Me' }), { name: 'Jazz', count: 1200 }),
+        inside: [{ substance: .8, moment: { at: 2141, title: 'A case study' } }, { substance: .2, moment: null }].map(inside => makeCase(v('x', { inside }), { name: 'Jazz', count: 5 }).reasons[0]),
+        poor: makeCase(v('x', { secs: 1000, views: 90000, place: 30 }), { name: 'Jazz', count: 5 }),
+      }
+    })
+    assert.deepEqual([new Set(say.later), new Set(say.whole)], [new Set([true]), new Set([false])])
+    assert.deepEqual([say.part, say.long, say.wanted, say.turn, say.strong, say.again, say.sameTalk, say.loved, say.onlyPart, say.none], ['y', 'y', 'x', 'y', 'x', 'y', 'y', 'x', 'x', null])
+    assert.equal(say.taught, 'x', 'a topic that was liked comes before one that was not')
+    assert.deepEqual(say.pitch, [true, true, true, false, false])
+    assert.deepEqual(say.old, { reasons: ['You follow Me.', 'Of the 1,200 videos Deepcut has for Jazz, it ranks first for you.', 'It has 5 times the views that Me usually gets.', 'It has only 500 views, so it is easy to miss.'], catch: 'It is 9 years old, so some details may be out of date.' })
+    assert.deepEqual(say.inside, ['It has a chapter called “A case study”, at 35:41.', '50 minutes leaves room to go deep.'])
+    assert.equal(say.poor.reasons.length, 1)
   })
 
   await step('a learning path starts with the first video, follows what is watched, and can change', async () => {
@@ -610,7 +682,7 @@ async function main() {
   })
 
   await step('no sideways scrolling from 360 to 1920 pixels, and contrast is at least 4.5 in both themes', async () => {
-    for (const view of ['feed', 'saved', 'find', 'topics', 'taste', 'test', 'learn', 'path']) {
+    for (const view of ['feed', 'tonight', 'ask', 'saved', 'find', 'topics', 'taste', 'test', 'learn', 'path']) {
       if (view === 'path') await button(page, /^Type design/).click()
       else await go(page, view)
       await page.waitForTimeout(400)
@@ -703,6 +775,8 @@ async function main() {
     await go(demo, 'feed')
     await demo.locator('.grid').first().waitFor()
     assert.ok(!(await titles(demo)).includes(second))
+    await go(demo, 'tonight')
+    await demo.locator('.tonight .case li').first().waitFor()
     await go(demo, 'find')
     await demo.getByLabel('Search all videos').fill('type cedar')
     await demo.getByText(/2 videos for/).waitFor()

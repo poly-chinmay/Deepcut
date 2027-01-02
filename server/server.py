@@ -140,6 +140,8 @@ class Handler(BaseHTTPRequestHandler):
         found = library.rank_input(ids)
         feeds = self.server.engine.feeds(found, library.personal_input())
         videos = {v["id"]: {k: x for k, x in v.items() if k != "hits"} for v in found["videos"]}
+        usual = library.usual_views([videos[v["id"]] for feed in feeds.values() for v in feed])
+        for v in videos.values(): v["usual"] = usual.get(v["channel_id"])
         self.reply(200, {"feeds": {t: [{**videos[v["id"]], **v} for v in feed] for t, feed in feeds.items()}, "at": int(time.time())})
 
     def get_path(self, query):
@@ -183,6 +185,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_started(self, body): self.done(self.server.library.started(body.get("id"), body.get("on")))
     def post_shown(self, body): self.done(self.server.library.shown(body.get("ids"), body.get("at")))
+
+    def post_tonight(self, body): self.done(self.server.library.keep_night(body.get("night"), body.get("picks")))
 
     def post_path(self, body):
         if "path" not in body: raise Refused(400, "That isn't a learning path.")

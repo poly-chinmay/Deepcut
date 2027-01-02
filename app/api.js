@@ -33,6 +33,7 @@ const httpApi = {
   save: (id, on) => call('POST', 'save', { id, on }),
   started: (id, on) => call('POST', 'started', { id, on }),
   shown: (ids, at) => call('POST', 'shown', { ids, at }),
+  tonight: (night, picks) => call('POST', 'tonight', { night, picks }),
   watched: (id, on) => call('POST', 'watched', { id, on }),
   pathVideos: topic => call('GET', 'path?topic=' + encodeURIComponent(topic)),
   path: (topic, path) => call('POST', 'path', { topic, path }),
