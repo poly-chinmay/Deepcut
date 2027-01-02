@@ -6,15 +6,17 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }          /* an 
 header { display: flex; align-items: center; justify-content: space-between; padding: 18px var(--side); }
 .brand { color: inherit; text-decoration: none; }
 .opening { display: grid; gap: 40px 56px; align-items: center; padding: clamp(20px, 4vw, 52px) var(--side) clamp(40px, 6vw, 80px); }
-h1 { font: 800 clamp(38px, 5.6vw, 68px)/1.04 var(--display); letter-spacing: -.035em; text-wrap: balance; }
+h1 { font: 900 clamp(38px, 5.6vw, 68px)/1.04 var(--display); letter-spacing: -.035em; text-wrap: balance; }
 .opening p { margin-top: 22px; font-size: clamp(18px, 1.6vw, 21px); max-width: 46ch; text-wrap: pretty; }
 .opening p .watch, .sections p .watch { min-height: 52px; padding-inline: 26px; font-size: 17px; }
 .opening .tile { --w: .74; --out: 26cqw; }
-.opening .tile .disc { background-color: light-dark(#18131b, #0d0b0f); translate: none; }
+.opening .tile { overflow: clip; }
+.opening .tile .disc { translate: none; }
+.opening .groove { animation: turn 1.8s linear 4; }          /* a few turns, since this page has no button to stop it */
 .opening .sleeve { background: var(--on); color: var(--tone); }
 
 .sections { display: grid; gap: clamp(56px, 8vw, 96px); padding: clamp(48px, 7vw, 88px) var(--side); }
-.sections h2 { font: 700 clamp(28px, 3vw, 38px)/1.12 var(--display); letter-spacing: -.025em; text-wrap: balance; }
+.sections h2 { font: 900 clamp(28px, 3vw, 38px)/1.12 var(--display); letter-spacing: -.025em; text-wrap: balance; }
 .sections h3 { margin: 0 0 6px; font-size: 19px; line-height: 1.25; }
 .sections :is(li, dd) { color: var(--dim); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
 .sections h3 { color: var(--text); }
@@ -25,7 +27,7 @@ h1 { font: 800 clamp(38px, 5.6vw, 68px)/1.04 var(--display); letter-spacing: -.0
 .three-steps { margin: 28px 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 32px 40px; }
 .three-steps li { counter-increment: step; }
 /* The label of a record */
-.three-steps li::before { content: counter(step); display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 50%; background: var(--text); color: var(--page); font: 800 24px/1 var(--display); }
+.three-steps li::before { content: counter(step); display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; border-radius: 50%; background: var(--text); color: var(--page); font: 900 24px/1 var(--display); }
 .parts { margin-top: 28px; }
 .parts div { display: grid; gap: 2px 40px; padding: 16px 0; border-top: 1px solid var(--line); }
 .parts dt { font-size: 19px; font-weight: 650; }

@@ -95,7 +95,7 @@ body.flood { color-scheme: light dark; --page: light-dark(var(--tone), color-mix
 #command { font: 14px/1.4 ui-monospace, monospace; overflow-wrap: anywhere; }
 #copy { min-height: 36px; padding: 4px 14px; background: #fff; color: #18131b; }
 
-#main { container-type: inline-size; overflow-x: clip; flex: 1; padding-bottom: 72px; }
+#main { container-type: inline-size; flex: 1; padding-bottom: 72px; }
 #head { padding: 28px var(--side) 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; }
 h1 { font: 900 clamp(34px, 6cqw, 72px)/1 var(--display); letter-spacing: -.03em; text-wrap: balance; overflow-wrap: anywhere; }
 /* There the first video is the headline, so the topics stay small. */
@@ -105,6 +105,7 @@ h1 { font: 900 clamp(34px, 6cqw, 72px)/1 var(--display); letter-spacing: -.03em;
 [data-screen=section] h1 { font-size: clamp(28px, 3.2cqw, 38px); }
 [data-screen=section] #head { padding: 10px var(--side) 4px; }
 #view > .about-section { margin: 0; padding: 4px var(--side) 24px; max-width: none; color: var(--dim); }
+#view { overflow-x: clip; }          /* the square around a record that turns is wider than the record */
 #view > * { margin-inline: var(--side); }
 #length { display: flex; gap: 4px; margin-left: -14px; }
 #length legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
