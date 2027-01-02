@@ -62,8 +62,8 @@ button:disabled, button[aria-disabled=true] { opacity: .5; cursor: default; }
 
 /* On the feed, the top of the page is printed in the colour of the first video's topic. */
 body.band { --band: var(--tone); --band-on: var(--on); }
-.band :is(#side, #lanes, #head, .lead, .about-section) { background: var(--band); color: var(--band-on); }
-.band :is(#side, #lanes, #head, .lead, .about-section) { --dim: var(--band-on); --tint: color-mix(in srgb, var(--band-on) 10%, var(--band)); --tint-more: color-mix(in srgb, var(--band-on) 24%, var(--band)); --text: var(--band-on); --page: var(--band); }
+.band :is(#side, #lanes, #head, .lead, .about-section, .mood) { background: var(--band); color: var(--band-on); }
+.band :is(#side, #lanes, #head, .lead, .about-section, .mood) { --dim: var(--band-on); --tint: color-mix(in srgb, var(--band-on) 10%, var(--band)); --tint-more: color-mix(in srgb, var(--band-on) 24%, var(--band)); --text: var(--band-on); --page: var(--band); }
 
 /* Header */
 #side { padding: 18px var(--side); display: grid; gap: 14px 32px; align-items: center; }
@@ -150,6 +150,12 @@ article h2 { margin: 14px 0 8px; }
 .meta, .why { font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
 .meta { margin-top: 2px; }
 .meta:has(+ .acts) { margin-bottom: 14px; }
+.jump { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--text); overflow-wrap: anywhere; text-decoration: none; }
+.jump b { flex: none; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; }
+.jump:hover bdi { text-decoration: underline; text-underline-offset: 3px; }
+.moments { margin: 0 0 40px; }
+.moments ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px 32px; }
+.moments .jump { margin: 0; font-size: 16px; }
 .why { margin: 8px 0 14px; color: var(--text); }
 .why summary { cursor: pointer; list-style: none; }
 .why summary::-webkit-details-marker { display: none; }
@@ -192,17 +198,33 @@ article h2 { margin: 14px 0 8px; }
 .mins { position: absolute; inset: 0; margin: auto; width: 15cqw; height: 15cqw; border-radius: 50%; display: grid; align-content: center; justify-items: center; background: var(--tone); color: var(--on); font: 800 6.2cqw/.9 var(--display); letter-spacing: -.04em; }
 .mins small { font: 600 max(11px, 2.1cqw)/1 var(--sans); letter-spacing: 0; }
 .lead h2 { font: 700 clamp(24px, 3.5cqw, 42px)/1.1 var(--display); letter-spacing: -.025em; margin: 20px 0 14px; text-wrap: balance; }
-.lead :is(.meta, .why) { font-size: 16px; }
+.lead :is(.meta, .why, .jump) { font-size: 16px; }
 .lead .why { max-width: 56ch; margin: 10px 0 22px; }
 @container (min-width: 720px) {
-  .lead article { display: grid; grid-template: 1fr auto auto auto auto auto 1fr / minmax(0, 1.5fr) minmax(0, 1fr); column-gap: clamp(28px, 4cqw, 56px); }
+  .lead article { display: grid; grid-template: 1fr auto auto auto auto auto auto 1fr / minmax(0, 1.5fr) minmax(0, 1fr); column-gap: clamp(28px, 4cqw, 56px); }
   .lead .tile { grid-area: 1 / 1 / -1 / 2; align-self: center; }
   .lead article > :not(.tile, .seen) { grid-column: 2; }
   .lead h2 { grid-row: 2; margin-top: 0; }
   .lead .meta { grid-row: 3; }
-  .lead .why { grid-row: 4; }
-  .lead .acts { grid-row: 5; }
+  .lead .jump { grid-row: 4; }
+  .lead .why { grid-row: 5; }
+  .lead .acts { grid-row: 6; }
 }
+
+/* Ask: one question, and three records side by side. The top takes the colour of the first one. */
+#view > .mood { margin: 0; padding: 0 var(--side) 32px; }
+.mood .line { max-width: 760px; margin: 0; }
+.mood .line label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mood .line input { min-height: 60px; padding-inline: 24px; font-size: 20px; }
+.mood .line button { min-height: 60px; padding-inline: 30px; font-size: 17px; }
+.ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.ideas button { flex: none; font-weight: 500; }
+.ideas button:hover { background: var(--tint); text-decoration: underline; text-underline-offset: 3px; }
+#answer { margin-top: 32px; }
+#answer .heard { font-size: 18px; margin-bottom: 28px; text-wrap: pretty; }
+.three { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+.three h2 { font: 700 24px/1.15 var(--display); letter-spacing: -.02em; }
+#answer > button { margin-top: 44px; }
 
 /* A first word in the demo, and videos that were opened but not finished */
 .hello { margin-bottom: 44px; display: flex; flex-wrap: wrap; gap: 16px 48px; align-items: center; justify-content: space-between; }
@@ -220,6 +242,58 @@ article h2 { margin: 14px 0 8px; }
 #missing { margin-bottom: 28px; color: var(--dim); max-width: 70ch; }
 .empty { padding: 12px 0; display: grid; gap: 12px; justify-items: start; }
 .empty h2 { font: 700 26px/1.15 var(--display); letter-spacing: -.02em; }
+
+/* Tonight's record: one video and the case for it, all in the colour of its topic */
+[data-screen=tonight] h1 { font-size: clamp(28px, 3.2cqw, 38px); }
+[data-screen=tonight] #head { padding: 10px var(--side) 8px; }
+#nav [data-new]::after, #lanes [data-new]::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.lead.tonight .acts > button:not(.more) { width: auto; padding-inline: 16px; }
+.lead.tonight .acts .word { display: inline; }
+.case h3 { font-size: 16px; margin: 22px 0 8px; }
+.case ul { display: grid; gap: 8px; max-width: 56ch; }
+.case li { padding-left: 22px; position: relative; text-wrap: pretty; }
+.case li::before { content: ''; position: absolute; left: 0; top: .38em; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle, var(--page) 0 1.5px, currentColor 2px); }
+.case p { margin: 14px 0 22px; max-width: 56ch; }
+.ends { margin-top: 14px; font-size: 15px; }
+.tonight blockquote { margin: 40px 0 0; max-width: 34em; font: 500 clamp(19px, 2cqw, 24px)/1.4 var(--display); letter-spacing: -.01em; text-wrap: pretty; }
+.tonight blockquote footer { margin-top: 8px; font: 15px/1.4 var(--sans); letter-spacing: 0; }
+.crate h3 { margin: 2px 0 4px; }
+.crate .meta { margin: 0; }
+
+/* Learn: each topic is a record, and it comes out of its sleeve as its path gets done */
+.paths { margin-bottom: 48px; }
+.paths h2 { margin-bottom: 14px; }
+.paths ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 46%), 1fr)); gap: 26px 20px; }
+.album, .album:hover { display: block; width: 100%; padding: 0; background: none; border-radius: 0; text-align: left; }
+.album .tile { --w: .84; --out: calc(4cqw + 11cqw * var(--depth, 0)); aspect-ratio: 1 / .84; }
+.album .disc { --size: 80cqw; background-color: var(--vinyl); }
+.album:hover .disc { translate: calc(15cqw - var(--out)) 0; }
+.album b { position: absolute; inset: auto 12px 12px; font: 700 clamp(17px, 10.5cqw, 27px)/1.08 var(--display); letter-spacing: -.02em; overflow-wrap: break-word; }
+.no-ink { --tone: var(--tint-more); --on: var(--text); }
+.how-far { display: block; margin-top: 8px; font-size: 14px; color: var(--dim); font-weight: 500; }
+[data-screen=path] #head { padding: 14px var(--side) 6px; }
+[data-screen=path] #view > .lead:empty { display: none; }
+[data-screen=path] #view > .lead { padding-top: 0; }
+[data-screen=path] .why b { font-weight: 700; }
+.track { display: flex; gap: 10px; margin-top: 14px; max-width: 620px; }
+.track span { flex: 1; display: flex; gap: 3px; }
+.track i { flex: 1; height: 8px; border-radius: 9px; background: color-mix(in srgb, var(--band-on) 26%, var(--band)); }
+.track .on { background: var(--band-on); }
+.track .next { background: none; box-shadow: inset 0 0 0 2px var(--band-on); }
+.steps { margin-block: 0; padding: 0; list-style: none; }
+.steps > li { display: grid; gap: 16px 40px; padding: 28px 0; border-top: 1px solid var(--line); }
+.steps > li:first-child { border-top: 0; padding-top: 0; }
+.step-name h2 { font: 700 24px/1.15 var(--display); letter-spacing: -.02em; margin-bottom: 6px; }
+.step-name p { color: var(--dim); max-width: 44ch; text-wrap: pretty; }
+.steps ul { display: grid; gap: 24px; }
+.steps ul > li { display: grid; grid-template-columns: clamp(116px, 24cqw, 220px) 1fr; gap: 16px; align-items: start; }
+.steps h3 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; overflow-wrap: anywhere; }
+.steps h3 a { color: inherit; text-decoration: none; }
+.steps h3 a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.steps .meta { margin: 0; }
+.because { font-size: 14px; margin: 4px 0 10px; overflow-wrap: anywhere; }
+.path-acts { margin-block: 32px 0; }
+@container (min-width: 900px) { .steps > li { grid-template-columns: 260px 1fr; } }
 
 /* Fields */
 .line { margin-bottom: 40px; max-width: 600px; }
@@ -314,6 +388,11 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 #go { background: var(--page); border-top: 1px solid var(--line); padding: 12px var(--side); }
 #done { min-width: min(280px, 100%); min-height: 50px; font-size: 17px; }
 
+@container (min-width: 720px) {
+  .lead.tonight article { grid-template-rows: 1fr auto auto auto auto auto 1fr; }
+  .tonight .case { grid-row: 4; }
+  .tonight .ends { grid-row: 7; }
+}
 @container (min-width: 760px) {
   .group { grid-template-columns: 200px 1fr; }
   .tuning { grid-template-columns: minmax(260px, 2fr) 3fr; }
@@ -328,6 +407,13 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   .lead .acts { gap: 4px; }
   .lead .watch { padding-inline: 13px; }
 }
+/* Here the header has no room for the sections, so they sit above the videos, as on small screens */
+@media (min-width: 900px) and (max-width: 1339px) {
+  #nav [data-section] { display: none; }
+  #nav:has([data-section][aria-current]) [data-view=feed] { background: var(--text); color: var(--page); }
+  #lanes { display: flex; }
+  #lanes :is([data-view=tonight], [data-view=learn]) { display: none; }
+}
 @media (max-width: 1339px) {
   /* The state of the collector takes one row here, and only above videos */
   body[data-screen=page] #library { display: none; }
@@ -336,11 +422,17 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #side { grid-template-columns: auto 1fr; }
   #library { grid-column: 1 / -1; }
 }
+@media (min-width: 900px) and (max-width: 1099px) {
+  #nav { margin-left: -8px; gap: 0; }
+  #nav button { font-size: 14px; padding-inline: 8px; }
+}
 @media (min-width: 1340px) {
+  #nav { gap: 0; }
+  #nav button { font-size: 15px; padding-inline: 9px; }
   #side { grid-template-columns: auto 1fr minmax(0, 300px); min-height: 84px; }
   #library { grid-column: auto; }
 }
-/* Small screens: five places at the bottom, and the sections above the videos */
+/* Small screens: six places at the bottom, and the sections above the videos */
 @media (max-width: 899px) {
   html { scroll-padding-bottom: 216px; }
   #foot { padding-bottom: 150px; }
@@ -350,9 +442,9 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #nav { position: fixed; z-index: 3; inset: auto 0 0; margin: 0; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: var(--bar); color: var(--bar-dim); border-top: 1px solid light-dark(#d5ced9, #2f2b33); }
   #nav .icon { display: block; }
   #nav button, #nav button:hover { position: relative; flex-direction: column; gap: 3px; padding: 6px 0 4px; border-radius: 0; font-size: 12px; background: none; }
-  #nav :is([data-section], [data-view=test]) { display: none; }
-  #nav button[aria-current], #nav:has([data-section][aria-current]) [data-view=feed], #nav:has([data-view=test][aria-current]) [data-view=taste] { background: none; color: var(--bar-text); }
-  #nav button[aria-current] .icon, #nav:has([data-section][aria-current]) [data-view=feed] .icon, #nav:has([data-view=test][aria-current]) [data-view=taste] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 2.4; }
+  #nav :is([data-section], [data-view=tonight], [data-view=learn], [data-view=test]) { display: none; }
+  #nav button[aria-current], #nav:has(:is([data-section], [data-view=tonight], [data-view=learn])[aria-current]) [data-view=feed], #nav:has([data-view=test][aria-current]) [data-view=taste] { background: none; color: var(--bar-text); }
+  #nav button[aria-current] .icon, #nav:has(:is([data-section], [data-view=tonight], [data-view=learn])[aria-current]) [data-view=feed] .icon, #nav:has([data-view=test][aria-current]) [data-view=taste] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 2.4; }
   #nav :focus-visible { outline-offset: -3px; }
   #saved-count { position: absolute; top: 4px; left: calc(50% + 8px); background: var(--bar-text); color: var(--bar); border-radius: 9px; padding: 0 5px; line-height: 1.35; }
   #saved-count:empty { display: none; }
@@ -363,14 +455,20 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #length { overflow-x: auto; width: calc(100% + 14px); margin: 0 -14px 0 0; padding: 4px 0; scrollbar-width: none; }
   #length label { flex: none; }
   /* The chip above already names the screen */
-  .band h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .band #head { padding-block: 0 12px; }
-  .band #view > .about-section { display: none; }
+  .band:not([data-screen=path]) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .band:not([data-screen=path]) #head { padding-block: 0 12px; }
+  .band:not([data-screen=path]) #view > .about-section { display: none; }
+  .band:has(.mood) h1 { position: static; width: auto; height: auto; clip-path: none; }
+  .band:has(.mood) #head { padding-block: 28px 24px; }
+  .ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--side)); padding: 4px var(--side); scrollbar-width: none; }
+  .mood .line input { font-size: 17px; padding-inline: 16px; }
+  .mood .line button { padding-inline: 20px; }
   .lead .acts > :is(button, button:not(.more)) { width: 48px; min-height: 48px; }
   .lead .watch { flex: 1; min-height: 48px; }
   #note-acts { order: 1; }
   #bar:has(#note-acts button) #note-acts { flex-basis: 100%; }
 }
+@media (max-width: 399px) { #nav button { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before { transition: none !important; animation: none !important; } }
 @media (forced-colors: active) {
   [aria-pressed=true], [aria-current], #length label:has(:checked) { background: Highlight !important; color: HighlightText !important; forced-color-adjust: none; }
@@ -385,6 +483,9 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 
   <nav id="nav" aria-label="Screens" hidden>
     <button type="button" data-view="feed">Feed</button>
+    <button type="button" data-view="tonight">Tonight</button>
+    <button type="button" data-view="ask">Ask</button>
+    <button type="button" data-view="learn">Learn</button>
     <button type="button" data-view="find">Find</button>
     <button type="button" data-view="saved">Saved <span id="saved-count"></span></button>
     <button type="button" data-view="topics">Topics</button>
@@ -525,15 +626,23 @@ const place = {
 
 const $ = id => document.getElementById(id)
 
+const EMOJI = /(?:(?![©®™])\p{Extended_Pictographic}|\p{Regional_Indicator})(?:[\ufe0f\p{Emoji_Modifier}]|\u200d\p{Extended_Pictographic})*|\p{Emoji_Modifier}|[\ufe0f\u20e3]/gu     // a joiner outside an emoji stays: Hindi and Persian need it
+/** Deepcut shows no emoji, also not the ones in YouTube titles. The data keeps them, because the engine reads them as hype. */
+function noEmoji(text) {
+  const plain = text.replace(EMOJI, '')
+  if (plain === text) return text
+  return plain.trim() ? plain.replace(/ {2,}/g, ' ') : 'Untitled'
+}
+
 /** Makes an element. Strings become text nodes, so data can never turn into markup. */
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag)
   for (const [name, value] of Object.entries(attrs)) {
     if (name.startsWith('on')) node.addEventListener(name.slice(2), value)
-    else if (name.startsWith('aria-') || typeof value !== 'boolean') { if (value !== undefined) node.setAttribute(name, value) }
+    else if (name.startsWith('aria-') || typeof value !== 'boolean') { if (value !== undefined) node.setAttribute(name, typeof value === 'string' && name !== 'value' ? noEmoji(value) : value) }
     else node.toggleAttribute(name, value)
   }
-  node.append(...children.flat().filter(child => child || child === 0))
+  node.append(...children.flat().filter(child => child || child === 0).map(child => typeof child === 'string' ? noEmoji(child) : child))
   return node
 }
 
@@ -563,9 +672,14 @@ const ICONS = {
   'comedy': [['path', { d: 'M15 10V9' }], ['path', { d: 'M7.084 14.302a5.12 5.12 0 0 0 9.833 0 .24.24 0 0 0-.235-.302H7.32a.24.24 0 0 0-.235.302' }], ['path', { d: 'M9 10V9' }], ['circle', { cx: '12', cy: '12', r: '10' }]],
   'while-you-eat': [['path', { d: 'M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2' }], ['path', { d: 'M7 2v20' }], ['path', { d: 'M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7' }]],
   'history': [['path', { d: 'M10 18v-7' }], ['path', { d: 'M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z' }], ['path', { d: 'M14 18v-7' }], ['path', { d: 'M18 18v-7' }], ['path', { d: 'M3 22h18' }], ['path', { d: 'M6 18v-7' }]],
+  'tonight': [['path', { d: 'M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401' }]],
+  'ask': [['path', { d: 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z' }]],
   'saved': [['path', { d: 'M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z' }]],
   'find': [['path', { d: 'm21 21-4.34-4.34' }], ['circle', { cx: '11', cy: '11', r: '8' }]],
   'topics': [['path', { d: 'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z' }], ['path', { d: 'M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12' }], ['path', { d: 'M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17' }]],
+  'learn': [['circle', { cx: '6', cy: '19', r: '3' }], ['path', { d: 'M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15' }], ['circle', { cx: '18', cy: '5', r: '3' }]],
+  'done': [['path', { d: 'M20 6 9 17l-5-5' }]],
+  'swap': [['path', { d: 'm16 3 4 4-4 4' }], ['path', { d: 'M20 7H4' }], ['path', { d: 'm8 21-4-4 4-4' }], ['path', { d: 'M4 17h16' }]],
   'taste': [['path', { d: 'M10 5H3' }], ['path', { d: 'M12 19H3' }], ['path', { d: 'M14 3v4' }], ['path', { d: 'M16 17v4' }], ['path', { d: 'M21 12h-9' }], ['path', { d: 'M21 19h-5' }], ['path', { d: 'M21 5h-7' }], ['path', { d: 'M8 10v4' }], ['path', { d: 'M8 12H3' }]],
   'test': [['path', { d: 'M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2' }], ['path', { d: 'M6.453 15h11.094' }], ['path', { d: 'M8.5 2h7' }]],
   'section': [['path', { d: 'm12.296 3.464 3.02 3.956' }], ['path', { d: 'M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z' }], ['path', { d: 'M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }], ['path', { d: 'm6.18 5.276 3.1 3.899' }]],
@@ -691,12 +805,16 @@ const httpApi = {
   state: () => call('GET', 'state'),
   feed: topics => call('GET', 'feed?topics=' + topics.map(encodeURIComponent).join()),
   find: text => call('GET', 'find?q=' + encodeURIComponent(text)),
+  ask: question => call('GET', 'ask?' + new URLSearchParams(question)),      // {topics, words, min, max}; the lengths can be left out
   taste: () => call('GET', 'taste'),
   rate: (id, good, topic) => call('POST', 'rate', { id, good, topic }),
   save: (id, on) => call('POST', 'save', { id, on }),
   started: (id, on) => call('POST', 'started', { id, on }),
   shown: (ids, at) => call('POST', 'shown', { ids, at }),
+  tonight: (night, picks) => call('POST', 'tonight', { night, picks }),
   watched: (id, on) => call('POST', 'watched', { id, on }),
+  pathVideos: topic => call('GET', 'path?topic=' + encodeURIComponent(topic)),
+  path: (topic, path) => call('POST', 'path', { topic, path }),
   channel: (id, rule) => call('POST', 'channel', { id, rule }),
   settings: changes => call('POST', 'settings', changes),
   addTopic: name => call('POST', 'topics', { name }),
@@ -723,7 +841,7 @@ const demoApi = (() => {
   const videos = new Map(library.videos.map(v => [v.id, { ...v, channel_id: v.channel_id ?? (v.channel ? 'name:' + v.channel : null) }]))     // as in server/library.py
   // It opens on a full feed: a visitor should see what this does before being asked for anything.
   const PICKS = ['ai-agents', 'databases', 'history-of-technology'].filter(id => library.topics.some(t => t.id === id))
-  const load = () => ({ settings: { picks: PICKS, length: 'any', tuning: {}, onboarded: PICKS.length > 0 }, ratings: {}, saved: [], started: [], shown: {}, watched: [], channels: {}, custom: [], tests: [],
+  const load = () => ({ settings: { picks: PICKS, length: 'any', tuning: {}, onboarded: PICKS.length > 0 }, ratings: {}, saved: [], started: [], shown: {}, watched: [], channels: {}, nights: [], paths: {}, custom: [], tests: [],
     ...store.get('demo', isObject, {}) })
   const today = () => { const now = new Date(); return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000) }
   let me = load()
@@ -760,6 +878,10 @@ const demoApi = (() => {
     follow: Object.keys(me.channels).filter(id => me.channels[id].rule === 'follow'),
     block: Object.keys(me.channels).filter(id => me.channels[id].rule === 'block'),
   })
+  /** What the videos of a channel usually get, as usual_views() in server/library.py. */
+  const usual = new Map(), perChannel = new Map()
+  for (const v of videos.values()) if (v.channel_id && v.views) perChannel.set(v.channel_id, [...perChannel.get(v.channel_id) ?? [], v.views])
+  for (const [id, n] of perChannel) if (n.length >= 8) { n.sort((a, b) => a - b); usual.set(id, Math.floor((n[(n.length - 1) >> 1] + n[n.length >> 1]) / 2)) }
   async function rank(topics, { n = 60, mine = {}, isCandidate = () => true } = {}) {
     const found = new Map()
     for (const topic of topics) for (const [id, h] of hitsFor(topic)) if (isCandidate(id, h)) found.set(id, { ...found.get(id), [topic.id]: h })
@@ -815,21 +937,49 @@ const demoApi = (() => {
   }
   const publicTest = ({ id, topic, videos: ids }) => ({ id, topic, videos: ids.map(v => { const { id, title, channel } = videos.get(v); return { id, title, channel } }) })
 
+  const fullPaths = () => Object.fromEntries(Object.entries(me.paths).map(([topic, p]) => [topic, { ...p,
+    steps: p.steps.map(s => ({ ...s, videos: s.videos.filter(id => videos.has(id)).map(id => ({ ...videos.get(id), topic })) })).filter(s => s.videos.length) }]).filter(([, p]) => p.steps.length))
+
   return {
     demo: true,
     async state() {
       const topics = allTopics().map(t => ({ id: t.id, name: t.name, group: t.group, custom: Boolean(t.custom), section: t.section, about: t.about, count: t.count ?? hits.get(t.id).size, at: library.at ?? null }))
       return { version: 2, engine: 'Blood', topics, settings: me.settings, collector: null, counts: { videos: videos.size, channels: library.channels.length },
-        actions: { ratings: Object.fromEntries(rated().map(([id, r]) => [id, r.good])), saved: me.saved.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), started: me.started.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), watched: me.watched, channels: me.channels } }
+        actions: { ratings: Object.fromEntries(rated().map(([id, r]) => [id, r.good])), saved: me.saved.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), started: me.started.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), watched: me.watched, channels: me.channels, paths: fullPaths(),
+          nights: me.nights.map(n => ({ ...n, picks: n.picks.filter(p => videos.has(p.id)).map(p => ({ ...videos.get(p.id), ...p })) })).filter(n => n.picks.length) } }
     },
     async feed(ids) {
       const { feeds } = await rank(allTopics().filter(t => ids.includes(t.id)), { mine: personal() })
-      return { at: Date.now() / 1000, feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, feed.map(v => ({ ...videos.get(v.id), ...v }))])) }
+      return { at: Date.now() / 1000, feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, feed.map(v => ({ ...videos.get(v.id), usual: usual.get(videos.get(v.id).channel_id) ?? null, ...v }))])) }
     },
+    // As get_path in server/server.py
+    async pathVideos(id) {
+      const topic = allTopics().find(t => t.id === id) ?? refuse(404, 'That topic doesn’t exist.')
+      const { feeds } = await rank([topic], { n: 300, mine: { per_channel: 40, tuning: { niche: .1, max_views: 1e12 }, block: personal().block } })
+      return { videos: feeds[id].map(({ id: v, score, parts }) => ({ ...videos.get(v), score, parts, topic: id })) }
+    },
+    async path(topic, path) { const { at } = me.paths[topic] ?? { at: Math.floor(Date.now() / 1000) }; delete me.paths[topic]; if (path) me.paths[topic] = { at, ...path }; return keep() },
     async find(text) {
       const words = fold(text).split(/\s+/).filter(Boolean), blocked = new Set(personal().block)
       const score = v => { const title = fold(v.title), rest = fold(v.channel + ' ' + v.snippet); return words.every(w => title.includes(w) || rest.includes(w)) ? 1 + words.filter(w => title.includes(w)).length : 0 }
       return { videos: words.length ? [...videos.values()].filter(v => !blocked.has(v.channel_id)).map(v => [score(v), v]).filter(([n]) => n).sort((a, b) => b[0] - a[0]).slice(0, 40).map(([, v]) => withTopic(v)) : [] }
+    },
+    /** As in server/ask.py. */
+    async ask({ topics: ids, words, min, max }) {
+      const mine = { ...personal(), per_channel: 1e4 }, fits = v => v.secs >= (min ?? 0) && v.secs <= (max ?? Infinity)
+      const own = t => min < 480 ? { ...t, tuning: { ...t.tuning, min_secs: Math.min(min, 180) } } : t
+      const cards = (feed, most) => feed.map(v => ({ ...videos.get(v.id), ...v })).filter(fits).slice(0, most)
+      const { feeds } = await rank(allTopics().filter(t => ids.includes(t.id)).map(own), { n: 1e4, mine })
+      // Words count from their start, as in the server's search.
+      const parts = new Map([...videos.values()].map(v => [v.id, ' ' + fold([v.title, v.channel, v.snippet].join(' ')).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')]))
+      const having = words.map(word => [word, [...videos.keys()].filter(id => fold(word).split(/[^\p{L}\p{M}\p{N}]+/u).every(w => parts.get(id).includes(' ' + w)))]), worth = new Map()
+      for (const [, listed] of having) for (const id of listed) worth.set(id, (worth.get(id) ?? 0) + 1 / Math.log(2 + listed.length))
+      const hits = new Map([...worth.keys()].map(id => videos.get(id)).filter(fits).map(v => [v.id, { ...v, hits: { found: { ranks: [], channel: true } } }]))
+      const { min_secs } = own({}).tuning ?? {}
+      const found = hits.size ? (await getEngine()).rank({ now: Math.floor(Date.now() / 3600000) * 3600, n: 1e4, ...mine, topics: [{ id: 'found', terms: [], by_channel: true }], videos: [...hits.values()],
+        tuning: { ...mine.tuning, niche_views: 50000, max_views: 1e12, ...(min_secs !== undefined && { min_secs }) } }).feeds.found : []
+      return { feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, cards(feed, 200)])), found: cards(found, 1e4).sort((a, b) => worth.get(b.id) - worth.get(a.id)).slice(0, 100).map(withTopic),
+        counts: Object.fromEntries(having.map(([word, listed]) => [word, listed.length])) }
     },
     async taste() {
       const { taste } = await rank([], { mine: personal() })
@@ -840,6 +990,7 @@ const demoApi = (() => {
     async shown(ids) { for (const id of ids) me.shown[id] = [...new Set([...me.shown[id] ?? [], today()])].slice(-30); return keep() },
     async save(id, on) { me.saved = [...(on ? [id] : []), ...me.saved.filter(v => v !== id)]; return keep() },
     async watched(id, on) { if (on) me.started = me.started.filter(v => v !== id); me.watched = [...me.watched.filter(v => v !== id), ...(on ? [id] : [])]; return keep() },
+    async tonight(night, picks) { me.nights = [{ night, picks }, ...me.nights.filter(n => n.night !== night)].slice(0, 30); return keep() },
     async channel(id, rule) { if (rule) me.channels[id] = { rule, name: library.channels.find(c => c.id === id)?.name ?? [...videos.values()].find(v => v.channel_id === id)?.channel }; else delete me.channels[id]; return keep() },
     async settings(changes) { Object.assign(me.settings, changes); keep(); return { settings: me.settings } },
     async addTopic(name) {
@@ -852,7 +1003,7 @@ const demoApi = (() => {
       keep()
       return { topic: { ...topic, at: library.at ?? null } }
     },
-    async deleteTopic(id) { me.custom = me.custom.filter(t => t.id !== id); me.settings.picks = me.settings.picks.filter(p => p !== id); return keep() },
+    async deleteTopic(id) { me.custom = me.custom.filter(t => t.id !== id); delete me.paths[id]; me.settings.picks = me.settings.picks.filter(p => p !== id); return keep() },
     async collect() { refuse(409, 'This demo uses saved videos, so it can’t collect new ones.') },
     async exportLink() { return URL.createObjectURL(new Blob([JSON.stringify({ app: 'Deepcut', version: 2, ...me }, null, 1)], { type: 'application/json' })) },
     async startTest(id) {
@@ -899,7 +1050,7 @@ const state = {
   live: null,              // null until the first answer, then whether the server answered the last time
   topics: [], feeds: {}, feedKey: '',
   settings: { picks: [], length: 'any', tuning: {}, onboarded: false },
-  actions: { ratings: {}, saved: [], started: [], watched: [], channels: {} },
+  actions: { ratings: {}, saved: [], started: [], watched: [], channels: {}, nights: [], paths: {} },
   collector: null, counts: null, engine: '',
   view: 'feed',
   deck: [], shown: 0,      // the feed as drawn; newer rankings wait for the next draw
@@ -922,9 +1073,13 @@ function take(data) {
     started: list(actions.started, isVideo),
     watched: list(actions.watched, id => typeof id === 'string'),
     channels: isObject(actions.channels) ? { ...actions.channels } : {},
+    nights: list(actions.nights, n => isObject(n) && typeof n.night === 'string' && Array.isArray(n.picks) && n.picks.length > 0 && n.picks.every(isVideo)),
+    paths: takePaths(actions.paths),
   }
   state.counts = isObject(data.counts) ? data.counts : null
 }
+const takePaths = paths => Object.fromEntries(Object.entries(isObject(paths) ? paths : {}).filter(([, p]) => isObject(p)).map(([id, p]) => [id, { at: p.at, out: list(p.out, x => typeof x === 'string'),
+  steps: list(p.steps, s => isObject(s) && typeof s.name === 'string').map(s => ({ name: s.name, videos: list(s.videos, isVideo) })).filter(s => s.videos.length) }]).filter(([, p]) => p.steps.length))
 const takeFeeds = feeds => Object.fromEntries(Object.entries(isObject(feeds) ? feeds : {}).map(([id, videos]) => [id, list(videos, isVideo)]))
 
 function remember() {
@@ -952,7 +1107,9 @@ const APPLY = {
   started([id, on], { video } = {}) { state.actions.started = [...(on && isVideo(video) ? [video] : []), ...without(state.actions.started, id)] },
   watched([id, on]) { if (on) APPLY.started([id, false]); state.actions.watched = [...without(state.actions.watched, id), ...(on ? [id] : [])] },
   channel([id, rule], { name } = {}) { if (rule) state.actions.channels[id] = { rule, name }; else delete state.actions.channels[id] },
+  path([topic, path], { full } = {}) { if (path && full) state.actions.paths[topic] = full; else if (!path) delete state.actions.paths[topic] },   // full has the videos, path only their ids
   settings([changes]) { Object.assign(state.settings, changes) },
+  tonight([night], { picks } = {}) { if (picks) state.actions.nights = [{ night, picks }, ...state.actions.nights.filter(n => n.night !== night)].slice(0, NIGHTS) },
   shown() {},              // only the server needs to know
 }
 
@@ -972,7 +1129,7 @@ function change(method, args, info) {
   if (method === 'settings' && earlier) args = [{ ...earlier.args[0], ...args[0] }]
   keep(method, args, info)
   for (const c of same) store.remove(c.key)
-  if (method !== 'settings') state.feedKey = ''           // the same topics now rank differently
+  if (method !== 'settings' && method !== 'path') state.feedKey = ''     // the same topics now rank differently
   remember()
   if (state.live !== false) return sync(method !== 'settings')
 }
@@ -1144,9 +1301,9 @@ function art(id) {
 }
 
 /** Opens in this tab, except in the demo: that can sit inside a frame, where YouTube refuses to open. */
-function linkTo(video) {
+function linkTo(video, at) {
   const open = event => { if (event.type === 'click' || event.button === 1) opened(video) }
-  return { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id), onclick: open, onauxclick: open,
+  return { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id) + (at ? `&t=${Math.floor(at)}s` : ''), onclick: open, onauxclick: open,
     ...(api.demo && { target: '_blank', rel: 'noopener' }) }
 }
 
@@ -1176,6 +1333,7 @@ function askTaste({ id, title, topic }) {
 /** Brings the cards on screen up to date without moving them. */
 function markCards() {
   for (const item of document.querySelectorAll('.grid > li')) item.mark?.()
+  if (state.view === 'learn') screens.learn.update()
 }
 
 /** The reason as a sentence. Opening it shows the numbers behind the rank. */
@@ -1188,10 +1346,15 @@ function reason(video) {
     fill.style.width = Math.min(1, Math.max(0, n)) * 100 + '%'
     return h('div', {}, h('dt', {}, PART_NAMES[name] ?? name), h('dd', {}, h('span', { class: 'meter', 'aria-hidden': 'true' }, fill), n.toFixed(2)))
   })
+  if (typeof video.inside?.substance === 'number') rows.push(h('div', {}, h('dt', {}, 'Substance, from its chapters'), h('dd', {}, video.inside.substance.toFixed(2))))
   if (video.taste) rows.push(h('div', {}, h('dt', {}, 'Your taste'), h('dd', {}, (video.taste > 0 ? '+' : '−') + Math.abs(video.taste).toFixed(2))))
   if (video.seen) rows.push(h('div', {}, h('dt', {}, 'Shown on earlier days'), h('dd', {}, '−' + video.seen.toFixed(2))))
   return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, rows))
 }
+
+const isMoment = m => isObject(m) && typeof m.title === 'string' && m.at >= 0
+/** A link to the minute in the video where a chapter starts. */
+const jump = (video, { at, title }) => h('a', { class: 'jump', ...linkTo(video, at), 'aria-label': `Play from ${clock(at)}: ${title}` }, h('b', {}, clock(at)), h('bdi', {}, title))
 
 const icons = { Good: 'good', Save: 'save', 'Not for me': 'bad' }
 /** An icon and its word. In the grid the word is left out, and shows as a tooltip. */
@@ -1264,6 +1427,7 @@ function card(video, { large = false, inSaved = false } = {}) {
     h('p', { class: 'meta' }, h('span', { class: 'sr' }, `Length ${clock(video.secs)}. `),
       // The name stands apart, so one in Arabic or Hebrew can't reorder the numbers after it.
       video.channel && h('bdi', {}, video.channel), facts && video.channel ? ', ' + facts : facts),
+    isMoment(video.inside?.moment) && jump(video, video.inside.moment),
     reason(video),
     h('div', { class: 'acts' }, large && h('a', { class: 'watch', ...linkTo(video), 'aria-label': 'Play: ' + title }, icon('play'), 'Play'), good, !inSaved && hide, save, more), seen)
   item.append(article)
@@ -1463,9 +1627,282 @@ screens.saved = {
 }
 </script>
 <script>
+// Chooses tonight's record. Pure functions: ranked feeds and earlier nights in, one video out.
+//
+// The feed's score says how good a video is for its topic. One pick a night asks for more: it has to stand on its own, fit an
+// evening, and not repeat last week. So judge() adds a few small numbers to the score, and each can be read in `judged`.
+
+const SITTING = [900, 5400]                  // seconds that suit one evening, when no length is chosen
+const WEIGHT = {
+  pitch: -.15,                               // it mostly shows or sells something
+  standing: .06,                             // it did better or worse than its channel usually does
+  rest: -.2,                                 // its topic was last night's; half of that the night before, and so on
+  channel: -.15,                             // its channel was among the last 10 picks
+  alike: -.3,                                // times the share of title words it has in common with a recent pick
+  topics: .1, lengths: .05,                  // what earlier nights taught, at most this much up or down
+}
+
+// Titles
+
+const isYear = n => n >= 1900 && n <= 2100
+const UNIT = /\b(part|pt|lecture|lec|episode|ep|session|chapter|ch|week|day|module|unit|lesson|class|video|series|vol|volume)s?(?:[\s.#-]{0,3}(\d+(?:\.\d+)?)(?![\d.]*[a-z])|\s+([ivx]+)\b)/gi
+const COUNTED = [
+  /^\s*#?(\d{1,3})(?:\s*[-–—:|]|\.\s)/,      // 19 - Optimizers
+  /\b(\d{1,2}) of \d{1,2}\b/i,               // 2 of 11
+  /\((\d{1,2})\)\s*(?:[:|–—-]|$)/,           // Inference (12): Reward models
+  /\s[-–—]\s?(\d{1,2})\s*$/,                 // Compiler design -18
+  /[a-z]\s(?:[-–—]\s)?(\d{1,2})\s[-–—]\s/i,  // Graphics 17 - Shaders, An OS - 2 - Reading
+  /(?<!apollo|voyager|gemini|pioneer|python|java|postgres|postgresql|windows|linux|top)\s(\d{1,2}):\s/i,    // From scratch 5: Scaling
+  /(?<![\d:.,-])\b(0\d{1,2})\b(?![:.,-])/,     // Source dive 005
+  /\b(\d{1,2}\.\d{1,2})\s*[:–—-]/,           // Distributed systems 6.2: Raft
+]
+/** Whether a title says that other videos come before this one. The first of a series is fine, and so is a late podcast episode. */
+function isLaterPart(title) {
+  const isLater = n => !/^(0*[01](\.0?[01])?|i)$/i.test(n) && !isYear(+n)
+  const numbers = [...title.matchAll(UNIT)].filter(m => !(/^ep/i.test(m[1]) && +m[2] > 20)).map(m => m[2] ?? m[3])
+  const tag = title.match(/(?:^|[\s(])#(\d{1,3})\b/)?.[1]
+  if (tag && +tag <= 30) numbers.push(tag)
+  // "Part 1 of 3" and "3.1, part 1" name a first part: what the words say wins over other numbers.
+  if (!numbers.length) numbers.push(...COUNTED.map(shape => title.match(shape)?.[1]).filter(Boolean))
+  return numbers.some(isLater) || /(?<![Ww]ar|WAR)\s(II|III|IV|VI{0,3})(?=\s*(?:$|[(:|–—-]))/.test(title)
+}
+
+/** Whether a title sounds like a product demo, an announcement or a question round, more than a video to spend an evening on. */
+const isPitch = title => /\b(demo|for sale|announce(s|d|ment)?|introducing|launch(es|ed)?|webinar|promo|trailer|teaser|ama|q ?& ?a|live ?stream|unboxing|asmr|all[- ]hands)\b/i.test(title)
+
+const telling = title => new Set(title.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])
+function alike(a, b) {
+  const [x, y] = [telling(a), telling(b)], common = [...x].filter(w => y.has(w)).length
+  return common / (Math.min(x.size, y.size) || 1)
+}
+
+// Earlier nights
+
+const sizeOf = secs => secs < 1800 ? 'short' : secs < 3600 ? 'medium' : 'long'
+/** What earlier nights say about topics and lengths: {topics: {id: -1..1}, lengths: {size: -1..1}}. outcome(pick): -1..1. */
+function lessons(nights, outcome) {
+  const sums = { topics: {}, lengths: {} }
+  for (const { picks } of nights) picks.forEach((p, i) => {
+    const said = i < picks.length - 1 ? -.5 : outcome(p)        // the earlier of two was swapped away
+    for (const [kind, key] of [['topics', p.topic], ['lengths', sizeOf(p.secs)]]) {
+      const row = sums[kind][key] ??= [0, 0]
+      row[0] += said
+      row[1]++
+    }
+  })
+  // Three imaginary neutral nights, so one good or bad evening moves little.
+  for (const kind of Object.values(sums)) for (const key in kind) kind[key] = kind[key][0] / (kind[key][1] + 3)
+  return sums
+}
+
+// Choosing
+
+/** How often a video is played, compared with what its channel usually gets: -1 to 1, 0 when that isn't known. */
+function standing(v, now = Date.now() / 1000) {
+  if (!v.usual || !v.views) return 0
+  const x = Math.max(-1, Math.min(1, Math.log2(v.views / v.usual) / 3))
+  return x < 0 && now - v.published_at < 90 * 86400 ? 0 : x     // a new video has not had its views yet
+}
+
+/** The numbers that are added to the feed's score. */
+function judge(v, used, learned, now) {
+  const last = used.findIndex(p => p.topic === v.topic), recent = used.slice(0, 10)
+  return {
+    pitch: isPitch(v.title) ? WEIGHT.pitch : 0,
+    standing: WEIGHT.standing * standing(v, now),
+    rest: last < 0 ? 0 : WEIGHT.rest / 2 ** last,
+    channel: v.channel_id && recent.some(p => p.channel_id === v.channel_id) ? WEIGHT.channel : 0,
+    alike: WEIGHT.alike * Math.max(0, ...recent.map(p => alike(v.title, p.title))),
+    topics: WEIGHT.topics * (learned.topics[v.topic] ?? 0),
+    lengths: WEIGHT.lengths * (learned.lengths[sizeOf(v.secs)] ?? 0),
+  }
+}
+
+/** The best video for one night, or undefined. nights: the earlier picks, newest first. */
+function chooseRecord(feeds, topics, nights, { length = 'any', isFree = () => true, outcome = () => 0, now } = {}) {
+  const used = nights.flatMap(n => [...n.picks].reverse()), ids = new Set(used.map(p => p.id)), learned = lessons(nights, outcome)
+  const best = new Map()
+  for (const topic of topics) (feeds[topic] ?? []).forEach((v, i) => {
+    if (ids.has(v.id) || !isFree(v)) return
+    const judged = judge({ ...v, topic }, used, learned, now), worth = Object.values(judged).reduce((sum, x) => sum + x, v.score)
+    if (!(best.get(v.id)?.worth >= worth)) best.set(v.id, { ...v, topic, place: i + 1, judged, worth })
+  })
+  const pool = [...best.values()].sort((a, b) => b.worth - a.worth || (a.id < b.id ? -1 : 1))
+  const suits = length === 'any' ? v => v.secs >= SITTING[0] && v.secs <= SITTING[1] : v => LENGTHS[length].test(v.secs)
+  const whole = v => !isLaterPart(v.title)
+  return pool.find(v => whole(v) && suits(v)) ?? pool.find(whole) ?? pool[0]
+}
+</script>
+<script>
+// Tonight's record: one video a night, and the case for it. pick.js chooses it, and the case is made here, both from the ranked feeds, so the demo works the same way.
+// What was picked is kept with the case as it was made that night, because a video leaves the feeds once it is opened.
+
+const MORNING = 4                            // a night lasts until this hour, so a late one doesn't change under your hands
+const NIGHTS = 30                            // kept, as in server/library.py
+
+/** The night it is now, as "2027-01-02". */
+function nightOf(at = Date.now()) {
+  const date = new Date(at)
+  date.setHours(date.getHours() - MORNING)
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+}
+
+// The case
+
+const OLD = 7                                // years; until then age speaks for a video that lasted, from then on against it
+
+function inWords(secs) {
+  const mins = Math.max(1, Math.round(secs / 60)), hours = Math.floor(mins / 60)
+  return hours ? count(hours, 'hour') + (mins % 60 ? ' ' + count(mins % 60, 'minute') : '') : count(mins, 'minute')
+}
+
+/** {reasons, catch}: up to four true sentences for a video from a feed, the personal ones first, and the best one against it. */
+function makeCase(v, topic, now = Date.now() / 1000) {
+  const has = phrase => v.why?.some(w => w.startsWith(phrase)), parts = v.parts ?? {}, channel = v.channel || 'its channel'
+  const years = typeof v.published_at === 'number' ? Math.floor((now - v.published_at) / 86400 / 365 + .01) : 0
+  const word = v.why?.map(w => w.match(/^shares "(.+)" with/)?.[1]).find(Boolean)
+  const moment = v.inside?.moment        // a chapter's title, so it never says what is said there
+  const reasons = [
+    has('from a channel you follow') && `You follow ${channel}.`,
+    has('from a channel you liked') && `You liked other videos from ${channel}.`,
+    word && `Its title has “${word}” in it, like other videos you liked.`,
+    has('a length you often like') && 'It has a length you often like.',
+    typeof moment?.title === 'string' && moment.at >= 0 && `It has a chapter called “${moment.title.slice(0, 120)}”, at ${clock(moment.at)}.`,
+    topic.count > 1 && v.place <= 10 && (v.place === 1 ? `Of the ${topic.count.toLocaleString('en')} videos Deepcut has for ${topic.name}, it ranks first for you.`
+      : `It is number ${v.place} of the ${topic.count.toLocaleString('en')} videos Deepcut has for ${topic.name}.`),
+    has('from a channel about this topic') && `${v.channel || 'Its channel'} makes many videos about this, so it is not a one-off.`,
+    standing(v, now) >= 1 / 3 && `It has ${(v.views / v.usual).toFixed(v.views / v.usual < 3 ? 1 : 0)} times the views that ${channel} usually gets.`,
+    v.views < 15000 && `It has only ${viewCount(v.views)}, so it is easy to miss.`,
+    parts.lasting >= 1 && years >= 1 && years < OLD && `It is ${count(years, 'year')} old, and nothing in its title ties it to the news of that time.`,
+    v.secs >= 2700 ? `${inWords(v.secs)} leaves room to go deep.` : v.secs >= 1500 && `${inWords(v.secs)} is enough for some detail, and short enough for one evening.`,
+  ].filter(Boolean).slice(0, 4)
+  if (!reasons.length) reasons.push(`It is the best one left for ${topic.name} that you have not had here yet.`)
+  const against = [
+    parts.hype > 0 && 'Its title sounds a bit like an advert.',
+    parts.match < 1 && `Its title does not mention ${topic.name}, so it may be about something close to it.`,
+    isLaterPart(v.title) && 'It is part of a series, so you may miss what came before.',
+    v.secs > SITTING[1] && `It takes ${inWords(v.secs)}. You may need two evenings.`,
+    years >= OLD && `It is ${count(years, 'year')} old, so some details may be out of date.`,
+    v.views < 1000 && `Only ${viewCount(v.views)} means that few people have tried it.`,
+    v.secs >= 3600 && `It takes ${inWords(v.secs)}, so start early.`,
+  ].find(Boolean)
+  return { reasons, catch: against || null }
+}
+
+/** What the video says about itself, when that is more than links and credits. */
+function ownWords(snippet) {
+  const text = (snippet ?? '').trim()
+  return text.length >= 60 && !/https?:|www\.|©|#\w/i.test(text) ? text.replace(/\s*\.\.\.$/, '…') : ''
+}
+
+// The screen
+
+const tonights = () => state.actions.nights.find(n => n.night === nightOf())
+const earlier = () => state.actions.nights.filter(n => n.night < nightOf())
+/** Drawn for noon, so no time zone can move it to another day. */
+const nightName = night => new Date(night + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+
+/** What came of an earlier pick, from -1 to 1. Nothing at all says a little too, because a pick is only made when this screen is opened. */
+function outcome({ id }) {
+  const rating = state.actions.ratings[id]
+  return rating === true ? 1 : rating === false ? -1 : isWatched(id) || isStarted(id) || state.actions.saved.some(v => v.id === id) ? .5 : -.25
+}
+
+/** Picks a video for tonight and keeps it. before: the pick that it takes the place of. */
+function pickTonight(before) {
+  const { ratings, channels, saved } = state.actions
+  const isFree = v => !(v.id in ratings) && !isWatched(v.id) && !isStarted(v.id) && channels[v.channel_id]?.rule !== 'block' && !saved.some(s => s.id === v.id)
+  const video = chooseRecord(state.feeds, state.settings.picks.filter(topicOf), state.actions.nights, { length: state.settings.length, isFree, outcome })
+  if (!video) return false
+  keepTonight([...(before ? [before] : []), { ...video, ...makeCase(video, topicOf(video.topic)) }])
+  return true
+}
+
+function keepTonight(picks) {
+  change('tonight', [nightOf(), picks.map(p => ({ id: p.id, topic: p.topic, reasons: p.reasons, catch: p.catch ?? null }))], { picks })
+}
+
+screens.tonight = {
+  draw() {
+    $('title').textContent = 'Tonight’s record'
+    document.body.className = ''
+    this.shown = ''
+    if (!state.settings.picks.length) return $('view').replaceChildren(emptyState('No topics picked.', 'Pick at least one, and Deepcut chooses a video from them every night.', 'Pick topics', () => show('topics')), crate())
+    if (!tonights()) {
+      // Another tab can have picked already, so this waits for the server unless that is off.
+      const isReady = state.live === false || (state.live && state.feedKey === feedKey())
+      if (!isReady) return $('view').replaceChildren(loading('Choosing tonight’s record.'))
+      if (!pickTonight()) return $('view').replaceChildren(emptyState('Nothing to pick from tonight.', state.live ? 'You have been through the best of your topics. More topics help.' : 'This browser has no saved feed for your topics yet.', 'Pick topics', () => show('topics')), crate())
+      drawSide()
+    }
+    const { night, picks } = tonights(), video = picks.at(-1)
+    this.shown = night + video.id
+    document.body.className = `band ink-${inkOf(video.topic)}`
+    $('view').replaceChildren(h('ul', { class: 'grid lead tonight' }, record(video, picks)), crate())
+  },
+  /** A new night, or another tab picked first. Otherwise the page stays as it is. */
+  update() {
+    const now = tonights()
+    if (!now || this.shown !== now.night + now.picks.at(-1).id) return this.draw()
+    markCards()
+  },
+}
+
+function record(video, picks) {
+  const item = h('li'), { id, title } = video, topic = topicOf(video.topic)
+  item.video = video
+  const facts = [inWords(video.secs), viewCount(video.views), age(video.published_at)].filter(Boolean).join(', ')
+  const quote = ownWords(video.snippet), ends = h('p', { class: 'ends' })
+  const save = toggle('Save', title, () => state.actions.saved.some(v => v.id === id), on => { change('save', [id, on], { video }); drawSide() })
+  const swap = picks.length < 2 && button('Pick another', () => {
+    if (!pickTonight(video)) return say('There is nothing else to pick from tonight.')
+    const redraw = () => { screens.tonight.draw(); $('title').focus({ preventScroll: true }) }
+    redraw()
+    say('Here is another one. That was the only swap for tonight.', { actions: [['Undo', () => { keepTonight([video]); redraw() }]] })
+  })
+  item.append(h('article', {}, tile(video, { large: true }),
+    h('h2', {}, h('a', { ...linkTo(video), dir: 'auto' }, title)),
+    h('p', { class: 'meta' }, video.channel && h('bdi', {}, video.channel), facts && video.channel ? ', ' + facts : facts),
+    h('div', { class: 'case' },
+      h('h3', {}, 'Why this one'),
+      h('ul', {}, (video.reasons ?? []).map(text => h('li', { dir: 'auto' }, text))),
+      video.catch && h('p', {}, h('b', {}, 'The catch: '), video.catch)),
+    h('div', { class: 'acts' }, h('a', { class: 'watch', ...linkTo(video), 'aria-label': 'Play: ' + title }, icon('play'), 'Play'), save, swap),
+    ends),
+  quote && h('blockquote', { dir: 'auto' }, h('p', {}, quote), h('footer', {}, 'From its description')))
+  item.mark = () => {
+    save.mark()
+    if (swap) swap.hidden = isWatched(id) || isStarted(id)
+    ends.textContent = isWatched(id) ? 'You finished this one. The next record comes tomorrow.' : isStarted(id) ? 'You started this one. It also waits under Continue watching.'
+      : `Play it now and it ends at ${when(Date.now() / 1000 + video.secs)}.`
+  }
+  item.mark()
+  return item
+}
+
+/** The records of earlier nights. */
+function crate(all = false) {
+  const nights = earlier(), FEW = 6
+  const box = h('section', { class: 'shelf crate', 'aria-labelledby': 'crate-title', hidden: !nights.length })
+  box.append(h('h2', { id: 'crate-title' }, 'Earlier nights'),
+    h('ul', {}, nights.slice(0, all ? undefined : FEW).map(({ night, picks }) => {
+      const v = picks.at(-1), rating = state.actions.ratings[v.id]
+      const said = rating === true ? 'You liked it' : rating === false ? 'Not for you' : isWatched(v.id) ? 'Watched' : isStarted(v.id) ? 'Started' : ''
+      return h('li', {}, tile(v), h('div', {}, h('p', { class: 'meta' }, nightName(night) + (said && ', ' + said.toLowerCase())),
+        h('h3', {}, h('a', { ...linkTo(v), dir: 'auto' }, v.title)), h('p', { class: 'meta' }, h('bdi', {}, v.channel))))
+    })),
+    !all && nights.length > FEW ? button(`Show all ${nights.length}`, () => { const next = crate(true); box.replaceWith(next); next.querySelector('h3 a').focus({ preventScroll: true }) }) : '')
+  return box
+}
+</script>
+<script>
 // Find: searches everything Deepcut has collected, also videos that are not in the feed.
 
 const MOST_FOUND = 40      // the server sends no more than this
+
+/** Chapters about the words, each a link to its minute. */
+const momentList = moments => h('section', { class: 'moments' }, h('h2', {}, 'Inside the videos'),
+  h('ul', {}, moments.map(m => h('li', {}, jump(m.video, m), h('p', { class: 'meta' }, h('bdi', {}, m.video.title), m.video.channel && ', ', m.video.channel && h('bdi', {}, m.video.channel))))))
 
 screens.find = {
   draw() {
@@ -1484,11 +1921,11 @@ screens.find = {
       }
       if (!results.querySelector('.grid')) results.replaceChildren(loading('Searching.'))
       try {
-        const videos = list((await api.find(text)).videos, isVideo)
+        const answer = await api.find(text), videos = list(answer.videos, isVideo), moments = list(answer.moments, m => isMoment(m) && isVideo(m.video))
         if (mine !== turn) return
         about.textContent = !videos.length ? '' : videos.length < MOST_FOUND ? `${count(videos.length, 'video')} for “${text}”` : `The ${MOST_FOUND} best matches for “${text}”`
-        results.replaceChildren(videos.length ? h('ul', { class: 'grid' }, videos.map(v => card(v)))
-          : emptyState(`Nothing for “${text}”.`, 'Try fewer or other words. To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics')))
+        results.replaceChildren(...moments.length ? [momentList(moments)] : [], videos.length ? h('ul', { class: 'grid' }, videos.map(v => card(v)))
+          : moments.length ? '' : emptyState(`Nothing for “${text}”.`, 'Try fewer or other words. To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics')))
       } catch (error) {
         if (mine !== turn) return
         about.textContent = ''
@@ -1499,6 +1936,900 @@ screens.find = {
     $('view').replaceChildren(field('Search all videos', 'Find', run, input, { role: 'search' }), about, results)
     run()
   },
+}
+</script>
+<script>
+// Reads a request in plain words, like "45 minutes, funny, while I eat", and chooses three videos for it.
+// Pure functions. Every rule is a word list that can be read, so a pick can always say what it was picked for.
+
+const SECTIONS = { comedy: 0, 'while-you-eat': 0, history: 0 }
+const MAKING = { woodworking: 1, electronics: 1, 'bread-baking': 1, cooking: .9, 'watch-repair': .9, synthesizers: .7, 'film-making': .7, 'type-and-design': .7 }
+
+/** asked: what people write. topics: how well each topic fits, where * is every topic that is no section.
+    title: words in a title or channel name that show it fits. why: the reason on a card when its topic is what fits. Without
+    one the card names the topic, because that is all that is known. */
+const MOODS = {
+  cheer: { label: 'to cheer you up', why: 'is there to entertain', not: 'may not be that cheerful', topics: { comedy: 1, 'while-you-eat': .6 },
+    asked: /\b(cheer(ing)? (me|us) up|(feel(ing)?|im|am) (so |really |a bit |very )*(sad|down|low|lonely|upset|blue)|sad|bad day|rough (day|week|time)|heartbroken)\b/g },
+  funny: { label: 'funny', why: 'is from a comedy channel', not: 'may not be funny', topics: { comedy: 1 }, title: /\b(funny|funniest|comedy|hilarious|jokes?|stand-?up|sketch|parody|humou?r)\b/,
+    asked: /\b(funny|funnier|fun|laugh(s|ing|ter)?|hilarious|comedy|comedies|comedians?|jokes?|silly|humou?r(ous)?|goofy|witty|stand-? ?up|sketch(es)?)\b/g },
+  eat: { label: 'good while you eat', why: 'is easy to follow while you eat', not: 'may need your full attention', topics: { 'while-you-eat': 1, comedy: .7, history: .4 },
+    asked: /\b((while|when|as) (i|we|im|i am|we are|were) (eat|eating|have|having|am eating)( (my |our |some |a )?(lunch|dinner|breakfast|brunch|supper|food|meal|snack))?|(while|during|when) eating|(im|i am|were|we are) (eating|hungry|having)( alone| (lunch|dinner|breakfast))?|(?<=^ |, )(lunch|dinner|breakfast)( ?time| break)?|(with|over|during|for|at|to) (my |our |a |the )?(lunch|dinner|breakfast|brunch|supper|meal|snack)( ?time| break)?|(lunch|dinner|breakfast|meal) ?(time|break)|eating (lunch|dinner|breakfast))\b/g },
+  calm: { label: 'calm', not: 'may not be that calm', topics: { 'watch-repair': .7, woodworking: .65, 'bread-baking': .65, 'while-you-eat': .5, synthesizers: .5, 'planets-and-space': .5, history: .4 },
+    title: /\b(relax(ing)?|calm(ing)?|no talking|sleep|bedtime|quiet|peaceful|ambient|walk(ing)?|train|cozy|cosy|soothing|silent|restor(ing|ation))\b/,
+    asked: /\b(calm(ing|er)?|relax(ed|ing)?|chill(ed|ing)?|cozy|cosy|peaceful|quiet|(to )?(fall asleep|sleep)( to)?|(before|in) bed|bed ?time|unwind|wind(ing)? down|soothing|stress(ed|ful)?|anxious|anxiety|gentle|slow|no talking)\b/g },
+  easy: { label: 'easy to follow', why: 'is easy to follow', not: 'may need your full attention', topics: { 'while-you-eat': 1, comedy: .8, history: .4 },
+    asked: /\b(easy|light|light ?hearted|lazy|tired|exhausted|brain ?dead|hungover|sick|mindless|background|entertain(ing|ment|ed)?|after work|(while|when) (i|we|im) (am )?(cook|clean|drive|walk|run|exercise|work out|commute|draw|knit|iron)(ing)?|(while|when) (i |im )?(do|doing) (the |my |some )?(dishes|laundry|chores|cleaning))\b/g },
+  learn: { label: 'to learn from', not: 'may not teach you much', topics: { '*': 1, history: .8, 'while-you-eat': .6, comedy: .2 }, title: /\b(lecture|explained|introduction|course|lesson|tutorial)\b/,
+    asked: /\b(learn|(?<!(deep|machine|reinforcement) )learning|educational|education|teach( me| us)?|smart(er)?|informative|useful|explain(s|ed|er)?|knowledge|lectures?|study(ing)?|productive)\b/g },
+  deep: { label: 'deep', not: 'may not go very deep', topics: { '*': .8, history: .4 }, title: /\b(lecture|seminar|internals|deep dive|advanced|theory|proof|in depth|keynote)\b/,
+    asked: /\b(deep dives?|(deep(er)?|hard|heavy)(?! (learning|sea|space|ocean|drives?|metal|work))|challeng(e|ing)( me)?|serious|focus(ed)?|concentrate|technical|in depth|dense|nerdy|hardcore|advanced|thought ?provoking|mind ?bending|makes? me think)\b/g },
+  curious: { label: 'surprising', not: 'may not surprise you', topics: { 'history-of-technology': .5, 'planets-and-space': .5, evolution: .5, linguistics: .5, 'ancient-history': .5, 'while-you-eat': .5, history: .5 },
+    title: /\b(weird(est)?|strange(st)?|myster(y|ies|ious)|secrets?|unsolved|unexplained|unexpected|accident(al|ally)?|impossible|bizarre|surprising(ly)?)\b/,
+    asked: /\b(curious|curiosity|interesting|fascinating|surpris(e|es|ing)( me)?|weird|strange|bizarre|bored|random|mind ?blow(ing|n)|unexpected|unusual)\b/g },
+  story: { label: 'a good story', not: 'may not tell a story', topics: { history: 1, 'history-of-technology': .9, 'ancient-history': .9, 'while-you-eat': .6 },
+    title: /\b(story|stories|documentary|rise and fall|journey|hunt(ing)?|adventure|expedition|tale)\b/,
+    asked: /\b(stor(y|ies)|documentar(y|ies)|gripping|binge|dramatic|adventures?|epic)\b/g },
+  dark: { label: 'dark', not: 'may not be that dark', topics: { history: .3 }, title: /\b(horror|haunt(ed|ing)?|ghosts?|murder(s|ed|er)?|dark(est)?|creepy|terrif(ying|ied)|curse[ds]?|witch(es)?|plague|disasters?|massacre|execution|torture|nightmare)\b/,
+    asked: /\b(scary|spooky|creepy|horror|dark(er)?(?! (ages?|matter|energy))|eerie|disturbing)\b/g },
+  beginner: { label: 'for beginners', not: 'may not be for beginners', topics: {}, title: /\b(beginners?|introduction|intro|basics|getting started|101|for everyone|from zero|simply)\b/,
+    asked: /\b((for |im |like im )?(a |an |absolute |complete |total )*beginners?([ -]friendly)?|intro(duction)?|basics|newbie|like im (5|five)|from zero)\b/g },
+  beautiful: { label: 'beautiful to look at', not: 'may not be that beautiful', topics: { 'film-making': .5, 'type-and-design': .5, 'planets-and-space': .5, 'while-you-eat': .5 }, title: /\b(beautiful|cinematic|scenic|stunning|landscapes?|4k|8k|hdr|aerial)\b/,
+    asked: /\b((visually |really )?(beautiful|stunning|gorgeous|cinematic|scenic|pretty(?= (video|thing|place|picture)))|eye candy)\b/g },
+  make: { label: 'makes you want to build something', not: 'may not show anything being made', topics: MAKING, title: /\b(build(ing)?|making|made|from scratch|how to make|restor(ing|ation)|handmade|diy)\b/,
+    asked: /\b(inspir(e|es|ed|ing|ation)( me)?|creative|(make|build) something|hands ?-?on|diy|craft(s|y)?)\b/g },
+}
+
+const TEENS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, ninety: 90 }
+const N = `(\\d+(?:\\.\\d+)?|${Object.keys(TEENS).join('|')})`
+const number = text => Number(text) || text.split(/[ -]/).reduce((sum, word) => sum + (TEENS[word] ?? 0), 0)
+const HOURS = '(?:hours?|hrs?|h)', MINS = '(?:minutes?|mins?|m)'
+const ENDLESS = 5 * 3600                   // as MAX_SECS in server/rank.py
+
+const IGNORED = new Set(`a about actually after again all also am an and any anything are around as at available be because been before between bit but by can cant could
+  days do doing dont during else episode episodes even ever feel feeling few find for free from get getting give go going gonna good got great had has have havent having hello help her here hey hi
+  him his home how i id idea if ill im in into is isnt it its ive just kind kinda know let lets like little look looking lot lots made make maybe me minutes mood more most much must my myself need
+  nice no not nothing now of off ok okay on one or other our out over perfect pick play please pls put quite rather really recommend right should show so some somebody someone something
+  sort spare suggest sure thanks that the their them then there these they thing things think this those time to today tonight too topic topics tv type up us use very vid video videos
+  vids wanna want was watch watched watching way we weekend well were what whats when where which while who will with without would yes you your youtube yet best seen morning evening afternoon night haven
+  only did does didnt why work works working worth vs versus episode company alone anyone whatever movie vlog vlogs podcast podcasts talk talks am pm now while until till tell thats mins min hour hours minute sit stuff content clip clips film films movie movies`.split(/\s+/))
+
+/** Names for the same thing. The first stands for all of them. */
+const ALIASES = [['ww2', 'wwii', 'world war (?:2|two|ii)', 'second world war'], ['ww1', 'wwi', 'world war (?:1|one|i)', 'first world war'], ['ai', 'artificial intelligence'], ['ml', 'machine learning'],
+  ['rl', 'reinforcement learning'], ['postgres', 'postgresql'], ['fine-tuning', 'fine ?tuning', 'finetuning']]
+const SPELLED = { ww2: ['ww2', 'wwii', 'world war two', 'world war ii', 'second world war'], ww1: ['ww1', 'wwi', 'world war one', 'world war i', 'first world war'], ai: ['ai', 'artificial intelligence'],
+  ml: ['ml', 'machine learning'], rl: ['rl', 'reinforcement learning'], postgres: ['postgres', 'postgresql'] }
+
+/** Lower case without accents and apostrophes, so "I'm" and "im" are one word. */
+const plain = text => String(text ?? '').normalize('NFKD').replace(/[\u0300-\u036f'’‘]/g, '').toLowerCase()
+const stem = word => word.length > 3 ? word.replace(/(?<=[^aeiou])ies$/, 'y').replace(/(?<=[^su])s$/, '') : word
+const wordsOf = text => plain(text).match(/[\p{L}\p{M}\p{N}+#]+/gu) ?? []
+
+/** Writes every length as "<number> min". */
+function inMinutes(text) {
+  const all = (pattern, minutes) => { text = text.replace(new RegExp(`(?<![\\p{L}\\d.])${pattern}(?![\\p{L}\\d])`, 'gu'), (...found) => ` ${Math.round(minutes(...found.slice(1)))} min `) }
+  text = text.replace(/(\d),(\d)/g, '$1.$2').replace(/½|1⁄2/g, '.5').replace(/\b(twenty|thirty|forty|fourty|fifty)[ -](one|two|three|four|five|six|seven|eight|nine)\b/g, number)
+  all(`three[ -]quarters of an hour`, () => 45)
+  all(`(?:a )?quarter (?:of )?an hour`, () => 15)
+  all(`${N}(?: ${HOURS})? and a half(?: ${HOURS})?`, n => number(n) * 60 + 30)
+  all(`(?:a )?half(?:[ -]an?)?[ -]hour`, () => 30)
+  all(`(?:a )?couple (?:of )?hours`, () => 120)
+  all(`${N}[ -]?${HOURS}(?: and)? ?${N}[ -]?${MINS}?`, (h, m) => number(h) * 60 + number(m))
+  text = text.replace(new RegExp(`\\b${N} ?(-|–|to|or) ?${N}[ -]?${HOURS}\\b`, 'g'), (_, a, to, b) => `${number(a) * 60} - ${number(b) * 60} min `)
+  all(`${N}[ -]?${HOURS}`, n => number(n) * 60)
+  text = text.replace(new RegExp(`\\b${N}(?: min)? ?(-|–|to|or|and) ?${N}[ -]?${MINS}\\b`, 'g'), (_, a, to, b) => `${number(a)} - ${number(b)} min `)
+  all(`${N}[ -]?${MINS}`, number)
+  return text.replace(/ +/g, ' ')
+}
+
+/** What a request asks for: {time, moods, notMoods, topics, words, not, order}. time is {min, max, goal, label}, in seconds. */
+function understand(request, topics = []) {
+  let text = ` ${ALIASES.reduce((text, [word, ...others]) => text.replace(new RegExp(`\\b(?:${others.join('|')})\\b`, 'g'), word), inMinutes(plain(request).replace(/[“”"!?;()]/g, ' ').replace(/\s+/g, ' ')))} `
+    .replace(/\bwatch(?= (?:repair|restor|mak|servic|movement))/g, 'watches')      // the kind on a wrist
+  const wish = { any: false, withKids: false, time: null, moods: [], notMoods: [], topics: [], words: [], not: [], order: null }
+  /** Takes a phrase out of the text, so nothing else reads it again. */
+  const take = (pattern, run) => { text = text.replace(pattern, (...found) => run(...found) === false ? found[0] : ' , ').replace(/ +/g, ' ') }
+  const time = (min, max, label, goal) => () => { wish.time ??= { min: min * 60, max: Math.min(ENDLESS, max * 60), goal: goal && goal * 60, label } }
+
+  take(/(?:between )?\b(\d+) - (\d+) min\b/g, (_, a, b) => time(Math.min(a, b), Math.max(a, b), `${Math.max(a, b) < 60 ? Math.min(a, b) : duration(Math.min(a, b) * 60)} to ${duration(Math.max(a, b) * 60)}`)())
+  take(/\b(?:under|less than|at most|max|maximum|up to|(?:no|not|nothing|never|isnt|dont want(?: it| anything)?)(?: any)? (?:more than|longer than|over|above)|shorter than|below|within) (\d+) min\b|\b(\d+) min (?:or less|or under|or shorter|max|maximum|tops|at most)\b/g,
+    (_, a, b) => time(0, a ?? b, `at most ${duration((a ?? b) * 60)}`)())
+  take(/\b(?:over|more than|at least|longer than|above|minimum) (\d+) min\b|\b(\d+) min ?(?:or more|or longer|plus|\+|at least|minimum)/g, (_, a, b) => time(a ?? b, 300, `at least ${duration((a ?? b) * 60)}`)())
+  take(/(?:\b(?:about|around|roughly|exactly|like|maybe|only|just) )?\b(\d+) min\b/g, (_, n) => time(n * .6, n * 1.1, `about ${duration(n * 60)}`, Number(n))())
+
+  // Said with "not", but asking for something
+  const wants = mood => () => { if (!wish.moods.includes(mood)) wish.moods.push(mood) }
+  take(/\bshort and sweet\b/g, time(0, 15, 'short'))
+  take(/\b(?:not|nothing|isnt) (?:too |very |that |so )*long\b/g, time(0, 25, 'not too long'))
+  take(/\b(?:not|nothing|isnt) (?:too |very |that |so )*short\b/g, time(20, 300, 'not too short'))
+  take(/\b(?:not|nothing|isnt) (?:too |very |that |so )*(?:heavy|serious|hard|deep|complicated|difficult|intense|technical|demanding)\b|\b(?:dont|do not|cant|cannot) (?:want to |wanna |have to |need to )?(?:think|focus|concentrate)(?: (?:too )?(?:much|hard))?\b|\bwithout thinking\b|\blong (?:day|week|shift)\b/g, wants('easy'))
+  take(/\b(?:not|nothing|isnt) (?:too |very |that |so )*boring\b/g, wants('curious'))
+  take(MOODS.calm.asked, found => /no talking/.test(found) ? wants('calm')() : false)
+  take(/\b(?:have|havent|not)(?: i| ive)?(?: \w+)? (?:seen|watched)(?: (?:yet|before))?\b|\b(?:not|im not|no) (?:sure|idea|clue)\b|\bnew to me\b/g, () => {})
+
+  // Where and with whom. That is not what the video should be about.
+  take(/\bwith (?:my |our |the |some |a )?(?:\w+ )?(?:kids?|children|child|son|daughter|toddler|nephew|niece)\b/g, () => { wish.withKids = true; wants('easy')() })
+  take(/\bwith (?:my |our |the |some |a )?(?:girlfriend|boyfriend|gf|bf|wife|husband|partner|fianc\w+|friends?|family|parents|mum|mom|dad|mother|father|brother|sister|roommates?|flatmates?|date|guests|grandparents|grandma|grandpa)\b/g, wants('easy'))
+  take(/\bbefore (?:my |a |the |our )?(?:next |first )?(?:meeting|work|class|school|call|interview|exam|flight|train)\b/g, () => {})
+  take(/\b(?:have|got|on|for|during|in) (?:a |my |the )?(?:, )?(?:long )?(?:(?:train|bus|car|plane|metro|subway)(?: (?:ride|journey|trip))?|flight|commute|drive|journey|ride)\b|\blong (?:flight|commute|drive|train ride|bus ride|car ride|journey)\b/g, found => /long/.test(found) ? time(45, 300, 'long')() : undefined)
+  take(/\b(?:something|anything|anyone|somewhere) new\b/g, () => {})
+
+  // What to leave out
+  take(/\b(?:no|not|nothing|without|except|avoid|hate|anything but|sick of|tired of|dont (?:show|give|want|like|need))((?: (?:too|very|about|any|more|on|a|an|the|to|with|that|is|in|it|want|like|me|us|see|watch))*) ([\p{L}\d+#]+)(?: (?:or|nor) (?:any |about )?([\p{L}\d+#]+))?/gu, (_, between, ...found) => {
+    const said = found.slice(0, 2).filter(word => word && !IGNORED.has(word))
+    if (!said.length) return false
+    for (const word of said) {
+      const moods = Object.keys(MOODS).filter(key => word.match(MOODS[key].asked))
+      moods.length ? wish.notMoods.push(...moods) : wish.not.push(word)
+    }
+  })
+
+  // Topics by name, before their words could be read as something else. "funny" stays a mood, also where a topic is called Comedy.
+  for (const topic of [...topics].sort((a, b) => b.name.length - a.name.length)) {
+    if (SECTIONS[topic.id] !== undefined && topic.id !== 'history') continue
+    const name = wordsOf(topic.name).filter(word => !IGNORED.has(word)), said = wordsOf(text).map(stem)
+    // "Watches and clocks" answers to either word, "Language and linguistics" too, but "AI agents" only to both.
+    const either = /\band\b|,/.test(topic.name.toLowerCase())
+    const parts = either ? plain(topic.name).split(/\band\b|,/).map(part => wordsOf(part).map(stem)).filter(part => part.length) : [name.map(stem)]
+    const hit = parts.find(part => part.length && part.every(word => said.includes(word)))
+    if (!hit) continue
+    wish.topics.push({ id: topic.id, name: topic.name, words: hit })
+    take(/[\p{L}\p{M}\p{N}+#]+/gu, word => hit.includes(stem(word)) ? undefined : false)
+  }
+
+  for (const [mood, { asked }] of Object.entries(MOODS)) take(asked, wants(mood))
+  if (wish.moods.includes('eat')) wish.moods = wish.moods.filter(mood => mood !== 'easy')        // the same, said twice
+  take(/\b(?:newest|latest|recent(?:ly)?|brand new|this (?:week|month|year)|new(?! (?:york|zealand|orleans|jersey|england|deal|testament|mexico|delhi|world|guinea)))\b/g, () => { wish.order = 'new' })
+  take(/\b(?:older|classics?)\b/g, () => { wish.order = 'old' })
+  take(/\b(?:quick|short|shorter|brief)(?! films?)\b/g, time(0, 15, 'short'))
+  take(/\b(?:long|longer|feature ?-?length)\b/g, time(45, 300, 'long'))
+
+  wish.any = /\b(anything|whatever|what (?:should|can|do|to)|something(?: good| nice| great)?|you (?:pick|choose|decide)|recommend|suggest)\b/.test(text)
+  for (const word of wordsOf(text)) if (!IGNORED.has(word) && !/^(\d{1,3}|[a-z])$/.test(word) && !wish.words.includes(word)) wish.words.push(word)
+  return wish
+}
+
+/** "45 minutes", "an hour", "1 hour and 30 minutes". */
+function duration(secs) {
+  const mins = Math.max(1, Math.round(secs / 60)), hours = Math.floor(mins / 60), rest = mins % 60
+  if (!hours) return count(mins, 'minute')
+  return rest ? `${count(hours, 'hour')} and ${count(rest, 'minute')}` : hours === 1 ? 'an hour' : count(hours, 'hour')
+}
+
+const isEmptyWish = wish => !wish.time && !wish.moods.length && !wish.topics.length && !wish.words.length && !wish.order && !wish.not.length && !wish.notMoods.length && !wish.any
+
+/** What to ask the library for. Topics that fit no mood are left out, unless nothing else says where to look. */
+function questionFor(wish, topics, picks) {
+  const ids = new Set(wish.topics.map(t => t.id)), plainTopics = topics.filter(t => !t.section).map(t => t.id)
+  for (const mood of wish.moods) for (const [id] of Object.entries(MOODS[mood].topics)) for (const one of id === '*' ? plainTopics : [id]) ids.add(one)
+  if (!ids.size && !wish.words.length) for (const id of picks.length ? picks : topics.map(t => t.id)) ids.add(id)
+  const { min, max } = wish.time ?? {}
+  return { topics: topics.map(t => t.id).filter(id => ids.has(id)), words: [...new Set([...wish.words, ...wish.topics.flatMap(t => t.words)])].flatMap(word => SPELLED[word] ?? [word]),
+    // Wider than asked, so there is something to offer when nothing fits exactly.
+    ...(wish.time && { min: Math.floor(min * .6), max: Math.ceil(max * 1.25) }) }
+}
+
+const clamp = x => Math.max(0, Math.min(1, x))
+
+/** How well a video fits one mood, from 0 to 1, and the word in its title that says so. */
+function moodFit(mood, video, topics, isSection) {
+  const { topics: fits, title } = MOODS[mood]
+  const byTopic = Math.max(0, ...topics.map(id => fits[id] ?? (isSection(id) ? 0 : fits['*'] ?? 0)))
+  const word = title && plain(`${video.title} ${video.channel ?? ''}`).match(title)?.[0]
+  return { fit: Math.max(byTopic, word ? .85 : 0), word: byTopic < .6 && word }
+}
+
+/** How much of what was asked about is in the video: the title and the channel count fully, the description half. */
+function wordFit(words, video, worth = () => 1) {
+  const text = ` ${wordsOf(`${video.title} ${video.channel ?? ''}`).join(' ')} `, more = ` ${wordsOf(video.snippet).join(' ')} `
+  const title = new Set(wordsOf(`${video.title} ${video.channel ?? ''}`).map(stem)), rest = new Set(wordsOf(video.snippet).map(stem))
+  const found = words.map(w => (SPELLED[w] ?? []).some(s => text.includes(` ${s} `)) ? 1 : title.has(stem(w)) ? 1 : (SPELLED[w] ?? []).some(s => more.includes(` ${s} `)) ? .5 : rest.has(stem(w)) ? .5 : w.length > 4 && [...title].some(t => t.startsWith(stem(w))) ? .7 : 0)
+  return { fit: found.reduce((sum, x, i) => sum + x * worth(words[i]), 0) / words.reduce((sum, w) => sum + worth(w), 0), inTitle: words.filter((w, i) => found[i] >= .7).map(w => (SPELLED[w] ?? []).find(s => text.includes(` ${s} `)) ?? w), absent: words.filter((w, i) => !found[i]) }
+}
+
+/** The three videos that fit a wish best, from the answer to questionFor().
+    skip: ids that were offered already. Returns [video + topic, why]. */
+function choose(wish, answer, { topics = [], picks = [], skip = [], now = Date.now() / 1000 } = {}) {
+  const isAbout = (id, word) => { const t = topics.find(t => t.id === id); return wordsOf(`${t?.name} ${t?.group}`).map(stem).includes(stem(word)) }
+  const isSection = id => topics.some(t => t.id === id && t.section)
+  const pool = new Map()
+  const add = (video, topic) => {
+    if (!pool.has(video.id)) pool.set(video.id, { video, topics: [] })
+    if (topic && !pool.get(video.id).topics.includes(topic)) pool.get(video.id).topics.push(topic)
+  }
+  for (const [topic, feed] of Object.entries(answer.feeds)) for (const video of feed) add(video, topic)
+  for (const video of answer.found) add(video, video.topic)
+
+  // A rare word says more about what was meant than a common one, as in server/ask.py.
+  const worth = word => 1 / Math.log(2 + (SPELLED[word] ?? [word]).reduce((sum, w) => sum + (answer.counts?.[w] ?? 20), 0))
+  const skipped = new Set(skip)
+  const scored = [...pool.values()].filter(({ video }) => !skipped.has(video.id)).map(({ video, topics: its }) => {
+    const moods = wish.moods.map(mood => ({ mood, ...moodFit(mood, video, its, isSection) }))
+    const fits = moods.map(m => m.fit)
+    // Half the average and half the weakest, so a video that fits everything a little beats one that misses something.
+    const mood = fits.length ? (fits.reduce((a, b) => a + b, 0) / fits.length + Math.min(...fits)) / 2 : 1
+    const said = wish.words.length ? wordFit(wish.words, video, worth) : null
+    const named = wish.topics.map(t => ({ ...t, fit: its.includes(t.id) ? 1 : wordFit(t.words, video).fit * .9 }))
+    const parts = [...(said ? [[said.fit, wish.words.reduce((sum, w) => sum + worth(w), 0)]] : []), ...named.map(t => [t.fit, .25])]
+    const about = parts.length ? parts.reduce((sum, [fit, weight]) => sum + fit * weight, 0) / parts.reduce((sum, [, weight]) => sum + weight, 0) : 1
+    const { min, max, goal } = wish.time ?? {}, { secs } = video
+    const isOff = wish.time && (secs < min || secs > max + 30)
+    const length = !wish.time ? (secs > 5400 ? .4 : 1) : isOff ? -.5 - Math.min(1, Math.abs(secs - (goal ?? (secs < min ? min : max))) / (goal ?? max)) : goal ? clamp(1 - Math.abs(secs - goal) / goal) : min ? 1 : clamp(secs / max * 2)
+    const days = video.published_at ? (now - video.published_at) / 86400 : 365
+    const order = wish.order === 'new' ? clamp(1 - days / 365) : wish.order === 'old' ? clamp(days / 3650) : 0
+    return { video, its, moods, said, named, isOff, secs, about, total: 2.2 * about + 2 * mood + .8 * length + .5 * clamp(video.score) + 1.2 * order + (its.some(id => picks.includes(id)) ? .15 : 0) }
+  }).filter(({ video, its }) => !wish.not.some(word => wordFit([word], video).fit > 0 || its.some(id => isAbout(id, word)))
+    && ![...wish.notMoods, ...(wish.withKids ? ['funny', 'dark'] : [])].some(mood => moodFit(mood, video, its, isSection).fit >= .6))
+
+  const left = scored.filter(s => s.about >= .4).sort((a, b) => b.total - a.total || (a.video.id < b.video.id ? -1 : 1))
+
+  const chosen = []
+  const take = isGood => { for (const s of left) if (chosen.length < 3 && !chosen.includes(s) && isGood(s)) chosen.push(s) }
+  const isOpen = !wish.moods.length && !wish.words.length && !wish.topics.length      // then three topics are more of a choice than one
+  const isNewTopic = s => !isOpen || !chosen.some(c => topicFor(c, wish) === topicFor(s, wish))
+  const isNewChannel = s => !chosen.some(c => c.video.channel === s.video.channel)
+  // What is clearly on the subject comes before another channel: "Tom Scott" is not any Scott.
+  const isClear = s => s.about >= .75 * Math.max(0, ...left.map(s => s.about))
+  take(s => !s.isOff && isClear(s) && isNewChannel(s) && isNewTopic(s))
+  take(s => !s.isOff && isClear(s) && isNewChannel(s))
+  take(s => !s.isOff && isClear(s))
+  take(s => !s.isOff)
+  take(isClear)
+  return chosen.map(s => ({ ...s.video, topic: topicFor(s, wish), why: whyPicked(s, wish, topics) }))
+}
+
+const onTopic = (id, topics) => topics.find(t => t.id === id)?.section && id !== 'history' ? `is from “${topics.find(t => t.id === id).name}”` : `is on ${(topics.find(t => t.id === id)?.name ?? 'this').replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())}`
+
+/** Everything together: {wish, picks, missing}. ask: the api's method. missing: words the library has nothing on, when the picks go
+    by the rest of the request. */
+async function answerTo(request, { ask, topics, picks, skip }) {
+  const wish = understand(request, topics)
+  if (isEmptyWish(wish)) return { wish, picks: [], missing: '' }
+  const question = questionFor(wish, topics, picks), answer = await ask(question)
+  const isKnown = word => (SPELLED[word] ?? [word]).some(w => answer.counts?.[w] !== 0)
+  const unknown = wish.words.filter(word => !isKnown(word)), known = { ...wish, words: wish.words.filter(isKnown) }
+  const hasSubject = known.words.length || known.topics.length, hasRest = wish.time || wish.moods.length || wish.order
+  if (hasSubject || !unknown.length) {
+    const found = choose(known, answer, { topics, picks, skip })
+    if (found.length || !hasSubject || skip?.length) return { wish: known, picks: found, missing: unknown.join(' ') }
+  }
+  if (wish.topics.length && wish.words.length) {            // "football history" without any football is still history
+    const wider = { ...wish, words: [] }, found = choose(wider, answer, { topics, picks, skip })
+    if (found.length) return { wish: wider, picks: found, missing: wish.words.join(' ') }
+  }
+  const missing = [...wish.topics.map(t => t.name), ...wish.words].join(' '), rest = { ...wish, topics: [], words: [] }
+  return { wish: rest, picks: hasRest ? choose(rest, await ask(questionFor(rest, topics, picks)), { topics, picks, skip }) : [], missing }
+}
+
+/** The topic that had the most to do with the pick. It gives the card its name and colour. */
+function topicFor({ its }, wish) {
+  const worth = id => (wish.topics.some(t => t.id === id) ? 2 : 0) + wish.moods.reduce((sum, mood) => sum + (MOODS[mood].topics[id] ?? 0), 0)
+  return [...its].sort((a, b) => worth(b) - worth(a))[0] ?? null
+}
+
+/** As one phrase only if the title has it that way. */
+const quoted = (words, title) => plain(title).includes(words.join(' ')) ? `“${words.join(' ')}”` : listWords(words.map(word => `“${word}”`))
+
+/** Short reasons for sentence() in deck.js, in the order of the request. What does not fit is said as well. */
+function whyPicked({ video, moods, said, named, its, isOff, secs }, wish, topics) {
+  const why = [], doubts = []
+  if (wish.time && !isOff) why.push(`is ${duration(secs)} long`)
+  if (isOff) doubts.push(`is ${secs < wish.time.min ? 'shorter' : 'longer'} than you asked for`)
+  if (said?.fit) {
+    const channel = new Set(wordsOf(video.channel).map(stem))
+    why.push(said.inTitle.length && said.inTitle.every(w => channel.has(stem(w))) ? `is from ${video.channel}` : said.inTitle.length ? `has ${quoted(said.inTitle, video.title)} in its title` : `mentions ${wish.words.join(' ')} in its description`)
+  }
+  if (said?.fit && said.absent.length) doubts.push(`doesn’t mention ${listWords(said.absent.map(word => `“${word}”`))}`)
+  for (const t of named) if (its.includes(t.id)) why.push(onTopic(t.id, topics)); else if (t.fit) why.push(`has ${quoted(t.words, video.title)} in its title`)
+  for (const { mood, fit, word } of moods) {
+    if (word) { if (!wish.words.includes(word)) why.push(`has “${word}” in its ${plain(video.title).includes(word) ? 'title' : 'channel name'}`) }
+    else if (fit >= .6 && MOODS[mood].why) why.push(MOODS[mood].why)
+    else if (fit >= .6) why.push(onTopic(topicFor({ its }, { topics: [], moods: [mood] }), topics))
+    else doubts.push(MOODS[mood].not)
+  }
+  if (wish.order === 'new' && video.published_at) why.push(`came out ${age(video.published_at)}`)
+  for (const t of named) if (!its.includes(t.id) && !t.fit) doubts.push(`isn’t on ${t.name.toLowerCase()}`)
+  if (why.length + doubts.length < 3 && video.views < 25000) why.push('has under 25,000 views')
+  const all = [...new Set([...why, ...doubts])]
+  return all.length ? all : video.why ?? []
+}
+
+/** What was understood, as a list for the page. */
+function readBack(wish) {
+  const parts = [wish.time?.label, wish.withKids && 'with children around', ...wish.moods.map(mood => MOODS[mood].label), ...wish.topics.map(t => t.name), wish.words.length && `“${wish.words.join(' ')}”`,
+    { new: 'new', old: 'older' }[wish.order], ...wish.notMoods.map(mood => `not ${MOODS[mood].label}`), ...wish.not.map(word => `no “${word}”`)].filter(Boolean)
+  return parts.length || !wish.any ? [...new Set(parts)] : ['anything good']
+}
+</script>
+<script>
+// Ask: say how long you have and what you are in the mood for, and get three videos. mood.js reads the request and chooses.
+
+const IDEAS = ['45 minutes, funny, while I eat', 'Half an hour, something calm before bed', 'Teach me something, I have an hour', 'A short story about Rome']
+
+screens.ask = {
+  name: 'Ask',
+  draw() {
+    $('title').textContent = 'What are you in the mood for?'
+    const answer = h('div', { id: 'answer' }), heard = h('p', { class: 'heard', role: 'status' })
+    const input = h('input', { id: 'request', type: 'text', autocomplete: 'off', maxlength: 200, enterkeyhint: 'go', placeholder: IDEAS[0], value: place.get().request ?? '' })
+    let turn = 0
+
+    /** more: three others for the same request. */
+    const run = async ({ more = false } = {}) => {
+      const request = input.value.trim(), mine = ++turn, before = place.get().answer
+      if (!request) { place.update({ request: '', answer: undefined }); return empty() }
+      const skip = more ? before?.offered ?? [] : []
+      if (!more) { heard.textContent = ''; paint(); answer.replaceChildren(heard, loading('Looking through the library.')) }
+      try {
+        const found = await answerTo(request, { ask: api.ask, topics: state.topics, picks: state.settings.picks, skip })
+        if (mine !== turn) return
+        if (more && !found.picks.length) return say('That was everything that fits. Change a word or the length to get others.')
+        // Kept with the page, so Back from a video shows the same three.
+        const next = { heard: readBack(found.wish), missing: found.missing, withKids: found.wish.withKids, picks: found.picks, offered: [...skip, ...found.picks.map(v => v.id)] }
+        place.update({ request, answer: next })
+        showAnswer(next)
+        if (more) answer.querySelector('h2 a')?.focus({ preventScroll: true })
+      } catch (error) {
+        if (mine === turn) answer.replaceChildren(problem(error, () => run({ more })))
+      }
+    }
+    const paint = first => { document.body.className = first ? `band ink-${inkOf(first.topic)}` : '' }
+    const empty = () => { paint(); heard.textContent = ''; answer.replaceChildren() }
+
+    const showAnswer = ({ heard: parts, missing, withKids, picks }) => {
+      paint(picks[0])
+      const nothing = missing && `Deepcut has nothing on “${missing}” yet`
+      if (!picks.length) {
+        heard.textContent = ''
+        return answer.replaceChildren(heard, !parts.length && !missing ? emptyState('Say a little more.', 'A length, a mood or a subject is enough, like “20 minutes, relaxing” or “something about Rome”.')
+          : missing ? emptyState(`${nothing}.`, 'To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics'))
+          : emptyState('Nothing fits that.', 'Try another length, or leave something out.'))
+      }
+      heard.textContent = (nothing ? `${nothing}, so these go by the rest: ` : 'You asked for: ') + listWords(parts) + '.'
+        + (picks.length < 3 ? ` Only ${count(picks.length, 'video')} ${picks.length === 1 ? 'fits' : 'fit'}.` : '') + (withKids ? ' Deepcut can’t tell what is right for children, so look before you press play.' : '')
+      answer.replaceChildren(heard, h('ul', { class: 'grid three' }, picks.map(v => card(v))), picks.length < 3 ? '' : button('Show three others', () => run({ more: true })))
+    }
+
+    const ask = h('div', { class: 'mood' }, field('What are you in the mood for?', 'Ask', () => run(), input, { role: 'search' }),
+      h('div', { class: 'ideas', role: 'group', 'aria-label': 'Examples' }, IDEAS.map(idea => button(idea, () => { input.value = idea; run() }))))
+    $('view').replaceChildren(ask, answer)
+    const { request, answer: last } = place.get()
+    // What was hidden since then stays away.
+    const isHidden = v => state.actions.ratings[v.id] === false || ruleOf(v) === 'block'
+    if (last) showAnswer({ ...last, picks: last.picks.filter(v => !isHidden(v)) })
+    else if (request) run()
+  },
+}
+</script>
+<script>
+// The steps of a learning path, from the basics to advanced, written by hand for each built-in topic.
+// Each step is [name, what it is about, the words in a title that put a video there].
+// Words are separated by commas. "a + b" needs both, and "optimiz*" finds every word that starts like that.
+// A title can fit several steps: words with ! win, and otherwise the longest ones.
+// The first step also takes introductions that fit no other step. A topic the user added gets ANY_STEPS.
+
+const PATH_STEPS = {
+  'ai-agents': [
+    ['What an agent is', 'A model that works in a loop, and what makes it more than a chat.', 'agents clearly explained, agentic ai explained, fundamentals, what is an agent, what are ai agents, agents for beginners, ai engineering explained, agentic llms'],
+    ['Tools and function calling', 'How a model asks for a program to be run.', 'tool calling, tool use, use tools, calls tools, function calling, mcp, tools'],
+    ['Build one yourself', 'A small agent in code, without a framework hiding the parts.', 'agent + from scratch, agents + from scratch, build an ai agent, pure python, build a python, build your own, coding agent harness, agents + langgraph'],
+    ['Patterns and memory', 'Ways to arrange the loop, the context and what an agent remembers.', 'design pattern, patterns, architecture, memory, context engineering, multi-agent, multiagent, orchestration, 12-factor'],
+    ['Testing agents', 'How to find out whether an agent does its job.', 'eval, evals, evaluate, evaluation, testing, benchmark, judge, observability'],
+    ['Safety and real use', 'What goes wrong once other people depend on it.', 'safety, secure, security, guardrail, prompt injection, production, in prod, reliable, at scale, enterprise scale'],
+  ],
+  'llm-evals': [
+    ['Why evals', 'What an eval is, and why looking at a few answers is not enough.', 'introduction to llm eval, evals explained, what exactly are, concepts explained, beginner, beginners, first eval, first ai eval, key ideas, why ai evals'],
+    ['Look at the errors first', 'Reading real answers and sorting what is wrong with them.', 'error analysis, traces, mistakes'],
+    ['Metrics and test sets', 'What to measure, and on which examples.', 'metrics, golden dataset, dataset, reference-based, reference-free, unit test, classification tasks, bleu, benchmark'],
+    ['A model as the judge', 'Letting one model grade another, and checking the grader.', 'llm-as-a-judge, llm as a judge, llm judge, llm-as-judge, judge'],
+    ['Evals for RAG and agents', 'Systems with many steps, where each step can fail.', 'rag, agent, agents, retrieval, search'],
+    ['Evals in production', 'Measuring all the time, at a cost you can pay.', 'production, continuous, monitoring, pipeline, pipelines, at scale, scalable, trenches'],
+  ],
+  'retrieval-and-rag': [
+    ['The idea', 'What retrieval is for, and why a language model needs it.', 'rag explained, what is rag, zero to rag, rag still needed, rag strategy explained, introduction to information retrieval, rag for beginners'],
+    ['Embeddings and vector search', 'Text as numbers, and finding the nearest ones.', 'embedding, embeddings, vector database, vector search, semantic search, vector databases'],
+    ['Inside the index', 'How a search stays fast with millions of vectors.', 'hnsw!, faiss!, ann, approximate nearest, navigable small world, ivf'],
+    ['Better results', 'Keyword and vector search together, chunking, and sorting the results again.', 'hybrid search, bm25, rerank*, re-rank*, chunking, rank fusion, advanced rag'],
+    ['Late interaction', 'Models that compare word by word, such as ColBERT.', 'late interaction, late interactions, colbertv2, colbert explained, neural ir'],
+    ['RAG in real use', 'Agents that search, and what changes in production.', 'production, prod, agentic rag, agentic ai, retrieval agents, retrieval harness, scalable rag, search agents'],
+  ],
+  'llms-from-scratch': [
+    ['The big picture', 'What a language model is, and how one gets made.', 'intro to large language, deep dive into llms, developing an llm, journey through time, how i use llms, visual tour'],
+    ['Text into tokens', 'How words become numbers a model can use.', 'tokeniz*, working with text data, data pre-processing, byte latent'],
+    ['Attention and the transformer', 'The part that made all of this work.', 'attention, transformers explained, lecture 1 - transformer, architectures: transformers, transformer + from scratch, transformer'],
+    ['Build and train a small one', 'Writing a GPT in code and training it.', 'build gpt, gpt from scratch, gpt model from scratch, mini gpt, reproduce gpt*, pretraining, small language model, llm from scratch, llms from the ground up, llama 2 from scratch'],
+    ['Finetuning', 'Teaching a trained model to follow instructions.', 'finetun*, fine-tun*, fine tun*, lora, instruction, rlhf, grpo, reward model, reward models, dpo'],
+    ['Fast and small', 'Running a model with less memory and less waiting.', 'quantiz*, kv cache, kv-cache, inference optimization, optimizing llm, llm inference, distributed inference, megakernel*'],
+    ['New ideas', 'Reasoning models, other architectures, and papers.', 'reasoning model, reasoning models, sparse attention, mixture of experts, test-time, paper, architecture comparison, alternatives, interpretability, biology of'],
+  ],
+  'forward-deployed-engineering': [
+    ['What the job is', 'An engineer who works at the customer, and where the idea comes from.', 'what is a forward deployed, forward deployed engineering 101, role of the forward, explained, the role, role & interview, truth about, should you become'],
+    ['How the work is done', 'From a first talk with a customer to something that runs.', 'playbook, actually done, dirty secret, actually deploys, sessions, head of forward, requirements, discovery'],
+    ['From demo to production', 'Why a good demo is the easy part.', 'production, proof of concept, poc, deployments, enterprise scale, enterprise ai'],
+    ['The technical side', 'Agents, tests and speed, as customers need them.', 'evals, eval, inference, llm, security, agents'],
+    ['Interviews and getting in', 'What companies ask, and how others made the move.', 'interview, interviews, how to become, decomposition, mock, roadmap, get it, left google'],
+  ],
+  'operating-systems': [
+    ['What an operating system does', 'The layer between your programs and the machine.', 'what is an operating system, operating system basics, operating systems actually work, operating system concept, kernel mode, where does the kernel end, how do operating systems'],
+    ['Where Unix came from', 'The ideas that nearly every system still uses.', 'unix'],
+    ['Start a machine', 'From power on to your own first code.', 'bootloader, boot, operating system from scratch, building an os, bare metal, os dev'],
+    ['Memory', 'How every program gets memory of its own.', 'memory, virtual memory, allocation, paging, allocator'],
+    ['Processes and scheduling', 'Who gets the processor, and when.', 'scheduler, scheduling, process, processes, threads, syscall, syscalls'],
+    ['Inside the Linux kernel', 'Drivers, file systems and safe extensions, from people who write them.', 'linux kernel, kernel internals, bpf, ebpf, device driver, file system, rust'],
+  ],
+  'databases': [
+    ['How a database is built', 'The parts inside, and the ways to organize data.', 'database internals, many ways to organize, intro to database, architecture explained, relational model, introduction'],
+    ['Storage and indexes', 'Where the rows are, and how to find them fast.', 'storage, index, indexes, b-tree, b+tree, lsm, buffer pool, how table*, hash table'],
+    ['Transactions', 'Many users at once, without broken data.', 'transaction, transactions, concurrency control, mvcc, two-phase commit, isolation, logging, recovery, wal'],
+    ['Running a query', 'From SQL to a plan that is quick enough.', 'query planning, query execution, join algorithm, joins, query optimizers, query optimizer, execution engine, vectorized'],
+    ['Across many machines', 'Copies, agreement, and clocks that disagree.', 'distributed systems, raft, consensus, replication, linearizability, eventual consistency, spanner, distributed database, distributed postgresql'],
+    ['Databases in real use', 'The choices behind systems you may have used.', 'duckdb, cockroachdb, aurora, clickhouse, postgres, sqlite, turso, influxdb, sirius, turbopuffer'],
+  ],
+  'compilers': [
+    ['What a compiler does', 'From text to something a machine runs.', 'how they work, what compilers can, compiler tutorial, passes of compiler, creating your own programming language, why programming languages matter, introduction to compiler*'],
+    ['Write a small one', 'The whole way once, in a few hours.', 'compiler from scratch, writing a compiler, own compiler, small c compiler, building a compiler from scratch, interpreter'],
+    ['Reading the code', 'Splitting text into words, and words into a tree.', 'parser, parsing, lexer, lexing, grammar, syntax'],
+    ['Types and language design', 'Why languages are the way they are.', 'type system, type systems, type checking, language design, liquid type, design of, type inference'],
+    ['Making programs faster', 'What a compiler may change, and how it knows.', 'optimization, optimizations, data flow, dataflow, loop unrolling, ssa, register allocation, interprocedur*'],
+    ['LLVM and MLIR', 'The tools that real compilers are built on.', 'llvm, mlir, backend, selectiondag'],
+  ],
+  'graphics-programming': [
+    ['How a picture gets drawn', 'From triangles to pixels.', 'intro to real-time rendering, what does it take, introduction and overview, software rasterizer, geometry transformation, all about geometry, rasteriz*, introduction to computer graphics'],
+    ['Shaders', 'Small programs that run for every pixel.', 'shader basics, shader coding, shaders for game dev, live coding shaders, normal maps, shaders, shader'],
+    ['Light and materials', 'Why metal looks like metal.', 'physically based, blinn phong, lighting, global illumination, materials, fresnel, hair & skin, real light'],
+    ['Ray and path tracing', 'Following light through a scene.', 'ray tracing, path tracing, raytracer, raytracing, path traced, ray marching'],
+    ['Engines', 'The parts around the renderer, and how they fit.', 'game engine, engine architecture, rendering engine'],
+    ['How real games do it', 'Studios explain the tricks in their own games.', 'rendering of, rendering rainbow, rendering in, inside rendering, rendering tiny, rendering assassin*, toon rendering, far cry, mesh shaders, radiance caching'],
+  ],
+  'topology-and-geometry': [
+    ['What topology is', 'Shapes that stay the same when you bend them.', 'what topology is, introduction to topology, what is topology, definition of topology, topological spaces, using topology, lecture 1: topology, what is algebraic topology'],
+    ['Knots', 'A rope, a few rules, and questions that are still open.', 'knot theory, knots, knot, unknots'],
+    ['Curves and surfaces', 'Measuring how much something bends.', 'curves, surfaces, curvature, differential geometry in, geometry of curves'],
+    ['Manifolds', 'Spaces that look flat from close by.', 'manifold, manifolds, riemannian'],
+    ['Hyperbolic geometry', 'What happens when parallel lines do not behave.', 'hyperbolic'],
+    ['Forms and further', 'The tools of research, and where they are used.', 'differential forms, exterior calculus, exterior algebra, exterior derivative, k-forms, ricci flow, poincare conjecture, symplectic, intrinsic triangulations, geometry processing'],
+  ],
+  'number-theory': [
+    ['Prime numbers', 'The numbers that all others are made of.', 'prime numbers, primes, queen of mathematics, prime number theorem, square root of two'],
+    ['Classic questions', 'Old puzzles with whole numbers, and their surprising answers.', 'pythagorean, continued fraction, continued fractions, basel problem, gaussian integers, infinity monster, freak identity, quadratic forms'],
+    ['The Riemann hypothesis', 'The most famous open question about primes.', 'riemann hypothesis, zeta function, riemann'],
+    ['Elliptic curves', 'Simple equations that hide a lot.', 'elliptic curve, elliptic curves, elliptic functions'],
+    ["Fermat's last theorem", 'A note in a margin, and 350 years of work.', "fermat's last, fermat"],
+    ['Modular forms and further', 'Where the different parts of number theory meet.', 'modular forms, langlands, l series, dirichlet, automorphic, algebraic number theory'],
+  ],
+  'quantum-physics': [
+    ['The strange part', 'What experiments show, and why it bothered everyone.', 'quantum revolution, brief history of quantum, mind-bending, decoding the universe, zero prerequisites, key experiments, quantum mechanics explained, understand quantum'],
+    ['The wavefunction', 'The thing that the theory is about.', 'wavefunction, wavefunctions, schrodinger*, kets, superposition, uncertainty principle, heisenberg'],
+    ['The maths', 'Just enough of it to follow the rest.', 'maths of quantum, linear algebra, operators, hilbert space, commutator, amplitude'],
+    ['Spin and entanglement', 'Two particles with one answer.', "spin, entanglement, entangled, bell's theorem, bell inequality, epr, non-locality"],
+    ['The measurement problem', 'What happens when we look. Nobody agrees.', 'measurement, save reality, contradicts itself, obviously wrong, measure for measure, real meaning'],
+    ['Quantum fields', 'The theory that physicists use today.', 'quantum field theory, quantum fields, klein-gordon, quantum gravity'],
+  ],
+  'evolution': [
+    ['How evolution works', 'Natural selection, step by step.', 'how evolution works, introduction to evolution, nature of evolution, natural selection, discovered evolution, darwin'],
+    ['New species', 'How one kind becomes two.', 'speciation, species and, adaptation'],
+    ['Genes in populations', 'Evolution as a change in numbers.', 'population genetics, genetic drift, genetic variation, genetic conflicts, evolution of populations, gene flow'],
+    ['Dinosaurs and birds', 'What the rocks tell us about lost worlds.', 'dinosaur, dinosaurs, mesozoic, spinosaurus, paleontology'],
+    ['Human evolution', 'Our own family, and the ones that are gone.', 'human evolution, neanderthal, neanderthals, hominin, hominins, australopithecus, human ancestors, hobbit, paleoanthropology, human species, human hips'],
+  ],
+  'cells-and-genes': [
+    ['Inside a cell', 'The parts, and what each one does.', 'introduction to cells, cell biology, tour of the cell, cell structure, organelles, inside a cell, inside the cell, cytoskeleton, cells'],
+    ['DNA and genes', 'How a cell stores and reads its instructions.', 'dna, transcription, translation, gene expression, genome, genetics, genes, rna'],
+    ['Proteins', 'The machines that do the work.', 'protein, proteins, protein folding, enzyme, enzymes, alphafold'],
+    ['From one cell to a body', 'How cells become different from each other.', 'embryo*, development, developmental, stem cell, stem cells, cell division, mitosis, meiosis'],
+    ['Editing genes', 'CRISPR, and what people do with it.', 'crispr, gene editing, genome editing, gene therapy, synthetic biology'],
+  ],
+  'planets-and-space': [
+    ['A tour of the sky', 'Where we are, and how we know.', 'everything in between, mapping the universe, telescopes to, new solar system, planets, not planets, solar system, introduction to astronomy'],
+    ['Missions', 'The machines we sent, and what they saw.', 'cassini, voyager, space age, deep-space missions, curiosity rover, jpl, new horizons'],
+    ['Mars', 'A dry planet that once had water.', 'mars, martian'],
+    ['Telescopes', 'How to see something that faint and that far.', 'telescope, telescopes, webb, jwst, era in astronomy'],
+    ['Planets around other stars', 'How to find a world you cannot see.', 'exoplanet, exoplanets, planet you can\'t see'],
+    ['Black holes', 'Where our best theories stop working.', 'black hole, black holes, neutron stars, event horizon'],
+  ],
+  'ancient-history': [
+    ['The first cities', 'Mesopotamia, where writing and kings began.', 'sumer*, mesopotamia*, akkadian*, babylon*, lagash, first cities, gobekli tepe, first temple'],
+    ['Egypt', 'Three thousand years of one state.', 'egypt*, pharaoh, pharaohs, hieroglyph*'],
+    ['The Bronze Age and its collapse', 'A connected world that fell apart.', 'bronze age, mycenaean, hittite*, sea peoples, trojan, phoenician*'],
+    ['Greece and Persia', 'City states, and the empire next door.', 'greece, greek, athens, sparta*, persian, achaemenid, acropolis, alexander, corinth'],
+    ['Rome', 'From a town to an empire.', 'rome, roman, augustus, caesar'],
+    ['After the fall', 'What was left, and who carried on.', 'byzantium, fall of rome, post-roman, after rome, last of the romans'],
+  ],
+  'philosophy': [
+    ['How philosophers think', 'The questions, and how to work on them.', 'introduction to philosophy, what philosophers say, why do philosophers, ideas that matter, philosophical method, greeks and their heroes, intro to philosophy'],
+    ['A good life', 'Aristotle and the Stoics on how to live.', 'aristotle*, stoic, stoics, stoicism, nicomachean, good life, plato*, living well'],
+    ['Right and wrong', 'How to tell what we should do.', "moral philosophy, kant's ethics, semester ethics, discourse ethics, ethics course, utilitarianism, metaethics, kant's moral"],
+    ['Kant and Hegel', 'What we can know, and how ideas change.', 'kant, hegel*, german idealism, fichte*, schelling'],
+    ['Language', 'Wittgenstein, and what words can say.', 'wittgenstein*, tractatus, language games, private language'],
+    ['Mind and consciousness', 'The problem that is still open.', 'consciousness, philosophy of mind, philosophy of the mind, philosophy of ai'],
+  ],
+  'linguistics': [
+    ['What linguists study', 'Language as something to take apart.', 'linguistics guide for beginners, all of linguistics, linguistics in one shot, linguistics explained, introduction to linguistics, folk grammar, what are (linguistic)'],
+    ['Sounds', 'What a mouth can do, and what a language makes of it.', 'phonetics, phonology, phoneme, phonemes, mouth tricks, syllables, allophones'],
+    ['Sentences', 'The rules nobody taught you.', 'syntax, word order, grammar, parts of speech, sentences'],
+    ['Where languages come from', 'How they change, split and borrow.', 'history of the english, history of english, story of the english, proto-indo-european, historical linguistics, evolution of language, dialects'],
+    ['Writing', 'Scripts, and how lost ones were read again.', 'decipher*, writing systems, writing system, hieroglyph*, cuneiform, script, glyphs, chinese characters'],
+    ['Languages in danger', 'What is lost when nobody speaks one any more.', 'endangered language, endangered languages, losing a language, preserv*, back from the dead, language documentation'],
+  ],
+  'history-of-technology': [
+    ['Science finds its method', 'How people started to test ideas.', 'history of science, scientific methods, scientific instruments'],
+    ['The industrial revolution', 'Coal, steam, and a new kind of life.', 'industrial revolution, industrial revolutions, steam'],
+    ['The first computers', 'Machines as large as a room, and the people who ran them.', 'mainframe, mainframes, jean bartik, margaret hamilton, old computers, computer documentary, eniac, pdp-10, 1960s'],
+    ['Systems and networks', 'Unix, Ethernet, and how computers got connected.', 'ken thompson, metcalfe, dave cutler, unix, ethernet, internet, arpanet'],
+    ['A computer for everyone', 'The people behind the Macintosh and its software.', 'hertzfeld, larry tesler, alan cooper, joanna hoffman, rich page, macintosh, personal computer, dennis r. austin'],
+    ['From the phone to AI', 'What came next, told by those who were there.', 'kocienda, serlet, iphone, siri, ai is driving, wearable, smart glasses, claude code, silicon gold rush'],
+  ],
+  'synthesizers': [
+    ['What a synthesizer does', 'Waves, filters and envelopes.', 'synthesis for beginners, synth fundamentals, synthesis explained, synth basics, learn synthesis, basics of synthesis'],
+    ['Where they came from', 'The people and machines that changed music.', 'history of synths, history of synthesizers, history of music synthesizers, synth britannia, electronic music synthesizer, legendary synthesizer, synth-pop, history of drum, quietly created electronic, history of'],
+    ['First modular patches', 'Cables, and what to connect first.', 'modular synth for beginners, modular synths, modular synth basics, modular basics, first patches, patching techniques, how to patch, modular synth'],
+    ['Sound design', 'From an idea to a sound.', 'sound design, masterclass, drum sounds'],
+    ['Deeper into modular', 'Single modules, looked at closely.', 'eurorack, buchla, wavetable, filter, oscillator, self playing'],
+    ['Write your own', 'Audio programming, and the maths of sound.', 'audio programming, dsp, juce, aliasing, oversampling, adc*'],
+  ],
+  'music-theory': [
+    ['The basics', 'Notes, scales and how music is written down.', 'music theory crash course, learn music theory, music theory 101, music theory in, what are modes, scales, intervals'],
+    ['Chords and harmony', 'Why some chords want to go somewhere.', 'chord, chords, harmony, harmonic, chord progression, chord progressions, inversions'],
+    ['Write a melody', 'First pieces of your own.', 'melody, how to compose, composing was explained, composing workflow, composition exercises, composing tutorial, composer roadmap, period composition'],
+    ['Jazz and improvising', 'Theory that you use while playing.', 'jazz, improvis*, improv'],
+    ['Counterpoint', 'Several melodies at once, and how Bach did it.', 'counterpoint, fugue, bach, contrapunctus, motet'],
+    ['Orchestration', 'Who should play what.', 'orchestration, orchestral, instrument families, film composers, john williams, timbres'],
+  ],
+  'film-making': [
+    ['Reading a film', 'What is in the picture, and why.', 'mise en scene, mise-en-scene, mise en sc*, film analysis, visual storytelling, filmmaking rules'],
+    ['The camera', 'Lenses, movement and framing.', 'focal length, composing movement, size of the screen, understanding cinematography, cinematography workshop, cinematography techniques, cinema cameras, cinematography'],
+    ['Light', 'The part that makes it look like a film.', 'lighting, light'],
+    ['Editing', 'Where the story gets its rhythm.', 'film editing, film editors, editors, editing'],
+    ['How directors work', 'People who do it, on how they do it.', "director's chair, craft of the director, directing career, director commentary, art of being, directing"],
+  ],
+  'type-and-design': [
+    ['Typography basics', 'Choosing type, and giving it room.', 'typography for beginners, typography basics, ultimate guide to typography, typography masterclass, typeface classification, fonts, spacing, typography'],
+    ['Where graphic design came from', 'The posters, books and people.', 'history of graphic design, brief history of graphic, history of graphic designers, graphic design history'],
+    ['Drawing letters', 'How a typeface gets made.', 'type design, designing fonts, typefaces, lettering, papyrus, takeout font'],
+    ['Printing and books', 'Lead, paper and thread.', 'letterpress, bookbinding, printing'],
+    ['Architecture', 'Design that you can walk into.', 'architecture, architect, architectural'],
+  ],
+  'woodworking': [
+    ['First projects', 'Few tools, and something useful at the end.', 'beginner, beginners, start woodworking, exploring hand tool, in one day, small bench'],
+    ['Basic joints', 'Mortise and tenon, and why it holds.', 'mortise & tenon, mortise and tenon joint, half lap, three joints, tenon joint'],
+    ['Dovetails', 'The joint everybody wants to cut well.', 'dovetail, dovetails'],
+    ['Build furniture', 'From rough boards to a chair or a table.', 'chair, table, cabinet, rough lumber, chisel box, drawer, furniture'],
+    ['Japanese joinery', 'Houses and boxes without nails.', 'japanese, kigumi, without nails, shoji, yatoi, hozo'],
+    ['Whole buildings', 'The same joints, large enough to live in.', 'timber frame, timberframe, home construction, temple builder'],
+  ],
+  'watch-repair': [
+    ['How a mechanical watch works', 'A spring, a wheel, and a tick.', 'how a mechanical watch works, theory of horology, how a watch works, fundamentals'],
+    ['Take one apart', 'Your first movement, and the tools for it.', 'for beginners, disassemble, how to service, simple tools, workbench, servicing, stripdown'],
+    ['Watch a restoration', 'Old watches, and the problems they bring.', 'watch restoration, vintage watch, restoring, pocket watch, full service, restoration'],
+    ['The escapement', 'The part that does the counting.', 'escapement, escapements, swiss lever'],
+    ['Good timekeeping', 'Why a watch runs fast on one side.', 'hairspring, isochronism, positional, regulat*, timing'],
+    ['Making a watch', 'People who build every part themselves.', 'watchmaker hand-making, machining, tourbillon, roger w*, making his own watches, own way of watchmaking, clickspring, harrison'],
+  ],
+  'electronics': [
+    ['First steps', 'Voltage, current, and the first circuits.', 'for beginners, first video you, electronics basics, what is impedance, introduction to electronics, circuits explained'],
+    ['Measure things', 'Seeing a signal with an oscilloscope.', 'use an oscilloscope, oscilloscope, test equipment'],
+    ['Circuits from scratch', 'Transistors and op amps that do something useful.', 'op amp, transistor, transistors, from scratch, analog, circuits'],
+    ['Build a computer', 'Logic on a breadboard, one chip at a time.', 'breadboard, 6502, cpu, 4-bit, esp32, stm32'],
+    ['Design a board', 'From a schematic to something you can order.', 'pcb design rules, design custom pcb, kicad, pcb in, pcb layout, schematic, copper pours, pcb'],
+    ['Clean signals', 'Why a board that should work does not.', 'signal integrity, emi, emc, crosstalk, controlled impedance, power distribution, stackup'],
+  ],
+  'bread-baking': [
+    ['Your first loaf', 'Simple, and hard to get wrong.', 'first sourdough, for beginners, sourdough basics, basic open crumb, bread baking tips, bread for beginners'],
+    ['A starter', 'Flour and water that come alive.', 'starter, levain'],
+    ['What dough does', 'Gluten, yeast, and why time matters.', 'bread science, baking science, gluten, why dough, kneading, yeast, dough stretches'],
+    ['The whole process', 'One bread from flour to crust.', 'start to finish, masterclass, process from, home baker'],
+    ['Fix what goes wrong', 'Reading the crumb.', 'mistakes, fixed, crumb clues, overhydration, fails, problems, level up'],
+    ['Other flours and breads', 'Whole wheat, rye and further.', 'whole wheat, rye, einkorn, porridge, pretzels, brioche, baguette, baguettes, conchas, pullman'],
+  ],
+  'cooking': [
+    ['Basic skills', 'Knife, heat and salt.', 'knife skills, for beginners, basics, how to cook, cooking 101, techniques every, kitchen skills, beginner'],
+    ['Why food changes', 'The science in the pan.', 'science, chemistry, maillard, why, emulsion, temperature'],
+    ['Stocks and sauces', 'What the rest is built on.', 'stock, sauce, sauces, broth, mother sauce'],
+    ['One technique at a time', 'Braising, frying, roasting.', 'brais*, fry, frying, roast*, grill*, wok, steam*, technique, techniques'],
+    ['Ferment', 'Flavor that takes days.', 'ferment*, miso, koji, kimchi, pickle*, garum'],
+    ['In a real kitchen', 'How professionals work.', 'restaurant, chef, chefs, kitchen, michelin'],
+  ],
+}
+
+const ANY_STEPS = [
+  ['Start here', 'Introductions, for when you are new to this.', ''],
+  ['Go further', 'The main part, once the basics are clear.', ''],
+  ['Go deep', 'Long or advanced, for when you want all of it.', ''],
+]
+</script>
+<script>
+// Puts the videos of a topic in an order to learn from. Pure functions: nothing here draws or loads.
+//
+// A video goes to the step whose words are in its title. In each step the best few win: the engine's score, nearer to the
+// level of the step, not too long, and from different channels. A title is all there is to judge by, so it can be wrong.
+
+const PER_STEP = 2, PER_STEP_ANY = 3
+const INTRO = pathWords('introduction, intro, beginner, beginners, basics, basic, fundamentals, explained, what is, what are, 101, crash course, getting started, first, for everyone, overview, zero to, simple, simply, made easy')
+const ADVANCED = pathWords('advanced, deep dive, internals, in-depth, paper, research, colloquium, seminar, phd, optimiz*, production, at scale, state of the art, theorem, proof, expert, masterclass')
+/** Enough to start a path with a video that fits no step. "Explained" alone is not. */
+const SURE_INTRO = pathWords('introduction to, intro to, introduction, beginner, beginners, basics, fundamentals, 101, crash course')
+/** "Lecture 3", "Part 2", "#4" or "Ep. 5" */
+const NUMBERED = /(?:\b(?:lecture|lec|part|episode|ep|lesson|chapter|ch|week|video)[\s.:-]*|#)0*(\d{1,3})\b/i
+
+const foldTitle = text => String(text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase()
+
+/** "a, b + c, d*, e!" as a function: the words of it that are in a folded title, those with ! first and then the longest. */
+function pathWords(text) {
+  const one = word => {
+    const isStart = word.endsWith('*'), plain = (isStart ? word.slice(0, -1) : word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return new RegExp(`(?<![\\p{L}\\p{N}])${plain}${isStart ? '' : '(?![\\p{L}\\p{N}])'}`, 'u')
+  }
+  const all = text.split(',').map(w => w.trim()).filter(Boolean).map(w => ({ isSure: w.endsWith('!'), w: w.replace(/!$/, '') }))
+    .map(({ w, isSure }) => ({ word: w.replace('*', ''), size: w.length + (isSure ? 100 : 0), tests: w.split(' + ').map(one) })).sort((a, b) => b.size - a.size)
+  return title => all.filter(({ tests }) => tests.every(t => t.test(title))).map(({ word, size }) => ({ word, size }))
+}
+
+/** From -1, for beginners, to 1, advanced. 0 when the title does not say. */
+function levelOf(video) {
+  if (typeof video.level === 'number') return Math.max(-1, Math.min(1, video.level))     // better than a guess: see docs/architecture.md
+  const title = foldTitle(video.title), n = partOf(video)
+  const level = (INTRO(title).length && !isLate(video) ? -.7 : 0) + (ADVANCED(title).length ? .7 : 0) + (n === null ? 0 : n <= 2 ? -.3 : n >= 8 ? .3 : 0)
+  return Math.max(-1, Math.min(1, level))
+}
+const partOf = video => { const found = NUMBERED.exec(video.title); return found ? Number(found[1]) : null }
+
+/** Lecture 15 of "Intro to Database Systems" is not an introduction: those words are the name of the course. */
+const isLate = video => partOf(video) > 3
+
+/** The steps of a topic: [{name, about, words}]. */
+const stepsOf = topicId => (Object.hasOwn(PATH_STEPS, topicId) ? PATH_STEPS[topicId] : ANY_STEPS).map(([name, about, words]) => ({ name, about, find: pathWords(words) }))
+
+/** The place of the step that a video belongs to, or -1. The longest words win: "query optimizer" says more than "database". */
+function stepFor(video, steps, isAny) {
+  const level = levelOf(video)
+  if (isAny) return level < 0 ? 0 : level > 0 || video.secs >= 3600 ? 2 : 1
+  const title = foldTitle(video.title)
+  let best = -1, size = 0
+  steps.forEach(({ find }, i) => {
+    const n = find(title)[0]?.size ?? 0
+    if (n > size || (n && best === 0 && isLate(video))) { best = i; size = n }
+  })
+  return best < 0 && level <= -.7 && SURE_INTRO(title).length ? 0 : best
+}
+
+/** How well a video fits its step. used: how many videos of each channel the path has already. */
+function fitOf(video, place, used) {
+  const level = levelOf(video), wanted = place * 2 - 1, n = partOf(video), minutes = video.secs / 60
+  const isOther = (video.title.match(/\p{L}/gu) ?? []).filter(c => !/\p{Script=Latin}/u.test(c)).length > 3
+  return video.score - .3 * Math.abs(level - wanted)
+    - .2 * (video.parts?.depth ?? 0) * (1 - place)          // the engine likes 45 minutes or longer; a first video can be short
+    - (minutes > 180 ? .5 : minutes > 100 ? .2 : 0)
+    - (n > 1 ? /\bpart\b/i.test(video.title) ? .25 : .12 : 0)                                     // the middle of a series is a hard place to start
+    - .15 * (used.get(video.channel) ?? 0) - (isOther ? .4 : 0)
+}
+
+/**
+ * The path for a topic: {steps: [{name, videos}], out}.
+ * videos: what api.path gives. old: an earlier path; its videos that isKept() stay. out: ids the user swapped away.
+ */
+function buildPath(topicId, videos, { old, isKept = () => false } = {}) {
+  const isAny = !Object.hasOwn(PATH_STEPS, topicId), steps = stepsOf(topicId), out = old?.out ?? [], used = new Map(), size = isAny ? PER_STEP_ANY : PER_STEP
+  const count = v => used.set(v.channel, (used.get(v.channel) ?? 0) + 1)
+  const kept = (old?.steps ?? []).map(s => ({ name: s.name, videos: s.videos.filter(isKept) })).filter(s => s.videos.length)
+  const taken = new Set([...out, ...kept.flatMap(s => s.videos.map(v => v.id))])
+  for (const s of kept) s.videos.forEach(count)
+  const byStep = steps.map(() => [])
+  for (const v of videos) { const i = taken.has(v.id) ? -1 : stepFor(v, steps, isAny); if (i >= 0) byStep[i].push(v) }
+  const built = steps.map(({ name }, i) => {
+    const chosen = [...kept.find(s => s.name === name)?.videos ?? []], free = byStep[i], place = steps.length > 1 ? i / (steps.length - 1) : 0
+    while (chosen.length < size && free.length) {
+      const fits = free.map(v => fitOf(v, place, used)), best = fits.indexOf(Math.max(...fits))
+      const [video] = free.splice(best, 1)
+      chosen.push(video)
+      count(video)
+    }
+    return { name, videos: inOrder(chosen) }
+  })
+  // Steps can get other names in a later version. What was watched under an old name stays in the path.
+  const gone = kept.filter(s => !steps.some(({ name }) => name === s.name))
+  return { steps: [...gone, ...built].filter(s => s.videos.length), out }
+}
+
+/** Easier first. Parts of one series stay in their own order, and among equals the shorter one comes first. */
+function inOrder(videos) {
+  return [...videos].sort((a, b) => a.channel === b.channel && partOf(a) !== null && partOf(b) !== null && partOf(a) !== partOf(b) ? partOf(a) - partOf(b)
+    : levelOf(a) - levelOf(b) || a.secs - b.secs)
+}
+
+/** The path with another video in the place of one, or null when the library has no other for that step. */
+function swapVideo(topicId, path, id, videos) {
+  const isAny = !Object.hasOwn(PATH_STEPS, topicId), steps = stepsOf(topicId), step = path.steps.find(s => s.videos.some(v => v.id === id))
+  const i = steps.findIndex(s => s.name === step?.name), used = new Map()
+  if (i < 0) return null
+  const there = path.steps.flatMap(s => s.videos), out = [...path.out, id], taken = new Set([...out, ...there.map(v => v.id)])
+  for (const v of there) if (v.id !== id) used.set(v.channel, (used.get(v.channel) ?? 0) + 1)
+  const place = i / (steps.length - 1)
+  const [next] = videos.filter(v => !taken.has(v.id) && stepFor(v, steps, isAny) === i).map(v => [fitOf(v, place, used), v]).sort((a, b) => b[0] - a[0]).map(([, v]) => v)
+  return next ? { steps: path.steps.map(s => s === step ? { ...s, videos: s.videos.map(v => v.id === id ? next : v) } : s), out } : null
+}
+
+/** Names of steps that have no video yet. */
+const missingSteps = (topicId, path) => stepsOf(topicId).map(s => s.name).filter(name => !path.steps.some(s => s.name === name))
+
+/** Why a video is where it is, in one honest sentence: all of it comes from the title. */
+function pathReason(topicId, step, video) {
+  const title = foldTitle(video.title), level = levelOf(video), n = partOf(video)
+  const word = stepsOf(topicId).find(s => s.name === step)?.find(title)[0]?.word.replace(' + ', ' and ')
+  return [level <= -.5 && SURE_INTRO(title).length && 'Sounds like an introduction', level >= .5 && 'Sounds advanced', word && `“${word}” is in the title`, n > 1 && `part ${n} of a series`]
+    .filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase())
+}
+</script>
+<script>
+// Learn: a path through each topic, from the basics to advanced, and how far you are on it.
+// A path is only a suggestion until you start it. From then on it stays as it is, also when the library grows.
+
+const plainPath = path => ({ steps: path.steps.map(s => ({ name: s.name, videos: s.videos.map(v => v.id) })), out: path.out })
+const keepPath = (topic, path) => change('path', [topic, path && plainPath(path)], { full: path })
+const onPath = path => path.steps.flatMap(s => s.videos)
+const doneOn = path => onPath(path).filter(v => isWatched(v.id)).length
+
+/** Rounded as a person would say it. */
+function longTime(secs) {
+  const hours = secs / 3600
+  return hours < 1 ? count(Math.max(1, Math.round(secs / 60)), 'minute') : hours < 10 ? `${count(Math.round(hours * 2) / 2, 'hour')}` : count(Math.round(hours), 'hour')
+}
+
+const learn = { topic: null, draft: null, drawn: '', videos: new Map() }     // draft: the open path before it is started; videos: what each topic's path can use
+
+async function pathVideos(topic) {
+  const key = JSON.stringify([topicOf(topic)?.at, topicOf(topic)?.count, state.actions.channels])      // other answers only when these change
+  const known = learn.videos.get(topic)
+  if (known?.key === key) return known.videos
+  const videos = list((await api.pathVideos(topic)).videos, isVideo)
+  learn.videos.set(topic, { key, videos })
+  return videos
+}
+/** Videos that can come onto a path now: not watched already, and not marked "Not for me". */
+const freshOnes = videos => videos.filter(v => !isWatched(v.id) && state.actions.ratings[v.id] !== false)
+
+screens.learn = {
+  draw() {
+    const topic = topicOf(place.get().path)
+    Object.assign(learn, { topic: topic?.id ?? null, draft: null })
+    topic ? drawPath() : drawPaths()
+  },
+  /** Watching, rating and the server's answers all end up here. Drawn again only if something on this screen changed. */
+  update() {
+    if (learn.topic && !topicOf(learn.topic)) return draw()
+    if (learnKey() === learn.drawn) return
+    const focused = document.activeElement?.dataset.key
+    learn.topic ? drawPath() : drawPaths()
+    if (focused) (document.querySelector(`[data-key="${CSS.escape(focused)}"]`) ?? $('title')).focus({ preventScroll: true })
+  },
+}
+const learnKey = () => JSON.stringify([learn.topic, Object.entries(state.actions.paths).map(([id, p]) => [id, onPath(p).map(v => [v.id, isWatched(v.id)])]),
+  state.actions.started.map(v => v.id), learn.topic ? '' : [state.settings.picks, state.topics.map(t => [t.id, Boolean(t.count)])]])
+
+// All paths
+
+function openPath(id) {
+  place.push({ view: 'learn', path: id })
+  say('')
+  draw()
+  scrollTo(0, 0)
+  $('title').focus({ preventScroll: true })
+}
+
+function drawPaths() {
+  learn.drawn = learnKey()
+  $('title').textContent = 'Learn'
+  const { paths } = state.actions, topics = state.topics.filter(t => !t.section && (t.count || paths[t.id]))
+  const begun = topics.filter(t => paths[t.id]), picked = topics.filter(t => !paths[t.id] && state.settings.picks.includes(t.id)), others = topics.filter(t => !begun.includes(t) && !picked.includes(t))
+  const row = (name, items) => items.length && h('section', { class: 'paths' }, h('h2', {}, name), h('ul', {}, items.map(pathSleeve)))
+  $('view').replaceChildren(h('p', { class: 'intro' }, 'Pick a topic to get its videos in an order that makes sense: the basics first, then further. Deepcut remembers where you are.'),
+    ...[row('Your paths', begun), row('From your topics', picked), row('Other topics', others)].filter(Boolean),
+    ...(topics.length ? [] : [emptyState('No videos to learn from yet.', comingWords(), 'Pick topics', () => show('topics'))]))
+}
+
+/** A topic as a record. The further you are on its path, the further the record is out. */
+function pathSleeve(topic) {
+  const path = state.actions.paths[topic.id], all = path ? onPath(path).length : 0, done = path ? doneOn(path) : 0
+  const isInked = path || state.settings.picks.includes(topic.id)
+  const words = !path ? 'Not started' : done === all ? `All ${all} watched` : `${done} of ${all} watched`
+  const node = h('button', { type: 'button', class: `album ${isInked ? `ink-${inkOf(topic.id)}` : 'no-ink'}`, 'data-key': 'path-' + topic.id, onclick: () => openPath(topic.id) },
+    h('span', { class: 'tile' }, h('span', { class: 'disc' }), h('span', { class: 'sleeve' }, h('b', {}, topic.name))), h('span', { class: 'sr' }, '. '), h('span', { class: 'how-far' }, words))
+  node.querySelector('.tile').style.setProperty('--depth', all ? (done / all).toFixed(3) : 0)
+  return h('li', {}, node)
+}
+
+// One path
+
+async function drawPath() {
+  const id = learn.topic, topic = topicOf(id)
+  $('title').textContent = topic.name
+  document.title = `${topic.name}, Deepcut`
+  document.body.dataset.screen = 'path'
+  document.body.className = `band ink-${inkOf(id)}`
+  const path = state.actions.paths[id] ?? learn.draft
+  if (path) return path.steps.length ? fillPath(topic, path) : $('view').replaceChildren(pathTop('There is not enough here yet.'), emptyState('No path for this topic yet.', topic.count ? 'None of its videos fits a step. That can change as the library grows.' : comingWords(), 'All paths', () => show('learn')))
+  learn.drawn = learnKey()
+  $('view').replaceChildren(pathTop('Putting the videos in order.'))
+  try {
+    const videos = await pathVideos(id)
+    if (state.view !== 'learn' || learn.topic !== id || state.actions.paths[id]) return
+    learn.draft = buildPath(id, freshOnes(videos))
+    drawPath()
+  } catch (error) {
+    if (state.view === 'learn' && learn.topic === id) $('view').replaceChildren(pathTop('From the basics to advanced.'), problem(error, drawPath))
+  }
+}
+
+const pathTop = (words, track) => h('div', { class: 'about-section' }, h('p', {}, words), track)
+
+function fillPath(topic, path) {
+  learn.drawn = learnKey()
+  const isBegun = Boolean(state.actions.paths[topic.id]), all = onPath(path), done = doneOn(path), next = all.find(v => !isWatched(v.id))
+  const left = all.filter(v => !isWatched(v.id)).reduce((sum, v) => sum + v.secs, 0), missing = missingSteps(topic.id, path)
+  const words = !next ? `You watched all ${all.length} videos.` : done ? `${done} of ${all.length} watched. About ${longTime(left)} to go.` : `${count(all.length, 'video')}, about ${longTime(left)}, from the basics to advanced.`
+  const track = h('div', { class: 'track', 'aria-hidden': 'true' }, path.steps.map(s => h('span', {}, s.videos.map(v => h('i', { class: isWatched(v.id) ? 'on' : v === next ? 'next' : '' })))))
+  const begin = () => { if (!state.actions.paths[topic.id]) keepPath(topic.id, path) }
+  $('view').replaceChildren(pathTop(words, track), h('ul', { class: 'grid lead' }, next ? nextUp(topic, path, next, begin) : ''),
+    h('ol', { class: 'steps' }, path.steps.map((step, i) => pathStep(topic, path, step, i, next, begin))),
+    missing.length ? h('p', { class: 'about' }, `The library has no video yet for ${missing.length > 1 ? 'these steps' : 'this step'}: ${listWords(missing)}.`) : '',
+    h('div', { class: 'acts path-acts' }, button('All paths', () => show('learn')),
+      isBegun ? [button('Look for better videos', () => renewPath(topic, path), { 'data-key': 'renew' }), button('Leave this path', () => leavePath(topic, path), { 'data-key': 'leave' })]
+        : button('Keep this path', () => { begin(); say('Kept. It stays like this while new videos come in.'); screens.learn.update() }, { 'data-key': 'renew' })))
+}
+
+/** Opening a video starts the path, so that it is still the same one after coming back. */
+const starts = (begin, node) => { for (const kind of ['click', 'auxclick']) node.addEventListener(kind, event => { if (event.target.closest('a')) begin() }, true); return node }
+
+const pathMeta = v => h('p', { class: 'meta' }, h('span', { class: 'sr' }, `Length ${clock(v.secs)}. `), v.channel && h('bdi', {}, v.channel), [v.channel && ', ', [viewCount(v.views), age(v.published_at)].filter(Boolean).join(', ')].filter(Boolean).join(''))
+
+function pathActs(topic, path, v, begin, where) {
+  const isDone = isWatched(v.id)
+  const finish = button(named('Finished', 'done'), () => { begin(); change('watched', [v.id, !isDone]); markCards(); isDone ? say('') : askTaste(v) },
+    { 'aria-pressed': String(isDone), 'aria-label': `Finished: ${v.title}`, title: 'Finished', 'data-key': `${where}done-${v.id}` })
+  return [finish, !isDone && button(named('Another video', 'swap'), () => swapOnPath(topic, v), { 'aria-label': `Another video instead of ${v.title}`, title: 'Another video for this step', 'data-key': `${where}swap-${v.id}` })]
+}
+
+function nextUp(topic, path, v, begin) {
+  const step = path.steps.find(s => s.videos.includes(v))
+  return starts(begin, h('li', {}, h('article', {}, tile(v, { large: true }), h('h2', {}, h('a', { ...linkTo(v), dir: 'auto' }, v.title)), pathMeta(v),
+    h('p', { class: 'why' }, h('b', {}, `${isStarted(v.id) ? 'Go on with' : 'Next'}: ${step.name}.`), ' ', stepsOf(topic.id).find(s => s.name === step.name)?.about ?? ''),
+    h('div', { class: 'acts' }, h('a', { class: 'watch', ...linkTo(v), 'aria-label': 'Play: ' + v.title }, icon('play'), 'Play'), pathActs(topic, path, v, begin, 'next-')))))
+}
+
+function pathStep(topic, path, step, i, next, begin) {
+  const isDone = step.videos.every(v => isWatched(v.id))
+  return h('li', { class: isDone ? 'done' : '' }, h('div', { class: 'step-name' }, h('h2', {}, h('span', {}, `${i + 1}. `), step.name),
+    h('p', {}, stepsOf(topic.id).find(s => s.name === step.name)?.about ?? '')),
+    h('ul', {}, step.videos.map(v => starts(begin, h('li', { class: isWatched(v.id) ? 'watched' : '', 'aria-current': v === next ? 'step' : undefined }, tile(v),
+      h('div', {}, h('h3', {}, h('a', { ...linkTo(v), dir: 'auto' }, v.title)), pathMeta(v), h('p', { class: 'because' }, [isWatched(v.id) ? 'Watched' : isStarted(v.id) ? 'Started' : '', pathReason(topic.id, step.name, v)].filter(Boolean).join('. ') + '.'),
+        h('div', { class: 'acts' }, pathActs(topic, path, v, begin, ''))))))))
+}
+
+async function swapOnPath(topic, video) {
+  try {
+    const videos = freshOnes(await pathVideos(topic.id)), path = state.actions.paths[topic.id] ?? learn.draft
+    const changed = path && swapVideo(topic.id, path, video.id, videos)
+    if (!changed) return say('The library has no other video for this step yet.')
+    keepPath(topic.id, changed)
+    screens.learn.update()
+    say('Changed to another video.', { actions: [['Undo', () => { keepPath(topic.id, path); screens.learn.update() }]] })
+  } catch (error) { failed(error, true) }
+}
+
+async function renewPath(topic, path) {
+  try {
+    const changed = buildPath(topic.id, freshOnes(await pathVideos(topic.id)), { old: path, isKept: v => isWatched(v.id) || isStarted(v.id) })
+    const before = new Set(onPath(path).map(v => v.id)), fresh = onPath(changed).filter(v => !before.has(v.id)).length
+    if (!fresh) return say('Nothing better in the library right now. What you have stays.')
+    keepPath(topic.id, changed)
+    screens.learn.update()
+    say(`${count(fresh, 'new video')} on this path. What you watched or started stays.`, { actions: [['Undo', () => { keepPath(topic.id, path); screens.learn.update() }]] })
+  } catch (error) { failed(error, true) }
+}
+
+function leavePath(topic, path) {
+  keepPath(topic.id, null)
+  show('learn')
+  say(`You left ${topic.name}. What you watched stays marked.`, { actions: [['Undo', () => { keepPath(topic.id, path); openPath(topic.id) }]] })
 }
 </script>
 <script>
@@ -1872,7 +3203,7 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
   clearTimeout(noteTimer)
   onNoteClose = onclose
   const hadFocus = $('bar').contains(document.activeElement)
-  $('note').textContent = text
+  $('note').textContent = noEmoji(text)
   $('note-acts').replaceChildren(...actions.map(([label, run]) => button(label, () => { say(''); run() })))
   // Only hidden from sight: screen readers need the message area to exist before its text changes.
   $('bar').classList.toggle('sr', !text)
@@ -1916,14 +3247,14 @@ const COLLECTOR = {
 
 const isFeed = () => screens[state.view] === screens.feed
 
-/** A button for each section, right after Feed. */
+/** A button for each section, right after Tonight. */
 function drawSections() {
   const nav = $('nav'), shown = [...nav.querySelectorAll('[data-section]')]
   if (shown.map(node => node.dataset.view).join() === sections().map(t => t.id).join()) return
   for (const node of shown) node.remove()
-  nav.querySelector('[data-view=feed]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, icon(t.id), t.name)))
+  nav.querySelector('[data-view=tonight]').after(...sections().map(t => h('button', { type: 'button', 'data-view': t.id, 'data-section': '' }, icon(t.id), t.name)))
   // On a small screen the bar at the bottom has no room for them, so there they sit above the videos.
-  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
+  $('lanes').replaceChildren(...[{ id: 'feed', name: 'For you' }, { id: 'tonight', name: 'Tonight' }, { id: 'learn', name: 'Learn' }, ...sections()].map(t => h('button', { type: 'button', 'data-view': t.id }, t.name)))
 }
 
 function drawSide() {
@@ -1934,7 +3265,8 @@ function drawSide() {
     else node.removeAttribute('aria-current')
   }
   $('nav').hidden = !onboarded
-  $('lanes').hidden = !onboarded || !isFeed() || !sections().length
+  $('lanes').hidden = !onboarded || !(isFeed() || ['tonight', 'learn'].includes(state.view))
+  for (const node of document.querySelectorAll('[data-view=tonight]')) node.toggleAttribute('data-new', !tonights())
   $('go').hidden = state.view !== 'topics' || !state.topics.length
   $('saved-count').textContent = state.actions.saved.length || ''
   $('length').hidden = !onboarded || !isFeed()
@@ -1957,15 +3289,15 @@ function draw() {
   for (const { id } of sections()) screens[id] = screens.feed
   if (!screens[state.view] || (isFeed() && state.view !== 'feed' && !sectionOf(state.view))) state.view = 'feed'
   drawn = drawing()
-  document.body.dataset.screen = isFeed() ? (state.view === 'feed' ? 'feed' : 'section') : 'page'
+  document.body.dataset.screen = isFeed() ? (state.view === 'feed' ? 'feed' : 'section') : state.view === 'tonight' ? 'tonight' : 'page'
   document.body.className = ''          // the feed gives the page the colour of its first video
   drawSide()
   screens[state.view].draw()
-  document.title = state.view === 'feed' ? 'Deepcut' : `${$('title').textContent}, Deepcut`
+  document.title = state.view === 'feed' ? 'Deepcut' : `${screens[state.view].name ?? $('title').textContent}, Deepcut`
 }
 
 function show(view) {
-  if (view !== state.view) place.push({ view })
+  if (view !== state.view || place.get().path) place.push({ view })
   state.view = view
   say('')
   draw()
@@ -1991,7 +3323,7 @@ let drawn
 const drawing = () => state.view + state.settings.onboarded
 
 function feedsArrived(isQuiet) {
-  if (state.view === 'taste' || (isFeed() && (!isQuiet || !state.deck.length))) screens[state.view].update()
+  if (['taste', 'tonight'].includes(state.view) || (isFeed() && (!isQuiet || !state.deck.length))) screens[state.view].update()
   else if (isFeed()) drawEnd()          // the cards stay, but what follows them can have changed
 }
 

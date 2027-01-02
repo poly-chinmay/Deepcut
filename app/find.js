@@ -2,6 +2,10 @@
 
 const MOST_FOUND = 40      // the server sends no more than this
 
+/** Chapters about the words, each a link to its minute. */
+const momentList = moments => h('section', { class: 'moments' }, h('h2', {}, 'Inside the videos'),
+  h('ul', {}, moments.map(m => h('li', {}, jump(m.video, m), h('p', { class: 'meta' }, h('bdi', {}, m.video.title), m.video.channel && ', ', m.video.channel && h('bdi', {}, m.video.channel))))))
+
 screens.find = {
   draw() {
     $('title').textContent = 'Find'
@@ -19,11 +23,11 @@ screens.find = {
       }
       if (!results.querySelector('.grid')) results.replaceChildren(loading('Searching.'))
       try {
-        const videos = list((await api.find(text)).videos, isVideo)
+        const answer = await api.find(text), videos = list(answer.videos, isVideo), moments = list(answer.moments, m => isMoment(m) && isVideo(m.video))
         if (mine !== turn) return
         about.textContent = !videos.length ? '' : videos.length < MOST_FOUND ? `${count(videos.length, 'video')} for “${text}”` : `The ${MOST_FOUND} best matches for “${text}”`
-        results.replaceChildren(videos.length ? h('ul', { class: 'grid' }, videos.map(v => card(v)))
-          : emptyState(`Nothing for “${text}”.`, 'Try fewer or other words. To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics')))
+        results.replaceChildren(...moments.length ? [momentList(moments)] : [], videos.length ? h('ul', { class: 'grid' }, videos.map(v => card(v)))
+          : moments.length ? '' : emptyState(`Nothing for “${text}”.`, 'Try fewer or other words. To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics')))
       } catch (error) {
         if (mine !== turn) return
         about.textContent = ''

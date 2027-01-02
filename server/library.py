@@ -2,8 +2,9 @@
 
 The public methods of Library are the interface that the collector and the server use. Each is one transaction.
 """
-import contextlib, datetime, json, os, re, sqlite3, sys, threading, time, unicodedata
+import contextlib, datetime, json, os, re, sqlite3, statistics, sys, threading, time, unicodedata
 from pathlib import Path
+import inside
 from rank import LIMITS               # how far each tuning value can go
 
 SCHEMA = 2
@@ -17,6 +18,7 @@ BY_NAME = "name:"
 CHANNEL = f"coalesce(videos.channel_id, '{BY_NAME}' || videos.channel)"
 COLUMNS = ", ".join(CHANNEL if f == "channel_id" else f"videos.{f}" for f in FIELDS)
 # How exact YouTube's "3 months ago" is. A smaller unit replaces an estimate made from a bigger one.
+NIGHTS = 30                          # picks of the night that are kept, so none comes back within that time
 REMEMBER = 30                        # days a video counts as shown; after that it may come back to the top
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
 
@@ -60,6 +62,8 @@ CREATE TABLE shown (video TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (vide
 """
 # Good videos that were found but not added yet, for days with little to read. An older Deepcut can ignore it, so it needs no new version.
 WAITING = """CREATE TABLE IF NOT EXISTS waiting (id TEXT PRIMARY KEY, channel TEXT NOT NULL, topic TEXT NOT NULL, score REAL NOT NULL, at INTEGER NOT NULL, video TEXT NOT NULL)"""
+# Chapters of videos whose own page was read: [{at, title}], empty if it has none. Made whenever it is missing, so it needs no new version.
+INSIDE = "CREATE TABLE IF NOT EXISTS inside (video TEXT PRIMARY KEY, at INTEGER NOT NULL, source TEXT, chapters TEXT NOT NULL)"
 FULL_TEXT = """
 CREATE VIRTUAL TABLE words USING fts5(title, channel, snippet, content='videos', content_rowid='n', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER words_add AFTER INSERT ON videos BEGIN
@@ -198,6 +202,7 @@ class Library:
                 except sqlite3.OperationalError:                    # this SQLite was built without full text search
                     if db.in_transaction: db.execute("ROLLBACK")
             db.execute(WAITING)
+            db.execute(INSIDE)
             self.full_text = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'words'").fetchone())
             return db
         except BaseException:
@@ -454,6 +459,26 @@ class Library:
         done = dict(self.rows("SELECT query, at FROM searches WHERE topic = ?", topic_id))
         return [{"query": q, "fetched_at": done.get(q)} for q in self.all_topics().get(topic_id, {}).get("queries", ())]
 
+    def want_inside(self, ids):
+        """The videos whose chapters are worth reading, best first."""
+        if ids != self.get_kv("want_inside"): self.set_kv("want_inside", ids)
+
+    def unread_inside(self, n):
+        """The first n wanted videos whose page was not read yet: [{id, title, ...}]."""
+        wanted, read = self.get_kv("want_inside", []), {r[0] for r in self.rows("SELECT video FROM inside")}
+        return self.videos([i for i in wanted if i not in read])[:n]
+
+    def save_inside(self, video, chapters, source, at):
+        """source is "creator", "youtube", or None without chapters."""
+        secs = next((v["secs"] for v in self.videos([video])), None)
+        kept = [{"at": whole(c["at"]), "title": clean(c["title"], 200)} for c in inside.trusted(chapters, secs, source)[:200]]
+        with self.change() as db:
+            db.execute("INSERT OR REPLACE INTO inside VALUES (?,?,?,?)", (video, int(at), source, json.dumps([c for c in kept if c["title"]], ensure_ascii=False)))
+
+    def inside(self):
+        """{videoId: [{at, title}]} for every video that has chapters."""
+        return {v: json.loads(c) for v, c in self.rows("SELECT video, chapters FROM inside WHERE chapters != '[]'")}
+
     def put(self, key, value):
         self.db.execute("INSERT INTO kv VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
 
@@ -495,6 +520,15 @@ class Library:
             part = ids[i:i + 500]
             for row in self.rows(f"SELECT {COLUMNS} FROM videos WHERE id IN ({marks(part)})", *part): found[row[0]] = dict(zip(FIELDS, row))
         return [found[i] for i in ids if i in found]
+
+    def usual_views(self, videos):
+        """{channelId: views its videos usually get}, for channels of these videos with 8 or more in the library."""
+        found = {}
+        ids = sorted({v["channel_id"] for v in videos if v["channel_id"]})
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            for c, n in self.rows(f"SELECT channel_id, views FROM videos WHERE channel_id IN ({marks(part)}) AND views > 0", *part): found.setdefault(c, []).append(n)
+        return {c: int(statistics.median(n)) for c, n in found.items() if len(n) >= 8}
 
     def with_topic(self, videos):
         """Adds the topic whose searches found a video most often, or that has its channel. None if there is none."""
@@ -559,6 +593,32 @@ class Library:
             db.executemany("INSERT OR IGNORE INTO shown VALUES (?,?)", [(i, day) for i in sorted(known)])
             db.execute("DELETE FROM shown WHERE day < ?", (day_of(time.time()) - REMEMBER,))
 
+    def keep_night(self, night, picks):
+        """Tonight's record: one video, or two when it was swapped, each with the case for it as the app worded it. The first
+        pick of a night stands, so a second tab that picked at the same time shows the same one."""
+        try: day = datetime.date.fromisoformat(night)
+        except (TypeError, ValueError): day = None
+        if not day or day.isoformat() != night or day.toordinal() > day_of(time.time()) + 1: raise Refused(400, "That night isn't valid.")
+        if not (isinstance(picks, list) and 1 <= len(picks) <= 2 and all(isinstance(p, dict) and isinstance(p.get("reasons"), list) for p in picks)):
+            raise Refused(400, "A night has one or two videos, each with its reasons.")
+        with self.change():
+            for p in picks: self.need_video(p.get("id"))
+            topics = self.all_topics()
+            kept = [{"id": p["id"], "topic": p["topic"] if isinstance(p.get("topic"), str) and p["topic"] in topics else None,
+                     "reasons": [r for r in map(text_or_none, p["reasons"][:6]) if r], "catch": text_or_none(p.get("catch"))} for p in picks]
+            nights = {n["night"]: n["picks"] for n in self.nights()}
+            if night in nights and nights[night][0]["id"] != kept[0]["id"]: return
+            nights[night] = kept
+            self.put("nights", [{"night": n, "picks": [{k: p[k] for k in ("id", "topic", "reasons", "catch")} for p in nights[n]]}
+                                for n in sorted(nights, reverse=True)[:NIGHTS]])
+
+    def nights(self):
+        """[{night, picks: [video + topic, reasons, catch]}], newest first. The last pick of a night is the one that counts."""
+        kept = self.get_kv("nights", [])
+        videos = {v["id"]: v for v in self.videos(list({p["id"] for n in kept for p in n["picks"]}))}
+        found = [{"night": n["night"], "picks": [{**videos[p["id"]], **p} for p in n["picks"] if p["id"] in videos]} for n in kept]
+        return [n for n in found if n["picks"]]
+
     def save(self, id, on): self.mark("saved", id, on)
 
     def set_channel(self, channel_id, rule):
@@ -607,7 +667,8 @@ class Library:
                     "watched": [r[0] for r in self.rows("SELECT video FROM watched ORDER BY n")],
                     "started": self.with_topic(self.videos([r[0] for r in self.rows("SELECT video FROM started ORDER BY n DESC")])),
                     "channels": {c: {"rule": rule, "name": name} for c, rule, name in self.rows("SELECT channel, rule, name FROM rules ORDER BY name")},
-                    "paths": self.paths()}
+                    "paths": self.paths(),
+                    "nights": self.nights()}
 
     def personal_input(self):
         """{ratings, watched, follow, block, tuning, seen}: the personal part of an engine request. Started videos are left out of
@@ -638,6 +699,15 @@ class Library:
                               *(f"%{w}%" for w in words for _ in range(3)), f"%{words[0]}%", n)
         return [dict(zip(FIELDS, r)) for r in found]
 
+    def find_moments(self, text, n=12):
+        """Places inside videos: [{video, at, title}], where title is the chapter's."""
+        words = re.findall(r"[^\W_]+", clean(text, 200)) if isinstance(text, str) else []
+        rows = self.rows(f"""SELECT videos.id, videos.title, chapters FROM inside JOIN videos ON videos.id = video
+            WHERE chapters != '[]' AND coalesce({CHANNEL}, '') NOT IN (SELECT channel FROM rules WHERE rule = 'block')""") if words else []
+        found = inside.search(words, [(i, t, json.loads(c)) for i, t, c in rows], n)
+        videos = {v["id"]: v for v in self.with_topic(self.videos(list(dict.fromkeys(f["id"] for f in found))))}
+        return [{"video": videos[f["id"]], "at": f["at"], "title": f["title"]} for f in found]
+
     # Taste tests, as tastetest.py makes them
 
     def tests(self): return [json.loads(r[0]) for r in self.rows("SELECT record FROM tests ORDER BY n")]
@@ -656,5 +726,5 @@ class Library:
         with self.lock:
             a = self.actions()
             return {"app": "Deepcut", "version": 2, "at": int(time.time()), "settings": self.settings(), "topics": [t for t in self.topics() if t["custom"]],
-                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"], "paths": a["paths"],
+                    "ratings": self.ratings(), "saved": a["saved"], "watched": self.videos(a["watched"]), "started": a["started"], "channels": a["channels"], "nights": a["nights"], "paths": a["paths"],
                     "tastetests": [t for t in self.tests() if t.get("answers")]}

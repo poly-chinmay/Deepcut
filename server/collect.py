@@ -14,7 +14,7 @@ from library import day_of
 from rank import MIN_VIEWS, fold, matcher
 
 HOUR, DAY = 3600, 86400
-LIMITS = {"search": 12, "channel": 60}      # pages in 24 hours
+LIMITS = {"search": 12, "channel": 60, "watch": 40}      # pages in 24 hours
 PAUSE = (6, 10)                             # seconds between two requests
 RESTS = (6, 48)                             # hours after the first block, and at most
 OLD_SEARCH = 14 * DAY
@@ -175,7 +175,8 @@ class Collector:
             explored = self.kept["explored"]
             more = [(explored.get(t["id"], 0), self.job("explore", q[explored.get(t["id"], 0) % len(q)], t)) for t, *_ in rows if t["id"] in growing for q in [explore_queries(t)] if q]
         ready, seen = [], set()
-        for job in empty + wanted + pages + by_time(old) + by_time(more):
+        watch = [("watch", v["id"], None, f"Looking inside “{v['title']}”.") for v in self.library.unread_inside(LIMITS["watch"])]
+        for job in empty + wanted + pages + by_time(old) + by_time(more) + watch:
             key = self.key(job)
             if key in seen or self.kept["skip"].get(key, 0) > now: continue
             seen.add(key)
@@ -189,10 +190,10 @@ class Collector:
     @staticmethod
     def key(job):
         kind, page, topic, _ = job                                       # "explore" is a search that is not saved as one
-        return f"channel {page}" if kind == "channel" else f"{kind} {topic['id']} {page}"
+        return f"{kind} {page}" if kind in ("channel", "watch") else f"{kind} {topic['id']} {page}"
 
     @staticmethod
-    def budget(kind): return "channel" if kind == "channel" else "search"
+    def budget(kind): return kind if kind in LIMITS else "search"
 
     def left(self, kind):
         kind = self.budget(kind)
@@ -291,6 +292,7 @@ class Collector:
     def listed(self, channel): return channel.startswith("UC") and channel not in self.kept["no_list"] and self.kept["lists_off"] <= self.now()
 
     def url(self, kind, page):
+        if kind == "watch": return parse.watch_url(page)
         if kind != "channel": return parse.search_url(page)
         if page.startswith(POPULAR): return parse.list_url(page[len(POPULAR):], popular=True)
         return parse.list_url(page) if self.listed(page) else parse.channel_url(page)
@@ -298,6 +300,10 @@ class Collector:
     def save(self, kind, page, topic, html, listed=False):
         """Returns how many new videos the library has now."""
         at = int(self.now())
+        if kind == "watch":
+            found = parse.parse_watch(html)
+            self.library.save_inside(page, found["chapters"], found["chapters_by"], at)
+            return 0
         if kind != "channel":
             videos = parse.parse_search(html)["videos"]
             if not videos and not parse.nothing_found(html): raise parse.BadPage(parse.UNREADABLE)
@@ -365,7 +371,7 @@ class Collector:
             if k["list_fails"] >= 3:                                     # not the channels, then, but the lists
                 k["lists_off"], k["list_fails"], k["no_list"] = int(now + WITHOUT_LISTS), 0, k["no_list"][:-3]
             return
-        if not problem and self.listed(job[1]): k["list_fails"] = 0
+        if not problem and job[0] == "channel" and self.listed(job[1]): k["list_fails"] = 0
         if isinstance(problem, parse.BadPage):                           # one odd page is skipped, three in a row are our cue to stop
             k["skip"][self.key(job)] = now + 7 * DAY
             if job[0] == "explore": k["explored"][job[2]["id"]] = k["explored"].get(job[2]["id"], 0) + 1       # go on with the next one

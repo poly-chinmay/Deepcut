@@ -12,8 +12,10 @@ Thumbnails were blocked on the machine that took this picture, so it shows the s
 
 - **Feed.** Videos from your topics in turn, each with the reason and the numbers behind it. Rate, hide or save them, and follow or hide whole channels.
 - **A new mix every day.** What your feed has already shown sinks a little each day, so other good videos get their turn.
+- **Tonight's record.** One video a night, with the case for it and the catch. It never picks part 7 of a series, and it learns from the nights you skip. You can swap it once.
 - **Comedy, While you eat and History.** Three sections with a screen of their own. They show only channels that fit, so Comedy has stand-up, sketches and panel shows, and no pranks or reactions. While you eat keeps to 10 to 45 minutes.
 - **Continue watching.** A talk you opened waits at the top until you say you finished it.
+- **Inside the videos.** Deepcut reads the chapters of its best candidates, moves up those with more substance, and links to the minute worth starting at. Find searches the chapters too.
 - **Learn.** Pick a topic and get about 12 of its videos in order, from the basics to advanced, in steps like “Inside the index”. Deepcut remembers how far you are, and the record of a topic comes out of its sleeve as you go.
 - **Find.** Search everything in the library, now more than 10,500 videos from over 300 channels.
 - **Topics.** 28 to choose from, or add your own. Deepcut then looks for videos and channels about it.
@@ -46,8 +48,8 @@ flowchart LR
   engine -.->|"same code as WebAssembly"| demo["Web demo<br>no server"]
 ```
 
-- **Channels first.** YouTube stopped answering the prototype after about 40 searches in a row. One channel page lists about 30 videos for a single request, so Deepcut mostly reads those, and searches only to discover new channels. New channels are what makes the library grow every day.
-- **Slow on purpose.** At most 12 searches and 60 channel pages a day, one at a time, 6 to 10 seconds apart. If YouTube objects, Deepcut rests for 6 hours, then longer. It never tries to get around a block.
+- **Channels first.** YouTube stopped answering the prototype after about 40 searches in a row. One page lists up to 100 videos of a channel for a single request, so Deepcut mostly reads those, and searches only to discover new channels. New channels are what makes the library grow every day.
+- **Slow on purpose.** At most 12 searches, 60 channel pages and 40 video pages a day, one at a time, 6 to 10 seconds apart. If YouTube objects, Deepcut rests for 6 hours, then longer. It never tries to get around a block.
 - **One engine, two places.** The ranking is written in Blood. It runs as a program next to the server, and as WebAssembly inside the web demo. A Python version gives the same answers and takes over when Blood isn't built.
 - **Private.** The server answers only this computer, and only the extension or its own page. Your ratings stay in `server/state`.
 
@@ -92,8 +94,8 @@ The taste test was built to answer this fairly. No results are in yet. It has it
 ## Tests
 
 ```
-python3 -m unittest discover -s tests     # 149 tests: collector, library, server, ranking, and Blood against Python
-node tests/app.e2e.js                     # 30 checks of the real extension in Chromium, needs Playwright
+python3 -m unittest discover -s tests     # 172 tests: collector, library, server, ranking, and Blood against Python
+node tests/app.e2e.js                     # 34 checks of the real extension in Chromium, needs Playwright
 ```
 
 GitHub Actions runs both, with and without Blood. `tools/build_demo.py` rebuilds the web demo, `tools/record_demo.js` the video and screenshots, and `tools/build_library.py` the saved library.
@@ -103,6 +105,6 @@ GitHub Actions runs both, with and without Blood. `tools/build_demo.py` rebuilds
 - Reading YouTube's pages automatically is against its terms of service, and it can block you or change its pages at any time. This is a personal project, not a service.
 - Blood is early pre-alpha, so its version is pinned. It does no networking here.
 - About 1,400 older videos came without a channel id. Deepcut goes by the channel's name for those, so two channels with the same name count as one until it learns their ids.
-- It reads titles and descriptions, not the videos. A dull talk with a good title scores well.
+- It reads titles, descriptions and chapters, not what is said. A dull talk with good titles scores well, and about one in eight long videos has no chapters.
 - Developed on Linux. It also runs on a Mac, and the Python tests run on macOS and Windows. The app itself has not been tried on Windows.
 - Topics and hype words are mostly English.

@@ -27,11 +27,13 @@ const httpApi = {
   state: () => call('GET', 'state'),
   feed: topics => call('GET', 'feed?topics=' + topics.map(encodeURIComponent).join()),
   find: text => call('GET', 'find?q=' + encodeURIComponent(text)),
+  ask: question => call('GET', 'ask?' + new URLSearchParams(question)),      // {topics, words, min, max}; the lengths can be left out
   taste: () => call('GET', 'taste'),
   rate: (id, good, topic) => call('POST', 'rate', { id, good, topic }),
   save: (id, on) => call('POST', 'save', { id, on }),
   started: (id, on) => call('POST', 'started', { id, on }),
   shown: (ids, at) => call('POST', 'shown', { ids, at }),
+  tonight: (night, picks) => call('POST', 'tonight', { night, picks }),
   watched: (id, on) => call('POST', 'watched', { id, on }),
   pathVideos: topic => call('GET', 'path?topic=' + encodeURIComponent(topic)),
   path: (topic, path) => call('POST', 'path', { topic, path }),
