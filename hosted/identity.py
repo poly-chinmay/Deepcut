@@ -2,8 +2,9 @@
 import dataclasses, re, uuid
 from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
-from . import accounts
+from . import accounts, legal
 from .library import Refused
 from .limits import limit                # limits.py needs known(), and has to import it inside a function, because this line comes first
 
@@ -53,7 +54,7 @@ Email = Annotated[str, Field(max_length=254, pattern=rf"^[A-Za-z0-9.!#$%&'*+/=?^
 
 class Body(BaseModel): model_config = ConfigDict(extra="forbid", strict=True)
 class Address(Body): email: Email
-class SignIn(Body): email: Email; code: Annotated[str, Field(pattern=r"^[0-9]{8}$")]
+class SignIn(Body): email: Email; code: Annotated[str, Field(pattern=r"^[0-9]{8}$")]; agreed: Annotated[str, Field(max_length=40)] | None = None
 
 
 router = APIRouter(prefix="/api/account")
@@ -69,7 +70,8 @@ def send_code(request: Request, response: Response, body: Address):
 
 @router.post("/session", dependencies=CHANGE, status_code=201)
 def sign_in(request: Request, response: Response, body: SignIn):
-    value, email = accounts.sign_in(request.app.state.database, secret(request, CODE), body.email, body.code, device(request), secret(request, SESSION))
+    try: value, email = accounts.sign_in(request.app.state.database, secret(request, CODE), body.email, body.code, device(request), secret(request, SESSION), body.agreed)
+    except accounts.MustAgree: return JSONResponse({"error": "Agree to the terms first.", "needs": "terms", "version": legal.TERMS}, 409)
     keep(response, SESSION, value, 90 * 86400, "lax")                # the database decides when it is over, which can be sooner
     forget(response, CODE)
     return {"account": {"email": email}}

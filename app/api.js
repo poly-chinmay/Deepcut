@@ -18,7 +18,7 @@ async function call(method, path, body) {
   } catch {
     throw Object.assign(new Error('The Deepcut server is not answering.'), { offline: true })
   }
-  if (!response.ok) throw Object.assign(new Error(data?.error || 'The Deepcut server could not do that.'), { status: response.status })
+  if (!response.ok) throw Object.assign(new Error(data?.error || 'The Deepcut server could not do that.'), { status: response.status, data })
   return data
 }
 

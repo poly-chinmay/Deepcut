@@ -14,6 +14,9 @@ CREATE TABLE codes (browser bytea PRIMARY KEY CHECK (length(browser) = 32), salt
 GRANT SELECT, INSERT, DELETE, UPDATE (seen_at) ON sessions TO deepcut_api;
 GRANT SELECT, INSERT, DELETE, UPDATE (tries) ON codes TO deepcut_api;
 REVOKE UPDATE (email) ON people FROM deepcut_api;
+-- Which version of the terms someone agreed to, and when.
+ALTER TABLE people ADD COLUMN terms text, ADD COLUMN agreed_at bigint;
+GRANT UPDATE (terms, agreed_at) ON people TO deepcut_api;
 
 ALTER TABLE people ENABLE ROW LEVEL SECURITY;
 ALTER TABLE people FORCE ROW LEVEL SECURITY;

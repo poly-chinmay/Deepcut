@@ -26,11 +26,21 @@ async function main() {
   }
   const title = (page, text) => page.getByRole('heading', { level: 1, name: text }).waitFor()
   const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }) }
-  const enter = async (page, email) => {
+  const agree = async page => {
+    await title(page, 'Before you start')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    assert.match(await page.getByRole('alert').textContent(), /needs both/)
+    await page.getByLabel('I am 18 or older').check()
+    await shot(page, 'terms')
+    await page.getByLabel('I agree to the').check()
+    await page.getByRole('button', { name: 'Continue' }).click()
+  }
+  const enter = async (page, email, isNew) => {
     await page.getByLabel('Email').fill(email)
     await page.keyboard.press('Enter')
     await page.getByLabel('Code from the email').fill(await code(email))
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    if (isNew) await agree(page)
   }
   const step = async (name, run) => { try { await run() } catch (error) { console.log('FAIL ' + name); throw error } console.log('ok   ' + name) }
 
@@ -41,6 +51,9 @@ async function main() {
     await page.getByLabel('Email').fill('ann@')
     await page.getByRole('button', { name: 'Send code' }).click()
     assert.match(await page.getByRole('alert').textContent(), /Type an email address/)
+    const links = await page.locator('.legal a').evaluateAll(all => all.map(a => a.href))
+    assert.equal(links.length, 4)
+    for (const link of links) assert.equal((await page.request.get(link)).status(), 200, link)
     await shot(page, 'sign-in')
   })
   await step('a wrong code is explained, the right one opens the topics', async () => {
@@ -53,6 +66,7 @@ async function main() {
     await shot(page, 'code')
     await page.getByLabel('Code from the email').fill(right.slice(0, 4) + ' ' + right.slice(4))
     await page.keyboard.press('Enter')
+    await agree(page)
     await title(page, 'What do you want to go deep on?')
     assert.equal(await page.evaluate(() => document.cookie), '')
   })
@@ -111,7 +125,7 @@ async function main() {
     await ask('end-all')
     await page.getByRole('button', { name: /^Good/ }).nth(2).click()
     await title(page, 'Sign in to Deepcut')
-    await enter(page, BOB)
+    await enter(page, BOB, true)
     await title(page, 'What do you want to go deep on?')
     await title(tab, 'What do you want to go deep on?')
     for (const p of [page, tab]) assert.deepEqual(await p.evaluate(async () => [outbox().length, Object.keys((await api.state()).actions.ratings).length, state.account]), [0, 0, BOB])

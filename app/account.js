@@ -10,7 +10,7 @@ const isHosted = () => !api.demo && Boolean(state.account || state.out || locati
 const accountApi = {
   get: () => call('GET', 'account'),
   sendCode: email => call('POST', 'account/code', { email }),
-  signIn: (email, code) => call('POST', 'account/session', { email, code }),
+  signIn: (email, code, agreed) => call('POST', 'account/session', { email, code, agreed }),      // agreed: the version of the terms, or left out
   signOut: id => call('DELETE', id ? 'account/sessions/' + encodeURIComponent(id) : 'account/session'),
   delete: email => call('DELETE', 'account', { email }),
 }
@@ -91,10 +91,34 @@ function codeField(email, name, then) {
     check: text => /^[0-9]{8}$/.test(plain(text)) ? '' : 'The code has 8 digits.',
     run: async code => {
       if (!isSame(email, state.account)) forgetPerson()          // before the cookie changes, so no tab can send one person's changes as another
-      const { account } = await accountApi.signIn(email, plain(code))
-      store.set('account', account.email)
-      then(account)
+      const enter = async agreed => {
+        const { account } = await accountApi.signIn(email, plain(code), agreed)
+        store.set('account', account.email)
+        then()
+      }
+      try { await enter() } catch (error) {
+        if (error.status !== 409 || error.data?.needs !== 'terms') throw error
+        askTerms(enter, error.data.version)
+      }
     } })
+}
+
+/** The code was right, but this person is new, or the terms are. Nothing is made before they agree. */
+function askTerms(enter, version) {
+  const tick = (id, ...words) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', id }), h('span', {}, words))
+  const adult = tick('adult', 'I am 18 or older'), agree = tick('agree', 'I agree to the ', legalPage('terms', 'terms'), ', and to Deepcut using my data as the ', legalPage('privacy page', 'privacy'), ' says')
+  const wrong = h('p', { class: 'wrong', role: 'alert' })
+  const go = button('Continue', async () => {
+    const missing = [adult, agree].map(label => label.querySelector('input')).find(input => !input.checked)
+    if (missing) { wrong.textContent = 'Deepcut needs both to go on.'; return missing.focus() }
+    go.disabled = true
+    wrong.textContent = ''
+    try { await enter(version) } catch (error) { go.disabled = false; wrong.textContent = wordsFor(error) }
+  }, { class: 'solid' })
+  $('title').textContent = 'Before you start'
+  $('view').replaceChildren(h('p', { class: 'intro' }, 'The code is right. You can take your agreement back at any time by deleting your account.'),
+    h('div', { class: 'terms' }, adult, agree, wrong, go, button('Stop here', () => screens.signin.draw(), { class: 'plain' })))
+  adult.querySelector('input').focus()
 }
 
 /** Sends one more code, at most once in half a minute. */
@@ -106,6 +130,10 @@ function againButton(email) {
   })
   return node
 }
+
+/** In a new tab, so a code that is being typed stays. */
+const legalPage = (name, file) => h('a', { href: `/legal/${file}.html`, target: '_blank', rel: 'noopener' }, name)
+const legalLinks = () => h('p', { class: 'legal' }, legalPage('Terms', 'terms'), legalPage('Privacy', 'privacy'), legalPage('Cookies', 'cookies'), legalPage('Copyright', 'copyright'))
 
 // Signing in
 
@@ -122,10 +150,11 @@ screens.signin = {
       said ? h('p', { class: 'said', role: 'status' }, said) : '',
       h('p', { class: 'intro' }, state.account ? 'You were signed out because it has been a while. What you did here is kept and sent after you sign in.' : 'Small, lasting videos on the topics you pick. There is no password: we email you a code. If you are new, this also makes your account.'),
       emailField(async text => { await accountApi.sendCode(text); this.askCode(text) }, email),
-      h('p', { class: 'promise' }, 'Deepcut keeps your email and what you pick, rate and watch here, and uses it only to choose videos for you. You can download all of it or delete it at any time. The only cookies are the ones that keep you signed in.'))
+      h('p', { class: 'promise' }, 'Deepcut keeps your email and what you pick, rate and watch here, and uses it only to choose videos for you. You can download all of it or delete it at any time. The only cookies are the ones that keep you signed in.'), legalLinks())
     if (isBack) $('email').focus()
   },
   askCode(email) {
+    $('title').textContent = 'Sign in to Deepcut'
     $('view').replaceChildren(h('p', { class: 'intro' }, 'We sent a code to ', h('b', {}, email), '. It works for 10 minutes, in this browser. If it does not come, look in your spam folder.'),
       codeField(email, 'Sign in', () => startAgain()),
       h('p', { class: 'choices' }, againButton(email), button('Use another email', () => this.askEmail(email, true), { class: 'plain' })))
@@ -149,7 +178,7 @@ screens.account = {
       return
     }
     if (state.view !== 'account') return
-    $('view').replaceChildren(mePart(account), devicesPart(account), dataPart(), deletePart(account))
+    $('view').replaceChildren(mePart(account), devicesPart(account), dataPart(), deletePart(account), legalLinks())
   },
 }
 
@@ -218,7 +247,7 @@ function deletePart({ email, sessions }) {
     $('really').focus()
   }
   start()
-  return part('Delete your account', 'This deletes your email, ratings, saved videos and everything else at once. Nobody can bring it back. Copies in backups are gone after 7 days.', body)
+  return part('Delete your account', 'This deletes your email, ratings, saved videos and everything else at once. It also takes back your agreement to the terms. Nobody can bring it back. Copies in backups are gone after 7 days.', body)
 }
 
 // In the header

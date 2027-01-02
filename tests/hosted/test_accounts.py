@@ -2,7 +2,7 @@
 import json, threading, time, uuid
 import psycopg, pytest
 from psycopg.conninfo import make_conninfo
-from hosted import accounts
+from hosted import accounts, legal
 from hosted.db import PERSONAL, Busy, Database
 from hosted.identity import CODE, SESSION, Person
 from hosted.library import Library
@@ -30,7 +30,7 @@ def enter(client, mails):
         c = browser or client()
         c.headers.update(headers)
         assert c.post("/api/account/code", json={"email": email}).status_code == 202
-        r = c.post("/api/account/session", json={"email": email, "code": mails[-1][1]["values"]["code"]})
+        r = c.post("/api/account/session", json={"email": email, "code": mails[-1][1]["values"]["code"], "agreed": legal.TERMS})
         assert r.status_code == 201, r.text
         return c
     return make
@@ -49,7 +49,7 @@ def test_signing_in(client, mails, owner):
     code = mail["values"]["code"]
     assert (kind, mail["to"], mail["template"]) == ("mail", ANN, "code") and len(code) == 8 and code.isdigit()
     assert c.get("/api/state").status_code == 401 and owner.execute("SELECT count(*) FROM people").fetchone() == (0,)      # asking makes no account
-    r = c.post("/api/account/session", json={"email": "Ann@Example.com", "code": code}, headers={"User-Agent": MAC})
+    r = c.post("/api/account/session", json={"email": "Ann@Example.com", "code": code, "agreed": legal.TERMS}, headers={"User-Agent": MAC})
     assert r.status_code == 201 and r.json() == {"account": {"email": "Ann@Example.com"}}
     cookie = next(x for x in r.headers.get_list("set-cookie") if x.startswith(SESSION + "="))
     for needed in ("Secure", "HttpOnly", "SameSite=lax", "Path=/"): assert needed in cookie
@@ -97,7 +97,7 @@ def test_the_right_code_twice_at_once_gives_one_session(filled, mails, owner):
     browser = accounts.send_code(filled["api"], ANN)
     code, got = mails[-1][1]["values"]["code"], []
     def go():
-        try: got.append(accounts.sign_in(filled["api"], browser, ANN, code, "x"))
+        try: got.append(accounts.sign_in(filled["api"], browser, ANN, code, "x", agreed=legal.TERMS))
         except accounts.Refused: pass
     crowd = [threading.Thread(target=go) for _ in range(4)]
     for t in crowd: t.start()
@@ -136,6 +136,46 @@ def test_only_our_own_page_may_sign_in_or_out(enter):
     for method, path in (("POST", "/code"), ("POST", "/session"), ("DELETE", "/session"), ("DELETE", "")):
         assert c.request(method, "/api/account" + path, json={"email": ANN}, headers={"Origin": "https://evil.test"}).status_code == 403
     assert me(c)["email"] == ANN
+
+
+# Agreeing to the terms
+
+def start(c, mails, email=ANN):
+    c.post("/api/account/code", json={"email": email})
+    return {"email": email, "code": mails[-1][1]["values"]["code"]}
+
+def test_nothing_is_made_before_agreeing(client, mails, owner):
+    c = client()
+    right = start(c, mails)
+    wrong_code = c.post("/api/account/session", json={**right, "code": wrong(right["code"])})
+    assert wrong_code.status_code == 400 and "needs" not in wrong_code.json()          # says nothing about the account to who only guesses
+    for more in ({}, {"agreed": "2001-01-01"}, {"agreed": None}) * 3:                     # more often than there are tries
+        r = c.post("/api/account/session", json={**right, **more})
+        assert r.status_code == 409 and (r.json()["needs"], r.json()["version"]) == ("terms", legal.TERMS) and "set-cookie" not in r.headers
+    assert owner.execute("SELECT (SELECT count(*) FROM people) + (SELECT count(*) FROM sessions)").fetchone() == (0,)
+    assert c.post("/api/account/session", json={**right, "agreed": legal.TERMS}).status_code == 201 and me(c)["agreed"]["terms"] == legal.TERMS
+
+def test_agreeing_again_only_when_the_terms_change(enter, client, mails, monkeypatch, owner):
+    old = enter()
+    owner.execute("UPDATE people SET agreed_at = 1")
+    assert client().post("/api/account/session", json=start(client(), mails)).status_code == 400        # not the browser that asked
+    c = client()
+    assert c.post("/api/account/session", json=start(c, mails)).status_code == 201
+    enter()
+    assert me(c)["agreed"]["at"] == 1                                # the first time counts
+    monkeypatch.setattr(legal, "TERMS", "2028-01-01")
+    d = client()
+    right = start(d, mails)
+    assert d.post("/api/account/session", json=right).status_code == 409
+    assert d.post("/api/account/session", json={**right, "agreed": "2028-01-01"}).status_code == 201 and me(d)["agreed"]["terms"] == "2028-01-01"
+
+def test_deleting_does_not_ask_to_agree_first(enter, mails, monkeypatch, owner):
+    c, bob = enter(), enter("bob@example.com")
+    monkeypatch.setattr(legal, "TERMS", "2028-01-01")
+    owner.execute("UPDATE sessions SET started_at = started_at - 700")
+    assert bob.post("/api/account/session", json=start(bob, mails)).status_code == 409                # signed in, but as someone else
+    assert c.post("/api/account/session", json=start(c, mails)).status_code == 201
+    assert c.request("DELETE", "/api/account", json={"email": ANN}).status_code == 200
 
 
 # Sessions
@@ -245,7 +285,7 @@ def test_it_works_for_an_owner_who_is_not_a_superuser(urls, mails):
             who = {}
             for email in (ANN, "bob@example.com"):
                 browser = accounts.send_code(database, email)
-                secret, _ = accounts.sign_in(database, browser, email, mails[-1][1]["values"]["code"], "x")
+                secret, _ = accounts.sign_in(database, browser, email, mails[-1][1]["values"]["code"], "x", agreed=legal.TERMS)
                 who[email] = Person(*accounts.find(database, secret))
                 Library(database, who[email].id, TOPICS).save_settings({"length": "long"})
             accounts.delete(database, who[ANN], ANN)
@@ -279,6 +319,7 @@ def test_the_export_has_everything(enter, owner):
     data = r.json()
     for part in ("settings", "topics", "ratings", "saved", "watched", "started", "shown", "channels", "nights", "paths", "tastetests"): assert data[part], part
     assert data["shown"][0]["id"] == "small04" and data["shown"][0]["day"] == time.strftime("%Y-%m-%d", time.gmtime())
+    assert data["account"]["agreed"]["terms"] == legal.TERMS and abs(data["account"]["agreed"]["at"] - time.time()) < 9
     assert data["account"]["email"] == ANN and data["account"]["sessions"][0]["device"]
     assert c.cookies[SESSION] not in r.text
 

@@ -7,6 +7,7 @@ This is for whoever runs or reads the hosted version. The local version has no a
 | What | Why | How long |
 |---|---|---|
 | Email, and when the account was made and last used | To sign in. It is used for codes and nothing else | Until the account is deleted |
+| The version of the terms agreed to, and when | To show that someone agreed | Until the account is deleted |
 | Topics, settings, ratings, saved, started and watched videos, followed and hidden channels, nights, learning paths, taste tests | To choose videos and continue where one was | Until the person removes it or deletes the account |
 | Which videos were shown, by day | So the feed moves on | 30 days, removed while using Deepcut |
 | Sessions: start, last use, and a device such as "Chrome on Mac" | So people see where they are signed in | 30 days without use, 90 days in any case, or until signed out |
@@ -40,6 +41,7 @@ Everything is on the Account screen.
 
 - The code has 8 digits, works once, for 10 minutes, 5 tries, and **only in the browser that asked for it**. So a stranger can't guess at someone's code, or use up its tries.
 - The session is 32 random bytes in the cookie `__Host-deepcut`, which scripts can't read and other sites can't make a browser use for a change. The database has only its SHA-256, so a stolen copy of the database opens no account.
+- A new account is made only after a right code **and** an agreement to the terms. Before that, nothing is kept beyond the code. When the terms change, people agree again at their next sign-in, so at most 90 days later. Someone who is signed in and only proves who they are to delete the account isn't asked.
 - The answer to "send me a code" is the same whether or not the email has an account.
 - When someone else signs in to the same browser, everything the last person left there is removed first.
 

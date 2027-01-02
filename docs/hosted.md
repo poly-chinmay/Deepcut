@@ -110,8 +110,8 @@ The calls of architecture.md, unchanged, each needing a session. Differences: `s
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/account/code` | `{email}` | 202, always the same, whether the email is known or not |
-| `POST /api/account/session` | `{email, code}` | 201 `{account}`, and the cookie. Makes the account at the first sign-in |
-| `GET /api/account` | | `{email, created_at, sessions: [{id, started_at, seen_at, device, current}]}` |
+| `POST /api/account/session` | `{email, code, agreed?}` | 201 `{account}`, and the cookie. Makes the account at the first sign-in. 409 `{error, needs: "terms", version}` when the code is right, but this person has yet to agree to `TERMS` of `hosted/legal.py`: the same call again with `agreed: version` goes on |
+| `GET /api/account` | | `{email, created_at, agreed: {terms, at}, sessions: [{id, started_at, seen_at, device, current}]}` |
 | `DELETE /api/account/session` | | `{ok}`: sign out here |
 | `DELETE /api/account/sessions/<id>` | | `{ok}`: sign out there |
 | `DELETE /api/account` | `{email}` typed again, and a sign-in younger than 10 minutes | `{ok}` |
