@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
-from . import api, config, identity
+from . import api, config, identity, legal
 from .db import Busy, Database
 from .jobs import Collector
 from .library import Refused
@@ -95,6 +95,7 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app"):
 
     app.include_router(identity.router)                              # before api.router, which answers everything else under /api
     app.include_router(api.router)
+    app.mount("/legal", StaticFiles(directory=legal.PAGES))
     app.mount("/", StaticFiles(directory=static, html=True))
     app.add_middleware(Border, origin=origin)
     return app
@@ -102,4 +103,5 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app"):
 
 def start():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(message)s")
+    legal.check(config.origin())
     return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")))
