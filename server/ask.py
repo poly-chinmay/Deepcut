@@ -2,14 +2,16 @@
 
 The app reads the request and chooses the three (app/mood.js), so the demo without a server does exactly the same.
 """
+import math
+
 PER_TOPIC, PER_SEARCH = 200, 100
-MAX_WORDS = 8
+MAX_WORDS = 16
 ALL = 10_000                    # the length is checked after ranking, so nothing may be cut off before it
 FOUND = {"id": "found", "terms": [], "by_channel": True, "tuning": {"niche_views": 50_000, "max_views": 1e12}}
 
 
 def candidates(library, engine, topic_ids, words, low, high):
-    """{feeds: {topicId: [card]}, found: [card + topic]}, best first. low and high are seconds; low is None when no length was asked for."""
+    """{feeds: {topicId: [card]}, found: [card + topic], counts: {word: videos that have it}}, best first. low and high are seconds; low is None when no length was asked for."""
     mine = library.personal_input()
     def rank(found):
         # A short video is no clip when a short one was asked for.
@@ -24,10 +26,14 @@ def candidates(library, engine, topic_ids, words, low, high):
     videos = {v["id"]: v for v in picked["videos"]}
     feeds = {t: cards(feed, videos, PER_TOPIC) for t, feed in rank(picked).items()}
 
-    # Videos with every word first, then those with only one of them. The engine leaves out what the user has hidden or seen.
-    words = words[:MAX_WORDS]
-    hits = {v["id"]: v for text in ([" ".join(words)] + (words if len(words) > 1 else []) if words else []) for v in library.find(text, ALL if len(words) == 1 else 1000)}
-    hits = {id: {**v, "hits": {"found": {"ranks": [], "channel": True}}} for id, v in hits.items() if v["secs"] and least <= v["secs"] <= high}
+    # Each word, or short phrase, is looked up by itself. A rare word says more about what was meant than a common one.
+    having = {w: library.find(w, 1000) for w in words[:MAX_WORDS]}
+    worth = {}
+    for listed in having.values():
+        for v in listed: worth[v["id"]] = worth.get(v["id"], 0) + 1 / math.log(2 + len(listed))
+    hits = {v["id"]: {**v, "hits": {"found": {"ranks": [], "channel": True}}} for listed in having.values() for v in listed if v["secs"] and least <= v["secs"] <= high}
+    # The engine leaves out what the user has hidden or seen.
     found = rank({"topics": [FOUND], "videos": list(hits.values())})["found"] if hits else []
-    full = lambda v: sum(w in f"{hits[v['id']]['title']} {hits[v['id']]['channel']} {hits[v['id']]['snippet']}".lower() for w in words)
-    return {"feeds": feeds, "found": library.with_topic(cards(sorted(found, key=full, reverse=True), hits, PER_SEARCH))}
+    found = sorted(found, key=lambda v: -worth[v["id"]])      # the engine's own list stays as it is
+    return {"feeds": feeds, "found": library.with_topic(cards(found, hits, PER_SEARCH)),
+            "counts": {w: len(listed) for w, listed in having.items()}}

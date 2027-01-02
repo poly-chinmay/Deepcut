@@ -24,6 +24,8 @@ class Ask(Base):
         self.assertEqual(self.found("words=walrus&min=2000&max=3000"), ["z1"])
         self.assertEqual(self.found("words=seal,walrus")[0], "z3")                      # both words come first
         self.assertEqual(self.found("words=zebra"), [])
+        self.assertEqual(self.found("words=walrus,feeding")[0], "z4")                   # the rarer word counts for more
+        self.assertEqual(self.get("ask?words=walrus,zebra,seal+feeding")["counts"], {"walrus": 3, "zebra": 0, "seal feeding": 1})
 
     def test_cards_and_topics(self):
         answer = self.get(f"ask?topics={self.topic},gone&words=walrus")
@@ -40,7 +42,7 @@ class Ask(Base):
         self.assertEqual(self.found("words=walrus"), [])
 
     def test_odd_requests(self):
-        self.assertEqual(self.get("ask"), {"feeds": {}, "found": []})
+        self.assertEqual(self.get("ask"), {"feeds": {}, "found": [], "counts": {}})
         self.assertEqual(self.found("words=%22%27*"), [])
         self.assertEqual(self.call("GET", "/api/ask?min=long")[0], 400)
 

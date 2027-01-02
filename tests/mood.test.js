@@ -38,11 +38,23 @@ for (const [request, heard] of [
   ['documentary, not about war or politics', ['a good story', 'no “war”', 'no “politics”']],
   ['databases', ['Databases']],
   ['watch repair', ['Watches and clocks', '“repair”']],
-  ['what should I watch?', []],
+  ['what should I watch?', ['anything good']],
+  ['make me laugh, nothing longer than 10 minutes', ['at most 10 minutes', 'funny']],
+  ['no longer than an hour', ['at most an hour']],
+  ['don’t show me comedy', ['not funny']],
+  ['I have a 25 min train ride, want something interesting', ['about 25 minutes', 'surprising']],
+  ['I only have 10 minutes before a meeting', ['about 10 minutes']],
+  ['long flight', ['long']],
+  ['lunch break, learn something new', ['good while you eat', 'to learn from']],
+  ['dinner with family, 40 min', ['about 40 minutes', 'good while you eat']],
+  ['watch with my kids', ['with children around', 'easy to follow']],
+  ['deep dive into postgresql, no beginner stuff', ['deep', '“postgres”', 'not for beginners']],
+  ['World War Two', ['“ww2”']],
+  ['how do black holes work', ['“black holes”']],
   ['deep learning', ['“deep learning”']],
   ['new york pizza', ['“new york pizza”']],
   ['new videos about ai agents', ['AI agents', 'new']],
-  ['something I haven’t seen', []],
+  ['something I haven’t seen', ['anything good']],
   ['Dvořák', ['“dvorak”']],
   ['', []],
 ]) same(readBack(understand(request, topics)), heard, request)
@@ -66,9 +78,20 @@ same(ids(pick('45 minutes, funny', { comedy }, [], { skip: ids(funny) })), ['d',
 assert.match(sentence(pick('45 minutes, funny', { comedy }, [], { skip: ids(funny) })[0].why), /is longer than you asked for/)
 // One channel gives one video, as long as others fit
 same(ids(pick('funny, 45 min', { comedy: [video('a', 'x', 45, { channel: 'One' }), video('b', 'y', 45, { channel: 'One' }), video('c', 'z', 40), video('d', 'w', 39)] })), ['a', 'c', 'd'])
-// A full name is not half a name
-same(ids(pick('Tom Scott', {}, [video('a', 'Scott on film', 20), video('b', 'Bells', 20, { channel: 'Tom Scott' })])), ['b'])
+// Half a name comes last, and the card says so
+const scott = pick('Tom Scott', {}, [video('a', 'Scott on film', 20), video('b', 'Bells', 20, { channel: 'Tom Scott' })])
+same(ids(scott), ['b', 'a'])
+assert.match(sentence(scott[1].why), /doesn’t mention “tom”/)
 same(ids(pick('history, not about war', { history: [video('a', 'The war of the roses', 30), video('b', 'Roads', 30)] })), ['b'])
+// A rare word counts for more than a common one
+const counted = (request, found, counts) => choose(understand(request, topics), { feeds: {}, found, counts }, { topics, now })
+const synth = counted('build a synth', [video('a', 'Build an agent', 30), video('b', 'A modular synth', 30), video('c', 'Build a house', 30)], { build: 400, synth: 9 })
+same(ids(synth), ['b'])
+assert.match(sentence(synth[0].why), /has “synth” in its title.*doesn’t mention “build”/)
+// The title is quoted as it is, also when another name was asked for
+assert.match(sentence(pick('ww2', {}, [video('a', 'Tanks of World War II', 30)])[0].why), /“world war ii”/)
+// No stand-up with children around, also when it has to be funny
+same(ids(pick('funny, with my kids', { comedy, 'while-you-eat': [video('k', 'Trains', 20)] })), ['k'])
 // It does not claim what it can't know
 assert.match(sentence(pick('funny history', { history: [video('a', 'Roads', 30)], comedy: [] })[0].why), /is on history.*may not be funny/)
 same(ids(pick('new, about roads', {}, [video('old', 'Roads', 30), video('new', 'Roads', 30, { published_at: now - 86400 })])), ['new', 'old'])
@@ -85,5 +108,7 @@ same(questionFor(understand('10 minutes', topics), topics, ['databases']), { top
   same([(await answerTo('zebras', { ask, topics, picks: [] })).picks.length, asked.length], [0, 3])
   same((await answerTo('hello there', { ask, topics, picks: [] })).picks, [])
   assert.equal(asked.length, 3, 'nothing was asked, so nothing is looked up')
+  const football = await answerTo('football history', { topics, picks: [], ask: async () => ({ feeds: { history: [video('a', 'Roads', 30)] }, found: [], counts: { football: 0 } }) })
+  same([football.missing, ids(football.picks)], ['football', ['a']])
   console.log('The requests are read and answered as they should be.')
 })().catch(error => { console.error(error); process.exitCode = 1 })

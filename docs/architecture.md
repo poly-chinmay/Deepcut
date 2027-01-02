@@ -121,7 +121,7 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | `GET /api/state` | | `{version: 2, engine: "Blood"\|"Python", topics: [{id, name, group, custom, count, at}], settings, collector, actions, counts: {videos, channels}}` |
 | `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen`; n = 60 per topic |
 | `GET /api/find?q=` | | `{videos: [video + topic]}` |
-| `GET /api/ask?topics=&words=&min=&max=` | | `{feeds: {topicId: [card]}, found: [card + topic]}`, see Ask |
+| `GET /api/ask?topics=&words=&min=&max=` | | `{feeds: {topicId: [card]}, found: [card + topic], counts: {word: n}}`, see Ask |
 | `GET /api/taste` | | `{taste, tuning, defaults, ratings: [{id, title, channel, good, topic}]}` |
 | `POST /api/rate` | `{id, topic, good: true\|false\|null}` | `{ok}` |
 | `POST /api/save`, `/api/started`, `/api/watched` | `{id, on}` | `{ok}`. Watched ends started |
@@ -152,9 +152,9 @@ A blind comparison, to answer whether Deepcut beats YouTube's own order. The old
 
 1. `understand()` turns the text into a wish: a length, moods, topics, other words, what to leave out, and new or older.
 2. `questionFor()` picks the topics that can fit the moods. `GET /api/ask` (`server/ask.py`) ranks those topics, and the videos that have the words, with the same engine and the same ratings as the feed. Lengths are 0.6 to 1.25 times what was asked, so that there is a next best. Without a length, each topic's usual limits hold.
-3. `choose()` scores each video by subject, mood, length and engine score, and takes the best three from different channels. Several moods count half by their average and half by the weakest.
+3. `choose()` scores each video by subject, mood, length and engine score, and takes the best three from different channels. A rare word counts for more than a common one, which is what `counts` is for, so "build a synth" is about synths. Several moods count half by their average and half by the weakest.
 
-Honesty: a card only claims what is known, which is the topic, the channel's section and words in the title. What doesn't fit is said ("may not be funny"). When the library has nothing on a subject, the page says so before it offers the rest. A new mood is one entry in `MOODS`. Both `api` objects answer `ask()` alike, and all choosing is in `mood.js`, so the demo and the server pick the same.
+Honesty: a card only claims what is known, which is the topic, the channel's section and words in the title. What doesn't fit is said ("may not be funny", "doesn’t mention “india”"). When the library has nothing on a subject, the page says so before it offers the rest. A new mood is one entry in `MOODS`. Both `api` objects answer `ask()` alike, and all choosing is in `mood.js`, so the demo and the server pick the same. `ALIASES` holds other names for one thing, like World War Two. With children around, comedy and dark videos are left out, and the page says that it can't tell what is right for them.
 
 ## App
 

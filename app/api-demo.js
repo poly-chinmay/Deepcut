@@ -126,12 +126,16 @@ const demoApi = (() => {
       const own = t => min < 480 ? { ...t, tuning: { ...t.tuning, min_secs: Math.min(min, 180) } } : t
       const cards = (feed, most) => feed.map(v => ({ ...videos.get(v.id), ...v })).filter(fits).slice(0, most)
       const { feeds } = await rank(allTopics().filter(t => ids.includes(t.id)).map(own), { n: 1e4, mine })
-      const text = v => fold([v.title, v.channel, v.snippet].join(' ')), known = v => words.filter(w => text(v).includes(w)).length
-      const hits = new Map([...videos.values()].filter(v => fits(v) && known(v)).map(v => [v.id, { ...v, hits: { found: { ranks: [], channel: true } } }]))
+      // Words count from their start, as in the server's search.
+      const parts = new Map([...videos.values()].map(v => [v.id, ' ' + fold([v.title, v.channel, v.snippet].join(' ')).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')]))
+      const having = words.map(word => [word, [...videos.keys()].filter(id => fold(word).split(/[^\p{L}\p{M}\p{N}]+/u).every(w => parts.get(id).includes(' ' + w)))]), worth = new Map()
+      for (const [, listed] of having) for (const id of listed) worth.set(id, (worth.get(id) ?? 0) + 1 / Math.log(2 + listed.length))
+      const hits = new Map([...worth.keys()].map(id => videos.get(id)).filter(fits).map(v => [v.id, { ...v, hits: { found: { ranks: [], channel: true } } }]))
       const { min_secs } = own({}).tuning ?? {}
       const found = hits.size ? (await getEngine()).rank({ now: Math.floor(Date.now() / 3600000) * 3600, n: 1e4, ...mine, topics: [{ id: 'found', terms: [], by_channel: true }], videos: [...hits.values()],
         tuning: { ...mine.tuning, niche_views: 50000, max_views: 1e12, ...(min_secs !== undefined && { min_secs }) } }).feeds.found : []
-      return { feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, cards(feed, 200)])), found: cards(found, 1e4).sort((a, b) => known(b) - known(a)).slice(0, 100).map(withTopic) }
+      return { feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, cards(feed, 200)])), found: cards(found, 1e4).sort((a, b) => worth.get(b.id) - worth.get(a.id)).slice(0, 100).map(withTopic),
+        counts: Object.fromEntries(having.map(([word, listed]) => [word, listed.length])) }
     },
     async taste() {
       const { taste } = await rank([], { mine: personal() })

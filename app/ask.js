@@ -21,7 +21,7 @@ screens.ask = {
         if (mine !== turn) return
         if (more && !found.picks.length) return say('That was everything that fits. Change a word or the length to get others.')
         // Kept with the page, so Back from a video shows the same three.
-        const next = { heard: readBack(found.wish), missing: found.missing, picks: found.picks, offered: [...skip, ...found.picks.map(v => v.id)] }
+        const next = { heard: readBack(found.wish), missing: found.missing, withKids: found.wish.withKids, picks: found.picks, offered: [...skip, ...found.picks.map(v => v.id)] }
         place.update({ request, answer: next })
         showAnswer(next)
         if (more) answer.querySelector('h2 a')?.focus({ preventScroll: true })
@@ -32,17 +32,17 @@ screens.ask = {
     const paint = first => { document.body.className = first ? `band ink-${inkOf(first.topic)}` : '' }
     const empty = () => { paint(); heard.textContent = ''; answer.replaceChildren() }
 
-    const showAnswer = ({ heard: parts, missing, picks }) => {
+    const showAnswer = ({ heard: parts, missing, withKids, picks }) => {
       paint(picks[0])
       const nothing = missing && `Deepcut has nothing on “${missing}” yet`
       if (!picks.length) {
         heard.textContent = ''
-        return answer.replaceChildren(heard, !parts.length ? emptyState('Say a little more.', 'A length, a mood or a subject is enough, like “20 minutes, relaxing” or “something about Rome”.')
+        return answer.replaceChildren(heard, !parts.length && !missing ? emptyState('Say a little more.', 'A length, a mood or a subject is enough, like “20 minutes, relaxing” or “something about Rome”.')
           : missing ? emptyState(`${nothing}.`, 'To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics'))
           : emptyState('Nothing fits that.', 'Try another length, or leave something out.'))
       }
-      heard.textContent = (nothing ? `${nothing}, so these go by the rest: ` : 'You asked for: ') + listWords(parts.filter(part => !missing || part.toLowerCase() !== missing.toLowerCase() && part !== `“${missing}”`)) + '.'
-        + (picks.length < 3 ? ` Only ${count(picks.length, 'video')} ${picks.length === 1 ? 'fits' : 'fit'}.` : '')
+      heard.textContent = (nothing ? `${nothing}, so these go by the rest: ` : 'You asked for: ') + listWords(parts) + '.'
+        + (picks.length < 3 ? ` Only ${count(picks.length, 'video')} ${picks.length === 1 ? 'fits' : 'fit'}.` : '') + (withKids ? ' Deepcut can’t tell what is right for children, so look before you press play.' : '')
       answer.replaceChildren(heard, h('ul', { class: 'grid three' }, picks.map(v => card(v))), picks.length < 3 ? '' : button('Show three others', () => run({ more: true })))
     }
 
