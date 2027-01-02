@@ -132,7 +132,7 @@ Not from a cloud server. The owner's own computer collects as it always did, and
     owner's computer  --  POST /api/library, with its key  -->  api checks every entry  -->  job  -->  worker saves it
                       <--  GET /api/library: which batches are saved, and how many videos each topic still needs  --
 
-- **Turn it on**: `python3 server/send.py https://deepcut.example` on that computer. It makes a key and says what to set here: `LIBRARY_KEY_SHA256`. This side never has the key itself. `python3 server/send.py off` stops it. Without an address nothing is sent.
+- **Turn it on**: `python3 server/send.py https://deepcut.example` on that computer. It makes a key and says what to set here: `LIBRARY_FINGERPRINT`. This side never has the key itself. `python3 server/send.py off` stops it. Without an address nothing is sent.
 - **Once an hour** it sends what is new or different since the last time. It knows that from a hash of each entry, so days without internet catch up by themselves. Only what is *saved* here counts as sent. If the library here is made anew, all is sent again.
 - **Nothing personal**: videos, channels, searches and chapters of the topics that come with Deepcut. Never ratings, history, settings, or anything of topics that the owner added. What can't be hidden is which topics get new videos, because that computer collects for the ones picked there.
 - **Batches** are at most 18 kB and 1,000 values, so the edge's limits hold for them too. The firewall doesn't judge the words in them (rule 1004), because titles such as "SQL injection explained" are real. The api does: an entry with anything unexpected is refused, and its batch with it. The sender then halves the batch until only the odd entry is left out.

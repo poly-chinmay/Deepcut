@@ -16,11 +16,11 @@ locals {
       # The image's own command, after its files are in place. The balancer doesn't check who made this certificate, only security groups say who may connect.
       start = "${local.put_ca}; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj /CN=api -keyout /run/deepcut/tls.key -out /run/deepcut/tls.crt 2>/dev/null; exec ${join(" ", local.api_command)}"
       environment = {
-        PUBLIC_ORIGIN      = "https://${var.domain}"
-        SIGN_UP            = var.sign_up
-        LIBRARY_KEY_SHA256 = var.library_key_sha256
-        DATABASE_URL       = "postgresql://deepcut_api@${local.pool}"
-        REDIS_URL          = "rediss://${aws_elasticache_replication_group.limits.primary_endpoint_address}:6379/0"
+        PUBLIC_ORIGIN       = "https://${var.domain}"
+        SIGN_UP             = var.sign_up
+        LIBRARY_FINGERPRINT = var.library_fingerprint
+        DATABASE_URL        = "postgresql://deepcut_api@${local.pool}"
+        REDIS_URL           = "rediss://${aws_elasticache_replication_group.limits.primary_endpoint_address}:6379/0"
       }
       secrets = { CA = local.secret.pooler_ca, DATABASE_URL_PASSWORD = local.secret.api_password, REDIS_URL_PASSWORD = local.secret.redis_password }
       check   = null # the balancer asks /readyz

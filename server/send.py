@@ -242,7 +242,7 @@ def main(args, folder):
     when = said and time.strftime("%d %b %H:%M", time.localtime(said["at"]))
     return "\n".join([f"Sends to {settings['to']} once an hour while Deepcut runs.",
         "Not sent yet. It begins within a minute if Deepcut is running." if not said or args else f"Last time, {when}: " + (said.get("message") or ", ".join(f"{said[k]} {k}" for k in (*KINDS, "refused") if said.get(k)) or "nothing new."),
-        f"The online Deepcut needs this setting, which is not secret: LIBRARY_KEY_SHA256={hashlib.sha256(settings['key'].encode()).hexdigest()}"])
+        f"The online Deepcut needs this setting, which is not secret: LIBRARY_FINGERPRINT={hashlib.sha256(settings['key'].encode()).hexdigest()}"])
 
 
 if __name__ == "__main__": print(main(sys.argv[1:], Path(os.environ.get("STATE_DIR") or Path(__file__).resolve().parent / "state")))

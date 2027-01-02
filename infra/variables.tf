@@ -71,12 +71,12 @@ variable "collect" {
   }
 }
 
-variable "library_key_sha256" {
+variable "library_fingerprint" {
   description = "Lets the owner's computer send the videos it collects. `python3 server/send.py https://the-domain` there says it. Not a secret."
   type        = string
   default     = ""
   validation {
-    condition     = can(regex("^([0-9a-f]{64})?$", var.library_key_sha256))
+    condition     = can(regex("^([0-9a-f]{64})?$", var.library_fingerprint))
     error_message = "64 hexadecimal digits, or nothing."
   }
 }
