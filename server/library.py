@@ -420,16 +420,17 @@ class Library:
         """{topic id: good videos that wait to be added}"""
         return dict(self.rows("SELECT topic, count(*) FROM waiting GROUP BY topic"))
 
-    def add_waiting(self, n, topic_ids, per_channel):
-        """Moves up to n waiting videos into the library: the best ones, one topic after the other. Returns how many."""
+    def add_waiting(self, n, topics, per_channel):
+        """Moves up to n waiting videos into the library: the best ones, one topic after the other. topics: {id: share}, where one
+        with half the share gets half as many. Returns how many."""
         with self.change() as db:
             db.execute("DELETE FROM waiting WHERE id IN (SELECT id FROM videos) OR channel NOT IN (SELECT channel FROM links)")
-            by_topic, count = {t: [] for t in topic_ids}, {}
+            by_topic, count = {t: [] for t in topics}, {}
             for i, channel, topic in db.execute(f"SELECT id, channel, topic FROM waiting WHERE {self.WELCOME} ORDER BY score DESC, id"):
                 if topic not in by_topic or count.get(channel, 0) >= per_channel: continue
                 count[channel] = count.get(channel, 0) + 1
                 by_topic[topic].append(i)
-            turns = sorted((place, k, i) for k, ids in enumerate(by_topic.values()) for place, i in enumerate(ids))
+            turns = sorted(((place + 1) / topics[t], k, i) for k, (t, ids) in enumerate(by_topic.items()) for place, i in enumerate(ids))
             ids = [i for _, _, i in turns[:n]]
             for i in ids:
                 at, video = db.execute("SELECT at, video FROM waiting WHERE id = ?", (i,)).fetchone()

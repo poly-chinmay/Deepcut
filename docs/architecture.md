@@ -53,7 +53,7 @@ YouTube stopped answering after about 40 searches in a row, so searching is the 
         def ask(self, topic_ids) -> dict     # queue a refresh, returns status()
         def status(self) -> dict             # the `collector` object below
 
-**Sending to the online Deepcut** (`server/send.py`) is off until `python3 server/send.py https://its-address` sets one. Then the collector's goal follows what is still needed there. See hosted.md, "Where the videos come from".
+**Sending to the online Deepcut** (`server/send.py`) is off until `python3 server/send.py https://its-address` sets one. Then the collector's goal follows what is still needed there, and it collects for all topics that come with Deepcut, not only the picked ones. One that wasn't picked here gets half the pages and videos of one that was (`OTHERS`), and its searches are repeated after 28 days instead of 14. The daily limits stay the same, so picked topics get fewer new videos than without sending: about half in a made-up run with 8 picked. It ends 3 days after the last news from there. See hosted.md, "Where the videos come from".
 
 `collector` in the API: `{state: "idle"|"working"|"resting"|"offline", message, resting_until, searches_left, pages_left, added_today, goal, waiting, days, queued, done, last_at}`. `message` is one sentence for the user. `days`: `[{day: "2027-01-02", count}]`, the last 7, by this computer's calendar.
 
