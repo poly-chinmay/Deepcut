@@ -17,7 +17,8 @@ async function main() {
   const open = async (options = {}) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true, ...options })
     await context.route('https://i.ytimg.com/**', route => route.abort())
-    context.on('weberror', e => problems.push(e.error().message))
+    // Safari's engine reports a request that a reload cut off in this way, even one to the page's own address
+    context.on('weberror', e => { const text = e.error().message; if (!(process.env.BROWSER === 'webkit' && text.includes(new URL(origin).host + '/api/') && text.endsWith('due to access control checks.'))) problems.push(text) })
     context.on('console', m => { if (/Content Security|Uncaught/.test(m.text())) problems.push(m.text()) })
     context.setDefaultTimeout(8000)
     const page = await context.newPage()

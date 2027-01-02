@@ -74,7 +74,9 @@ jobs:
           touch state/watch/trouble && test "$(there https://deepcut.test:8444/up)" = 503
           docker compose down -v
           printf 'SERVER=root@127.0.0.1\nDOMAIN=deepcut.example\n' > /tmp/settings
+          echo '<mark>[DATE]</mark>' >> hosted/pages/terms.html
           ! SETTINGS=/tmp/settings trial/send.sh 2> /tmp/said && grep -q "aren't finished" /tmp/said
+          git checkout hosted/pages/terms.html
       - if: failure()
         run: docker compose --profile edge ps -a && docker compose --profile edge logs --tail 50
       - if: always()
