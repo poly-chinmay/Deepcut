@@ -25,11 +25,13 @@ function makeCase(v, topic, now = Date.now() / 1000) {
   const has = phrase => v.why?.some(w => w.startsWith(phrase)), parts = v.parts ?? {}, channel = v.channel || 'its channel'
   const years = typeof v.published_at === 'number' ? Math.floor((now - v.published_at) / 86400 / 365 + .01) : 0
   const word = v.why?.map(w => w.match(/^shares "(.+)" with/)?.[1]).find(Boolean)
+  const moment = v.inside?.moment        // a chapter's title, so it never says what is said there
   const reasons = [
     has('from a channel you follow') && `You follow ${channel}.`,
     has('from a channel you liked') && `You liked other videos from ${channel}.`,
     word && `Its title has “${word}” in it, like other videos you liked.`,
     has('a length you often like') && 'It has a length you often like.',
+    typeof moment?.title === 'string' && moment.at >= 0 && `It has a chapter called “${moment.title.slice(0, 120)}”, at ${clock(moment.at)}.`,
     topic.count > 1 && v.place <= 10 && (v.place === 1 ? `Of the ${topic.count.toLocaleString('en')} videos Deepcut has for ${topic.name}, it ranks first for you.`
       : `It is number ${v.place} of the ${topic.count.toLocaleString('en')} videos Deepcut has for ${topic.name}.`),
     has('from a channel about this topic') && `${v.channel || 'Its channel'} makes many videos about this, so it is not a one-off.`,

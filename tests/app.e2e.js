@@ -305,6 +305,7 @@ async function main() {
         onlyPart: choose({ a: [v('x', { title: 'Part 2' })] }),
         none: choose({ a: [] }) ?? null,
         old: makeCase(v('x', { place: 1, views: 500, usual: 100, published_at: Date.now() / 1000 - 9.5 * 365 * 86400, parts: { match: 1, lasting: 1, hype: 0 }, why: ['from a channel you follow'], channel: 'Me' }), { name: 'Jazz', count: 1200 }),
+        inside: [{ substance: .8, moment: { at: 2141, title: 'A case study' } }, { substance: .2, moment: null }].map(inside => makeCase(v('x', { inside }), { name: 'Jazz', count: 5 }).reasons[0]),
         poor: makeCase(v('x', { secs: 1000, views: 90000, place: 30 }), { name: 'Jazz', count: 5 }),
       }
     })
@@ -313,6 +314,7 @@ async function main() {
     assert.equal(say.taught, 'x', 'a topic that was liked comes before one that was not')
     assert.deepEqual(say.pitch, [true, true, true, false, false])
     assert.deepEqual(say.old, { reasons: ['You follow Me.', 'Of the 1,200 videos Deepcut has for Jazz, it ranks first for you.', 'It has 5 times the views that Me usually gets.', 'It has only 500 views, so it is easy to miss.'], catch: 'It is 9 years old, so some details may be out of date.' })
+    assert.deepEqual(say.inside, ['It has a chapter called “A case study”, at 35:41.', '50 minutes leaves room to go deep.'])
     assert.equal(say.poor.reasons.length, 1)
   })
 

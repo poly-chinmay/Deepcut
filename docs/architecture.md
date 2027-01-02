@@ -146,7 +146,7 @@ One video a night, with the case for it. `app/tonight.js` chooses it and words t
 - **The pick** (`app/pick.js`) is never a later part of a series, and lasts 15 to 90 minutes, or the length the user chose. These two give way only when nothing else is left. Rated, saved, started and watched videos never count, nor do earlier picks.
 - **Among the rest** the feed's score decides, with small numbers added by `judge()`: less for a demo or announcement, for a topic or channel that was just picked, and for a title like a recent one; more for a video that did better than its channel usually does (`usual` in the feed: the median views of a channel with 8 or more videos in the library).
 - **Earlier nights teach it** which topics and lengths to prefer: liked, opened or saved counts for, swapped away, disliked or left alone counts against. The effect stays small, at most 0.10 for a topic and 0.05 for a length.
-- **The case** is up to four true sentences made from `why`, `parts` and the video's numbers, personal ones first, and one catch. Add a source of evidence, such as transcripts, in `makeCase`.
+- **The case** is up to four true sentences made from `why`, `parts` and the video's numbers, personal ones first, and one catch. When a card has `inside.moment`, a chapter worth jumping to, the case names it. Add other evidence in `makeCase`.
 - **The server keeps** the last 30 nights with the case as it was worded that night, because a video leaves the feeds once it is opened. The first pick of a night stands. It can be swapped once.
 
 ## Taste test
