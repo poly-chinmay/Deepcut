@@ -177,9 +177,9 @@ async function main() {
   await go('account')
   await button('Delete my account').tap()
   await look('delete', ['small', 'phone'])
-  for (const file of ['terms', 'privacy', 'cookies', 'copyright']) {
-    await page.goto(`${origin}/legal/${file}.html`)
-    await look('legal-' + file)
+  for (const file of ['legal/terms', 'legal/privacy', 'legal/cookies', 'legal/copyright', ...(fs.existsSync(path.join(__dirname, '..', 'hosted', 'about')) ? ['about'] : [])]) {
+    assert.equal((await page.goto(`${origin}/${file}.html`)).status(), 200, file)
+    await look(file.replace('/', '-'))
   }
   await browser.close()
 }

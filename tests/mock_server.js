@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
 
-const APP = path.join(__dirname, '..', 'app'), LEGAL = path.join(__dirname, '..', 'hosted', 'pages')
+const APP = path.join(__dirname, '..', 'app'), HOSTED = path.join(__dirname, '..', 'hosted')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' }
 const now = () => Math.floor(Date.now() / 1000)
 const DEFAULTS = { match: .35, found: .25, niche: .25, lasting: .15, depth: .2, hype: -.3, niche_views: 8000, min_secs: 480, max_views: 100000 }
@@ -140,8 +140,10 @@ function makeMock() {
   function answer(req, res, text) {
     const url = new URL(req.url, 'http://x'), send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)) }
     if (!url.pathname.startsWith('/api/')) {
-      const isLegal = url.pathname.startsWith('/legal/'), root = isLegal ? LEGAL : APP
-      const file = path.join(root, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).slice(isLegal ? 6 : 0))
+      // As hosted/app.py does it: the pages that anyone may read are not in the app's folder.
+      const asked = { '/': '/index.html', '/about.html': '/about/index.html' }[url.pathname] ?? path.normalize(url.pathname)
+      const root = asked.startsWith('/legal/') || asked.startsWith('/about/') ? HOSTED : APP
+      const file = path.join(root, root === HOSTED ? asked.replace('/legal/', '/pages/') : asked)
       if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, { error: 'There is nothing at this address.' })
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', ...mock.headers })
       return res.end(fs.readFileSync(file))
