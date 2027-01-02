@@ -132,6 +132,6 @@ def test_the_largest_batch_fits(api, work):
     assert len(api.get("/api/library").json()["batches"]) == len(list(send.batches(rows)))
 
 def test_the_fingerprint(monkeypatch):
-    assert config.fingerprint("LIBRARY_KEY_SHA256") == ""
-    monkeypatch.setenv("LIBRARY_KEY_SHA256", KEY)
-    with pytest.raises(SystemExit): config.fingerprint("LIBRARY_KEY_SHA256")
+    assert config.fingerprint("LIBRARY_FINGERPRINT") == ""
+    monkeypatch.setenv("LIBRARY_FINGERPRINT", KEY)
+    with pytest.raises(SystemExit): config.fingerprint("LIBRARY_FINGERPRINT")

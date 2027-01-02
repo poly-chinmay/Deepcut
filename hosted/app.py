@@ -111,4 +111,4 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app", limit
 def start():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(message)s")
     legal.check(config.origin())
-    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")), limits=limiting.start(), library_key=config.fingerprint("LIBRARY_KEY_SHA256"), invited_only=config.invited_only())
+    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")), limits=limiting.start(), library_key=config.fingerprint("LIBRARY_FINGERPRINT"), invited_only=config.invited_only())

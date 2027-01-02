@@ -55,7 +55,7 @@ services:
       SIGN_UP: ${SIGN_UP:-open}                      # without this line only invited people can make an account
       REDIS_URL: rediss://redis:6379/0?ssl_ca_certs=/run/deepcut/ca.crt
       REDIS_URL_PASSWORD_FILE: /run/deepcut/redis_password
-      LIBRARY_KEY_SHA256: ${LIBRARY_KEY_SHA256:-}     # from `python3 server/send.py https://...` on the computer that collects
+      LIBRARY_FINGERPRINT: ${LIBRARY_FINGERPRINT:-}     # from `python3 server/send.py https://...` on the computer that collects
     volumes: ["for-api:/run/deepcut:ro"]
     stop_grace_period: 30s
     healthcheck: { test: [CMD, python, -c, "import ssl, urllib.request as u; u.urlopen('https://127.0.0.1:8000/readyz', context=ssl._create_unverified_context(), timeout=3)"], interval: 5s, start_period: 20s }
