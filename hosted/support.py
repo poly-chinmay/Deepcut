@@ -15,8 +15,8 @@ def email_of(text): return Address(email=text.strip()).email.lower()
 
 def target(text):
     """The id of a channel or video, from the id or its address."""
+    if found := VIDEO.search(text): return found[1]                  # first, because the address of a video can also name a playlist, in which UC... can stand
     if found := CHANNEL.search(text): return found[0]
-    if found := VIDEO.search(text): return found[1]
     raise SystemExit("That is no video or channel. A channel needs its id, which begins with UC. YouTube shows it under About, Share channel, Copy channel ID.")
 
 
@@ -26,6 +26,7 @@ def remove(db, text):
     db.execute("INSERT INTO removed (id) VALUES (%s) ON CONFLICT DO NOTHING", (id,))
     # Older videos know their channel only by name.
     videos = [r[0] for r in db.execute("""DELETE FROM videos WHERE id = %s OR channel_id = %s OR (channel_id IS NULL AND channel = (SELECT name FROM channels WHERE id = %s)) RETURNING id""", (id,) * 3)]
+    if id.startswith("UC") and len(id) == 24: db.execute("INSERT INTO removed (id, channel) SELECT unnest(%s::text[]), %s ON CONFLICT DO NOTHING", (videos, id))
     for table in ("hits", "inside"): db.execute(f"DELETE FROM {table} WHERE video = ANY(%s)", (videos,))
     db.execute("DELETE FROM waiting WHERE %s IN (id, channel) OR video = %s", (id, id))
     db.execute("DELETE FROM links WHERE channel = %s", (id,))
@@ -33,13 +34,13 @@ def remove(db, text):
     return f"Removed {id}, {len(videos)} videos. It stays out until you allow it."
 
 def allow(db, text):
-    gone = db.execute("DELETE FROM removed WHERE id = %s RETURNING 1", (target(text),)).fetchone()
+    gone = db.execute("DELETE FROM removed WHERE id = %(id)s OR channel = %(id)s RETURNING 1", {"id": target(text)}).fetchone()
     return "It may come back the next time Deepcut finds it." if gone else "That wasn't removed."
 
 def delete_account(db, text):
     db.execute("SELECT set_config('app.email', %s, true)", (email_of(text),))
-    gone = db.execute("DELETE FROM people WHERE lower(email) = %s RETURNING 1", (email_of(text),)).fetchone()
-    return "Deleted, with everything in it. Backups follow within 7 days." if gone else "There is no account with this email."
+    gone = db.execute("DELETE FROM people WHERE lower(email) = %s RETURNING id", (email_of(text),)).fetchone()
+    return f"Deleted, with everything in it. Backups follow within 7 days. Write this down for 7 days, in case the database is lost: {gone[0]}" if gone else "There is no account with this email."
 
 def invite(db, text):
     db.execute("INSERT INTO invited (email) VALUES (%s) ON CONFLICT (lower(email)) DO UPDATE SET at = excluded.at", (email_of(text),))

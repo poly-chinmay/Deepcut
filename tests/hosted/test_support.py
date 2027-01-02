@@ -39,6 +39,21 @@ def test_a_removed_channel_takes_its_videos_along(filled, urls, owner):
     put("v4", channel_id=id)
     assert not count(owner, "videos", "channel = 'Gone'")
 
+def test_an_old_video_of_a_removed_channel_stays_out(filled, urls, owner):
+    """The saved videos that come with each release are read again, and older ones name their channel without its id."""
+    worker, id = Library(filled["worker"], None, TOPICS), "UC" + "b" * 22
+    def put():
+        with worker.change(): worker.put_videos([{"id": "old1", "title": "T", "channel": "Gone"}], 1000)
+    with worker.change(): worker.put_channel(id, "Gone", None, None)
+    put(); do(urls, "remove", id); put()
+    assert not count(owner, "videos", "id = 'old1'")
+    do(urls, "allow", id); put()
+    assert count(owner, "videos", "id = 'old1'") == 1 and not count(owner, "removed")
+
+def test_a_video_in_a_playlist_is_the_video():
+    assert support.target("https://www.youtube.com/watch?v=abcdefghijk&list=PLUC" + "c" * 30) == "abcdefghijk"
+    assert support.target("https://www.youtube.com/channel/UC" + "c" * 22) == "UC" + "c" * 22
+
 @pytest.mark.parametrize("text", ["", "x", "https://www.youtube.com/@someone", "https://example.com"])
 def test_what_is_nothing_to_remove(urls, text):
     with pytest.raises(SystemExit): do(urls, "remove", text)

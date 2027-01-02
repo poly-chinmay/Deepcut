@@ -1,7 +1,7 @@
 """How much one person, one address and one copy of the server may do (docs/hosted.md, "Sizes to start with").
 
 Counts are in Redis, so all copies count together. Losing them loses nothing but the counts."""
-import hashlib, ipaddress, json, logging, threading, time
+import collections, hashlib, ipaddress, json, logging, threading, time
 import redis
 from fastapi import Request
 from redis.backoff import NoBackoff
@@ -12,9 +12,10 @@ from .db import Busy
 
 log = logging.getLogger("deepcut")
 MINUTE, HOUR = 60, 3600
-SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR)}
-SLOTS = {"heavy": (4, 2, 2)}            # at once in this copy, how many more may wait, and for how many seconds
-LATER = {"sign_in": "That was a lot of sign-in codes. Try again later.", "collect": "Deepcut has just looked for new videos. Try again later."}
+SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "topic": (10, 24 * HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR)}
+SLOTS = {"heavy": (4, 2, 2, 3)}         # at once in this copy, how many more may wait, for how many seconds, and how many of all these one person may have
+LATER = {"sign_in": "That was a lot of sign-in codes. Try again later.", "collect": "Deepcut has just looked for new videos. Try again later.",
+         "topic": "You added a lot of topics today. Try again tomorrow."}
 OUT = 1                                 # seconds without asking Redis again after it failed, so that an outage slows no one down
 
 # A sliding window made of two counts: this window's, and the part of the last one that is still within reach. So after a burst room comes back
@@ -64,7 +65,7 @@ class Limits:
 
     def count(self, name, who):
         """Counts one more for `who`, an account's id, an address or an email. Raises TooMany."""
-        key = f"limit:{name}:" + hashlib.blake2b(str(who).encode(), key=self.secret, digest_size=16).hexdigest()
+        key = f"limit:{name}:" + hashlib.blake2b(str(who).encode("utf8", "replace"), key=self.secret, digest_size=16).hexdigest()
         try:
             if time.monotonic() < self.out_until: raise redis.ConnectionError
             wait = self.script(keys=[key], args=self.sizes[name])
@@ -107,14 +108,25 @@ def limit(name):
 
 def slots(name):
     """Work that uses a whole core: a few at a time, a short queue, and for the rest a quick no, which another copy or a later moment can turn into a yes."""
-    at_once, waiting, seconds = SLOTS[name]
+    at_once, waiting, seconds, each = SLOTS[name]
     places, working = threading.BoundedSemaphore(at_once + waiting), threading.BoundedSemaphore(at_once)
+    having, lock = collections.Counter(), threading.Lock()
 
-    def take():
-        if not places.acquire(blocking=False): raise Busy(seconds)
+    def take(request: Request):
+        from .identity import known
+        person = known(request)
+        who = person.id if person else address(request)
+        with lock:                                                   # so that one person can't have every place
+            if having[who] >= each: raise Busy(seconds)
+            if not places.acquire(blocking=False): raise Busy(seconds)
+            having[who] += 1
         try:
             if not working.acquire(timeout=seconds): raise Busy(seconds)
             try: yield
             finally: working.release()
-        finally: places.release()
+        finally:
+            with lock:
+                having[who] -= 1
+                if not having[who]: del having[who]
+            places.release()
     return take

@@ -16,6 +16,7 @@ This is for whoever runs or reads the hosted version. The local version has no a
 | The mail that carries the code: the email and the code | To send it | Until it is sent, or 10 minutes |
 | A topic that someone added, in lower case, **without who added it** | So two people with the same topic cost YouTube one request | Stays after the account is deleted |
 | How many people used Deepcut in a week, how many joined, and how many of those came back 1, 4 and 12 weeks later. **Totals only** | To know whether Deepcut is worth coming back to | Stays, because it says nothing about anyone |
+| Counters for an account, an address on the internet and an email, scrambled | To stop attacks and overload | Two days at most |
 | During a trial: the email of someone who is invited and has no account yet | So that they can make one | Until they do, 60 days at most |
 | The bare id of a deleted account, a random number that leads to nobody | So that a backup that is put back doesn't bring the account back | 30 days in the database, and as long as the logs there |
 | Backups | To repair a broken database | 7 days |

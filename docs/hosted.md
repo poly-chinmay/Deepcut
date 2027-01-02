@@ -63,7 +63,7 @@ Tests that aren't about signing in use `app.dependency_overrides[person]`. There
 
 **Limits**, `hosted/limits.py`
 
-    def limit(name: str) -> dependency                           # limit("read"), "change", "heavy", "sign_in", "collect"
+    def limit(name: str) -> dependency                           # limit("read"), "change", "heavy", "sign_in", "collect", "topic"
     Counts per person when there is one (identity.known), otherwise per address. Raises TooMany(retry_after). With Redis gone, "sign_in" refuses and the others let through.
     "sign_in" counts the address and the `email` of the body, whether or not it has an account.
     def address(request) -> str                                  # from X-Deepcut-Address, which the edge writes over whatever the browser sent. IPv6 by /64
@@ -160,7 +160,9 @@ The Chrome extension stays with the local version.
 | `read` / `change` / `heavy` | 300 / 300 / 60 a minute and person | the app sends several calls for one screen |
 | `sign_in` | 5 codes an hour for an email, 20 for an address | |
 | `collect` | 6 an hour and person | the budget is shared |
-| Heavy requests at once | 4 in each copy, 2 more may wait for 2 seconds | ranking uses a whole core |
+| `topic` | 10 a day and person | each added topic is collected for, for 30 days, also after it was deleted |
+| Heavy requests at once | 4 in each copy, 2 more may wait for 2 seconds, and one person has 3 of these 6 at most | ranking uses a whole core |
+| Found videos that are ranked for one request on Ask | 2,000, those that fit the words best | 8,800 took 6 seconds |
 | Jobs waiting | 10,000, then 503 | |
 | Database connections | 5 from each copy to pgbouncer, 20 from pgbouncer to Postgres | |
 | Copies | 2 to 10, aiming at 60% of CPU | |

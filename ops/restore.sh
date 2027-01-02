@@ -2,12 +2,13 @@
 # Puts a backup back:  ops/restore.sh backups/<file>.dump [--switch] [--erased <file>]
 # It goes into a new database beside the running one, which goes on untouched, and its numbers are shown next to today's.
 # --switch: also use it from now on. Deepcut is closed meanwhile, and what people did since the backup is gone.
+# --sign-out: everybody has to sign in again. For when the running database is lost, because then nobody knows who signed out since the backup.
 # --erased: a file with ids of deleted accounts, one a line, for when the running database is lost. They are in the logs: {"erased": "<id>"}
 set -eu
 cd "$(dirname "$0")/.."
 file=$1; shift
-switch=; erased=/dev/null
-while [ $# -gt 0 ]; do case $1 in --switch) switch=1;; --erased) erased=$2; shift;; *) echo "What is $1?" >&2; exit 2;; esac; shift; done
+switch=; out=; erased=/dev/null
+while [ $# -gt 0 ]; do case $1 in --switch) switch=1;; --sign-out) out=1;; --erased) erased=$2; shift;; *) echo "What is $1?" >&2; exit 2;; esac; shift; done
 [ -s "$file" ] && [ -r "$erased" ] || { echo "Can't read $file or $erased." >&2; exit 2; }
 psql() { docker compose exec -T postgres psql -U deepcut_owner -v ON_ERROR_STOP=1 -qAt "$@"; }
 ids() { grep -Eio '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' || true; }
@@ -25,6 +26,11 @@ docker compose exec -T postgres pg_restore -U deepcut_owner -d deepcut_restored 
 has() { [ "$(psql -d "$1" -c "SELECT to_regclass('$2') IS NOT NULL")" = t ]; }
 again=$( { ids < "$erased"; if has deepcut erased; then psql -d deepcut -c 'SELECT id FROM erased'; fi; } | sort -u)
 for id in $again; do echo "DELETE FROM people WHERE id = '$id';"; done | psql -d deepcut_restored
+# So do sessions that were ended since, such as the one of a stolen phone.
+if [ -n "$out" ]; then psql -d deepcut_restored -c 'DELETE FROM sessions'
+elif has deepcut sessions; then { echo "DELETE FROM sessions WHERE NOT id = ANY ('{"; psql -d deepcut -c "SELECT string_agg(id::text, ',') FROM sessions"; echo "}'::uuid[]);"; } | psql -d deepcut_restored; fi
+# What was removed or allowed since stays that way.
+removed=; if has deepcut removed; then removed=$(psql -d deepcut -c 'SELECT id FROM removed WHERE channel IS NULL'); fi
 
 echo "                 today   restored"
 for table in people sessions ratings saved watched personal_kv my_topics videos; do
@@ -41,6 +47,10 @@ fi
 old=deepcut_before_$(date -u +%Y%m%d%H%M%S)
 psql -d postgres --single-transaction -c "ALTER DATABASE deepcut RENAME TO $old" -c 'ALTER DATABASE deepcut_restored RENAME TO deepcut'
 docker compose run --rm -T migrate                       # the tables of this release, if the backup is older
+if has "$old" removed; then
+    psql -d deepcut -c 'DELETE FROM removed'
+    [ -z "$removed" ] || docker compose run --rm -T migrate python -m hosted.support remove $removed > /dev/null
+fi
 docker compose start --wait pgbouncer api worker
 echo "Deepcut runs with the backup. The old database is still there, with people's data, so delete it within 7 days:"
 echo "  docker compose exec postgres dropdb -U deepcut_owner $old"

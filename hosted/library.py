@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 import library as local
 from library import BY_NAME, CHANNEL, COLUMNS, CUSTOM_GROUP, DAY, FIELDS, LENGTHS, Refused, clean, make_queries, make_terms, marks
 
+MAX_WORDS = 30                       # of one search. Each word can mean reading every video
 MAX_CUSTOM = 5                       # a topic costs everybody's budget
 WANTED = 30 * DAY                    # a topic that nobody opened for this long is no longer collected for
 PERSONAL_KEYS = ("settings", "nights", "paths")
@@ -194,12 +195,13 @@ class Library(local.Library):
             return [{**v, "topic": next((t for t in best.get(v["id"]) or linked.get(v["channel_id"], ()) if t in topics), None)} for v in videos]
 
     def find(self, text, n=40):
-        words = re.findall(r"[^\W_]+", clean(text, 200)) if isinstance(text, str) else []
+        words = list(dict.fromkeys(re.findall(r"[^\W_]+", clean(text, 200))))[:MAX_WORDS] if isinstance(text, str) else []
         if not words: return []
         allowed = f"coalesce({CHANNEL}, '') NOT IN (SELECT channel FROM rules WHERE rule = 'block')" if self.person else "TRUE"
-        # Only letters and digits are left of each word, so none can be read as an operator.
-        found = self.rows(f"""SELECT {COLUMNS} FROM videos, to_tsquery('simple', plain(?)) q WHERE words @@ q AND {allowed}
-            ORDER BY ts_rank('{{0.1, 0.2, 0.6, 1.0}}', words, q, 1) DESC, n LIMIT ?""", " & ".join(f"{w}:*" for w in words), n)
+        # Each word is quoted after plain(), which can turn a letter into a quote or a bracket: "\u0149" becomes "'n".
+        asked = r"SELECT to_tsquery('simple', string_agg('''' || translate(plain(w), '\''', '  ') || ''':*', ' & ')) AS q FROM unnest(?::text[]) w"
+        found = self.rows(f"""SELECT {COLUMNS} FROM videos, ({asked}) asked WHERE words @@ q AND {allowed}
+            ORDER BY ts_rank('{{0.1, 0.2, 0.6, 1.0}}', words, q, 1) DESC, n LIMIT ?""", words, n)
         if not found:                                               # also finds parts of words, for scripts without spaces
             every = " AND ".join("(title ILIKE ? OR channel ILIKE ? OR snippet ILIKE ?)" for _ in words)
             found = self.rows(f"SELECT {COLUMNS} FROM videos WHERE {every} AND {allowed} ORDER BY title ILIKE ? DESC, n LIMIT ?",
