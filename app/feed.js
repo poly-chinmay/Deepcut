@@ -19,7 +19,7 @@ screens.feed = {
     state.shown = Math.min(Math.max(PAGE, place.get().shown ?? 0), state.deck.length)
     const section = sectionOf(state.view)
     $('title').textContent = section?.name ?? (shortList(names(state.settings.picks)) || 'Your feed')
-    const top = section ? [h('p', { class: 'intro about-section' }, section.about)] : [...(api.demo ? [introduction()] : store.get('welcome', x => x === true, false) ? [welcome()] : []), shelf()]
+    const top = section ? [h('p', { class: 'intro about-section' }, section.about)] : [...(api.demo ? [introduction()] : store.get('welcome', x => x === true, false) ? [welcome()] : wantsTests() ? [invitation()] : []), shelf()]
     watching.disconnect()
     document.body.className = floor()
     if (!state.deck.length) return $('view').replaceChildren(...top, whyEmpty())
@@ -37,6 +37,7 @@ screens.feed = {
   update() {
     if (!state.deck.length) return this.draw()
     drawMissing()
+    wantsTests()
     const next = makeDeck(), ids = videos => videos.map(v => v.id).join()
     if (ids(next) === ids(state.deck)) return
     if (!state.touched && scrollY < 40 && !$('view').contains(document.activeElement)) return this.draw()
@@ -158,6 +159,29 @@ function welcome() {
       h('li', {}, 'Videos open on YouTube. What you did not finish waits for you here.'),
       h('li', {}, 'Tonight has one pick for this evening. Learn puts a topic in order, from the basics up.'))),
     h('div', { class: 'acts' }, button('Got it', () => { close(); $('title').focus({ preventScroll: true }) }, { class: 'solid' }), button('Change topics', () => { close(); show('topics') })))
+  return box
+}
+
+const TESTS = 4, LOOKED = 3      // how many taste tests are worth asking for (docs/learning.md), and after how many ratings
+const tests = { asked: false, get done() { return store.get('tests-done', Number.isInteger, TESTS) }, set done(n) { store.set('tests-done', n) } }
+
+/** On the hosted version, someone who has looked around and hasn't said no is asked for a few taste tests.
+ *  How many they did is asked once a visit and remembered, so that the box is there from the start and doesn't push the cards down later. */
+function wantsTests() {
+  if (!state.account || store.get('no-tests', x => x === true, false) || Object.keys(state.actions.ratings).length < LOOKED) return false
+  if (!tests.asked && state.live) {
+    tests.asked = true
+    api.tests().then(({ overall }) => { tests.done = overall.sessions }, () => { tests.asked = false })
+  }
+  return tests.done < TESTS
+}
+
+function invitation() {
+  const box = h('section', { class: 'hello', 'aria-labelledby': 'invitation' },
+    h('div', {}, h('h2', { id: 'invitation' }, tests.done ? `${tests.done} of ${TESTS} taste tests done` : 'Whose picks do you like more?'),
+      h('p', {}, tests.done ? 'Another topic shows more. ' : 'Up to 10 videos, some picked by Deepcut and some by YouTube. You say what you would watch, and then see who picked it. ', 'Your answers also teach your feed.')),
+    h('div', { class: 'acts' }, button(tests.done ? 'Next taste test' : 'Take a taste test', () => show('test'), { class: 'solid' }),
+      button('No thanks', () => { store.set('no-tests', true); box.remove(); $('title').focus({ preventScroll: true }) })))
   return box
 }
 
