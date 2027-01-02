@@ -107,6 +107,17 @@ class Growth(CollectorCase):
         self.assertLess(len(pages), 9 * 60)                         # a full reserve leaves channels for later
         self.assertEqual(self.library.find("trailer"), [])
 
+    def test_topics_take_turns(self):
+        for source in ("curated", "found"):                          # channels not read yet, and, in the next hours, their catalogues
+            self.library = self.new_library({})
+            self.collector = self.new_collector()
+            for t in TOPICS:
+                for n in range(30): self.library.link_channel(t["id"], uc(f"{t['id']}{n}"), "C", None, source)
+            self.pick("alpha", "beta", "gamma")
+            self.run_for(2 * DAY)
+            reads = self.collector.kept["reads"].values()
+            self.assertLessEqual(max(reads) - min(reads), 6, reads)
+
     def test_days_without_youtube_are_filled_from_the_reserve(self):
         self.pick("alpha", "beta")
         self.run_for(6 * DAY)

@@ -87,6 +87,7 @@ class Collector:
     asked: {topic id: time}                            skip: {page: don't ask for it before this time}
     explored: {topic id: searches made to explore}     misfits: {topic id: [found channels that don't fit]}
     days: {day number: new videos}, the last 30         lists: {channel: good videos in its list, or -1 when its list is done}
+    reads: {topic id: channel pages read for it}
     no_list: [channels without one]                    lists_off: no lists before this time    list_fails: in a row
     """
     def __init__(self, library, download=parse.download, now=time.time, sleep=None, grow=True):
@@ -94,7 +95,7 @@ class Collector:
         self.wake = threading.Event()
         self.sleep = sleep or self.wait
         self.lock = threading.RLock()                                    # for self.kept and everything below
-        self.kept = {"log": {}, "rest_until": 0, "rest_hours": 0, "asked": {}, "skip": {}, "last_at": None, "explored": {}, "misfits": {}, "days": {}, "lists": {}, "no_list": [], "lists_off": 0, "list_fails": 0, **(library.get_kv("collector", None) or {})}
+        self.kept = {"log": {}, "rest_until": 0, "rest_hours": 0, "asked": {}, "skip": {}, "last_at": None, "explored": {}, "misfits": {}, "days": {}, "lists": {}, "reads": {}, "no_list": [], "lists_off": 0, "list_fails": 0, **(library.get_kv("collector", None) or {})}
         self.pause, self.failed, self.done = random.uniform(*PAUSE), 0, 0
         self.offline_until, self.offline_wait, self.offline_why = 0, 0, ""
         self.reading = None                                              # a sentence, while a page is being read
@@ -141,7 +142,7 @@ class Collector:
                 for t in self.library.topics() if t["id"] in picks or t["id"] in asked or t.get("custom")]
         by_time = lambda rows: [job for _, job in sorted(rows, key=lambda r: r[0])]
         empty, wanted, new, due, old, deep = [], [], [], [], [], []
-        lists, waiting = self.kept["lists"], self.library.waiting()
+        lists, reads, waiting = self.kept["lists"], self.kept["reads"], self.library.waiting()
         growing = {t["id"] for t, *_ in rows if self.grow and waiting.get(t["id"], 0) < RESERVE / len(rows)}
         for t, channels, searches in rows:
             read = {s["query"]: s["fetched_at"] for s in searches if when(s["fetched_at"])}
@@ -155,7 +156,7 @@ class Collector:
                 since = asked[t["id"]]
                 wanted += [self.job("channel", c, t, name) for at, c, name in pages if at < since - 6 * HOUR]
                 if all(at < since - DAY for at, _ in queries): wanted += [self.job("search", q, t) for _, q in queries[:1]]
-            turn, catalogue = 0, []                                      # so that one topic's finds don't hold up the others
+            turn, catalogue = reads.get(t["id"], 0), []                  # the topic with the fewest pages so far goes first
             for c in channels:
                 job = self.job("channel", c["id"], t, c["name"])
                 if not when(c["fetched_at"]):
@@ -165,8 +166,8 @@ class Collector:
                     good = lists.get(c["id"])
                     if good is None: catalogue.append((-ENOUGH_GOOD, job))
                     elif good >= ENOUGH_GOOD: catalogue.append((-good, self.job("channel", POPULAR + c["id"], t, c["name"])))
-            deep += enumerate(by_time(catalogue))
-            old += [(at, self.job("search", q, t)) for at, q in queries if at <= now - OLD_SEARCH]
+            deep += enumerate(by_time(catalogue), reads.get(t["id"], 0))
+            old += [((at, reads.get(t["id"], 0)), self.job("search", q, t)) for at, q in queries if at <= now - OLD_SEARCH]
         new, due, deep, more = by_time(new), by_time(due), by_time(deep), []
         turn = len(self.kept["log"].get("channel", [])) % REVISIT         # new uploads, catalogues and new channels all get their turn
         pages = due + deep + new if turn == REVISIT - 1 else deep + new + due if turn == 1 else new + deep + due
@@ -258,6 +259,7 @@ class Collector:
                 if not jobs: self.done = 0
                 return NAP
             kind, page, topic, self.reading = job
+            if kind == "channel": k["reads"][topic["id"]] = k["reads"].get(topic["id"], 0) + 1
             k["log"][self.budget(kind)].append(now)                                   # before the request, so a crash can't lose count
             k["skip"][self.key(job)] = now + HOUR                        # whatever happens, no page is asked for twice in a row
             self.pause = random.uniform(*PAUSE)

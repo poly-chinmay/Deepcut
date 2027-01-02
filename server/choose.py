@@ -6,6 +6,7 @@ watched by some people, not loud. Your ratings, follows and hidden channels coun
 from rank import DEFAULTS, WEIGHTS, fold, matcher, rank
 
 FLOOR = .55                     # a lower score means a weak match, or a title that shouts. About one in thirty shown videos was below
+UNSURE = .1                     # asked on top when only the channel is about the topic, not the title
 # Real uploads that are nothing to watch on their own.
 NO_VIDEO = matcher(["trailer", "teaser", "giveaway", "channel update", "announcement", "livestream", "live stream", "promo", "coming soon",
                     "webinar", "merch", "black friday", "patreon + update|news|thank"])
@@ -31,6 +32,6 @@ def choose(videos, topics, personal, now, focus=None):
                    "videos": [{**v, "hits": {t["id"]: {"ranks": [], "channel": True}}} for v in real],
                    **{k: personal[k] for k in ("ratings", "watched", "follow", "block") if k in personal}, "tuning": {**filters, **(t.get("tuning") or {})}}
         for v in rank(request)["feeds"][t["id"]]:
-            if v["score"] >= FLOOR and v["score"] > best.get(v["id"], (0,))[0]: best[v["id"]] = v["score"], t["id"]
+            if v["score"] >= FLOOR + (UNSURE if v["parts"]["match"] < 1 else 0) and v["score"] > best.get(v["id"], (0,))[0]: best[v["id"]] = v["score"], t["id"]
     by_id = {v["id"]: v for v in real}
     return [(score, topic, by_id[i]) for i, (score, topic) in sorted(best.items(), key=lambda b: (-b[1][0], b[0]))]
