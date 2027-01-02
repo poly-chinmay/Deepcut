@@ -227,6 +227,41 @@ article h2 { margin: 14px 0 8px; }
 .empty { padding: 12px 0; display: grid; gap: 12px; justify-items: start; }
 .empty h2 { font: 700 26px/1.15 var(--display); letter-spacing: -.02em; }
 
+/* Learn: each topic is a record, and it comes out of its sleeve as its path gets done */
+.paths { margin-bottom: 48px; }
+.paths h2 { margin-bottom: 14px; }
+.paths ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 46%), 1fr)); gap: 26px 20px; }
+.album, .album:hover { display: block; width: 100%; padding: 0; background: none; border-radius: 0; text-align: left; }
+.album .tile { --w: .84; --out: calc(4cqw + 11cqw * var(--depth, 0)); aspect-ratio: 1 / .84; }
+.album .disc { --size: 80cqw; background-color: var(--vinyl); }
+.album:hover .disc { translate: calc(15cqw - var(--out)) 0; }
+.album b { position: absolute; inset: auto 12px 12px; font: 700 clamp(17px, 10.5cqw, 27px)/1.08 var(--display); letter-spacing: -.02em; overflow-wrap: break-word; }
+.no-ink { --tone: var(--tint-more); --on: var(--text); }
+.how-far { display: block; margin-top: 8px; font-size: 14px; color: var(--dim); font-weight: 500; }
+[data-screen=path] #head { padding: 14px var(--side) 6px; }
+[data-screen=path] #view > .lead:empty { display: none; }
+[data-screen=path] #view > .lead { padding-top: 0; }
+[data-screen=path] .why b { font-weight: 700; }
+.track { display: flex; gap: 10px; margin-top: 14px; max-width: 620px; }
+.track span { flex: 1; display: flex; gap: 3px; }
+.track i { flex: 1; height: 8px; border-radius: 9px; background: color-mix(in srgb, var(--band-on) 26%, var(--band)); }
+.track .on { background: var(--band-on); }
+.track .next { background: none; box-shadow: inset 0 0 0 2px var(--band-on); }
+.steps { margin-block: 0; padding: 0; list-style: none; }
+.steps > li { display: grid; gap: 16px 40px; padding: 28px 0; border-top: 1px solid var(--line); }
+.steps > li:first-child { border-top: 0; padding-top: 0; }
+.step-name h2 { font: 700 24px/1.15 var(--display); letter-spacing: -.02em; margin-bottom: 6px; }
+.step-name p { color: var(--dim); max-width: 44ch; text-wrap: pretty; }
+.steps ul { display: grid; gap: 24px; }
+.steps ul > li { display: grid; grid-template-columns: clamp(116px, 24cqw, 220px) 1fr; gap: 16px; align-items: start; }
+.steps h3 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; overflow-wrap: anywhere; }
+.steps h3 a { color: inherit; text-decoration: none; }
+.steps h3 a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.steps .meta { margin: 0; }
+.because { font-size: 14px; margin: 4px 0 10px; overflow-wrap: anywhere; }
+.path-acts { margin-block: 32px 0; }
+@container (min-width: 900px) { .steps > li { grid-template-columns: 260px 1fr; } }
+
 /* Fields */
 .line { margin-bottom: 40px; max-width: 600px; }
 .line label { display: block; font-weight: 600; margin-bottom: 8px; }
@@ -342,6 +377,10 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #side { grid-template-columns: auto 1fr; }
   #library { grid-column: 1 / -1; }
 }
+@media (min-width: 900px) and (max-width: 1099px) {
+  #nav { margin-left: -8px; gap: 0; }
+  #nav button { font-size: 14px; padding-inline: 8px; }
+}
 @media (min-width: 1340px) {
   #side { grid-template-columns: auto 1fr minmax(0, 300px); min-height: 84px; }
   #library { grid-column: auto; }
@@ -356,9 +395,9 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #nav { position: fixed; z-index: 3; inset: auto 0 0; margin: 0; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: var(--bar); color: var(--bar-dim); border-top: 1px solid light-dark(#d5ced9, #2f2b33); }
   #nav .icon { display: block; }
   #nav button, #nav button:hover { position: relative; flex-direction: column; gap: 3px; padding: 6px 0 4px; border-radius: 0; font-size: 12px; background: none; }
-  #nav :is([data-section], [data-view=test]) { display: none; }
-  #nav button[aria-current], #nav:has([data-section][aria-current]) [data-view=feed], #nav:has([data-view=test][aria-current]) [data-view=taste] { background: none; color: var(--bar-text); }
-  #nav button[aria-current] .icon, #nav:has([data-section][aria-current]) [data-view=feed] .icon, #nav:has([data-view=test][aria-current]) [data-view=taste] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 2.4; }
+  #nav :is([data-section], [data-view=learn], [data-view=test]) { display: none; }
+  #nav button[aria-current], #nav:has(:is([data-section], [data-view=learn])[aria-current]) [data-view=feed], #nav:has([data-view=test][aria-current]) [data-view=taste] { background: none; color: var(--bar-text); }
+  #nav button[aria-current] .icon, #nav:has(:is([data-section], [data-view=learn])[aria-current]) [data-view=feed] .icon, #nav:has([data-view=test][aria-current]) [data-view=taste] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 2.4; }
   #nav :focus-visible { outline-offset: -3px; }
   #saved-count { position: absolute; top: 4px; left: calc(50% + 8px); background: var(--bar-text); color: var(--bar); border-radius: 9px; padding: 0 5px; line-height: 1.35; }
   #saved-count:empty { display: none; }
@@ -369,14 +408,14 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
   #length { overflow-x: auto; width: calc(100% + 14px); margin: 0 -14px 0 0; padding: 4px 0; scrollbar-width: none; }
   #length label { flex: none; }
   /* The chip above already names the screen */
-  .band h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .band #head { padding-block: 0 12px; }
+  .band:not([data-screen=path]) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .band:not([data-screen=path]) #head { padding-block: 0 12px; }
+  .band:not([data-screen=path]) #view > .about-section { display: none; }
   .band:has(.mood) h1 { position: static; width: auto; height: auto; clip-path: none; }
   .band:has(.mood) #head { padding-block: 28px 24px; }
   .ideas { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--side)); padding: 4px var(--side); scrollbar-width: none; }
   .mood .line input { font-size: 17px; padding-inline: 16px; }
   .mood .line button { padding-inline: 20px; }
-  .band #view > .about-section { display: none; }
   .lead .acts > :is(button, button:not(.more)) { width: 48px; min-height: 48px; }
   .lead .watch { flex: 1; min-height: 48px; }
   #note-acts { order: 1; }

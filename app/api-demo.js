@@ -12,7 +12,7 @@ const demoApi = (() => {
   const videos = new Map(library.videos.map(v => [v.id, { ...v, channel_id: v.channel_id ?? (v.channel ? 'name:' + v.channel : null) }]))     // as in server/library.py
   // It opens on a full feed: a visitor should see what this does before being asked for anything.
   const PICKS = ['ai-agents', 'databases', 'history-of-technology'].filter(id => library.topics.some(t => t.id === id))
-  const load = () => ({ settings: { picks: PICKS, length: 'any', tuning: {}, onboarded: PICKS.length > 0 }, ratings: {}, saved: [], started: [], shown: {}, watched: [], channels: {}, custom: [], tests: [],
+  const load = () => ({ settings: { picks: PICKS, length: 'any', tuning: {}, onboarded: PICKS.length > 0 }, ratings: {}, saved: [], started: [], shown: {}, watched: [], channels: {}, paths: {}, custom: [], tests: [],
     ...store.get('demo', isObject, {}) })
   const today = () => { const now = new Date(); return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000) }
   let me = load()
@@ -104,17 +104,27 @@ const demoApi = (() => {
   }
   const publicTest = ({ id, topic, videos: ids }) => ({ id, topic, videos: ids.map(v => { const { id, title, channel } = videos.get(v); return { id, title, channel } }) })
 
+  const fullPaths = () => Object.fromEntries(Object.entries(me.paths).map(([topic, p]) => [topic, { ...p,
+    steps: p.steps.map(s => ({ ...s, videos: s.videos.filter(id => videos.has(id)).map(id => ({ ...videos.get(id), topic })) })).filter(s => s.videos.length) }]).filter(([, p]) => p.steps.length))
+
   return {
     demo: true,
     async state() {
       const topics = allTopics().map(t => ({ id: t.id, name: t.name, group: t.group, custom: Boolean(t.custom), section: t.section, about: t.about, count: t.count ?? hits.get(t.id).size, at: library.at ?? null }))
       return { version: 2, engine: 'Blood', topics, settings: me.settings, collector: null, counts: { videos: videos.size, channels: library.channels.length },
-        actions: { ratings: Object.fromEntries(rated().map(([id, r]) => [id, r.good])), saved: me.saved.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), started: me.started.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), watched: me.watched, channels: me.channels } }
+        actions: { ratings: Object.fromEntries(rated().map(([id, r]) => [id, r.good])), saved: me.saved.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), started: me.started.filter(id => videos.has(id)).map(id => withTopic(videos.get(id))), watched: me.watched, channels: me.channels, paths: fullPaths() } }
     },
     async feed(ids) {
       const { feeds } = await rank(allTopics().filter(t => ids.includes(t.id)), { mine: personal() })
       return { at: Date.now() / 1000, feeds: Object.fromEntries(Object.entries(feeds).map(([id, feed]) => [id, feed.map(v => ({ ...videos.get(v.id), ...v }))])) }
     },
+    // As get_path in server/server.py
+    async pathVideos(id) {
+      const topic = allTopics().find(t => t.id === id) ?? refuse(404, 'That topic doesn’t exist.')
+      const { feeds } = await rank([topic], { n: 300, mine: { per_channel: 40, tuning: { niche: .1, max_views: 1e12 }, block: personal().block } })
+      return { videos: feeds[id].map(({ id: v, score, parts }) => ({ ...videos.get(v), score, parts, topic: id })) }
+    },
+    async path(topic, path) { const { at } = me.paths[topic] ?? { at: Math.floor(Date.now() / 1000) }; delete me.paths[topic]; if (path) me.paths[topic] = { at, ...path }; return keep() },
     async find(text) {
       const words = fold(text).split(/\s+/).filter(Boolean), blocked = new Set(personal().block)
       const score = v => { const title = fold(v.title), rest = fold(v.channel + ' ' + v.snippet); return words.every(w => title.includes(w) || rest.includes(w)) ? 1 + words.filter(w => title.includes(w)).length : 0 }
@@ -158,7 +168,7 @@ const demoApi = (() => {
       keep()
       return { topic: { ...topic, at: library.at ?? null } }
     },
-    async deleteTopic(id) { me.custom = me.custom.filter(t => t.id !== id); me.settings.picks = me.settings.picks.filter(p => p !== id); return keep() },
+    async deleteTopic(id) { me.custom = me.custom.filter(t => t.id !== id); delete me.paths[id]; me.settings.picks = me.settings.picks.filter(p => p !== id); return keep() },
     async collect() { refuse(409, 'This demo uses saved videos, so it can’t collect new ones.') },
     async exportLink() { return URL.createObjectURL(new Blob([JSON.stringify({ app: 'Deepcut', version: 2, ...me }, null, 1)], { type: 'application/json' })) },
     async startTest(id) {

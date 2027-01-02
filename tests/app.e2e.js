@@ -250,6 +250,49 @@ async function main() {
     mock.ratings = {}
   })
 
+  await step('a learning path starts with the first video, follows what is watched, and can change', async () => {
+    await go(page, 'learn')
+    await shot(page, 'learn')
+    await button(page, /^Type design/).click()
+    await page.locator('.steps').waitFor()
+    assert.deepEqual(await page.locator('.step-name h2').allTextContents(), ['1. Go further', '2. Go deep'])
+    assert.equal(await page.locator('.steps h3').count(), 6)
+    await page.getByText('no video yet for this step: Start here.').waitFor()
+    assert.deepEqual(mock.paths, {}, 'looking does not start it')
+    await shot(page, 'path')
+    await page.locator('.lead .watch').click()
+    await page.waitForURL(/youtube/)
+    await page.goBack()
+    await page.locator('.steps').waitFor()
+    await sent('path type-design on')
+    const [first] = mock.paths['type-design'].steps[0].videos
+    await page.locator('#note-acts').getByText('Good').click()
+    await page.getByText('1 of 6 watched.').waitFor()
+    await sent(`watched ${first} true`)
+    const there = () => mock.paths['type-design'].steps[1].videos, [second] = there()
+    await page.locator(`[data-key="swap-${second}"]`).click()
+    await until(() => !there().includes(second) && there().length === 3, 'another video')
+    await button(page, 'Undo').click()
+    await until(() => there().includes(second), 'undo')
+    await page.locator(`[data-key="done-${first}"]`).focus()
+    await page.keyboard.press('Enter')
+    await page.getByText('6 videos, about').waitFor()
+    assert.match(await focused(page), /^Finished: /, 'focus stays')
+    await page.reload()
+    await page.getByText('6 videos, about').waitFor()
+    await button(page, 'All paths').click()
+    await button(page, /^Type design.*0 of 6 watched/s).click()
+    await button(page, 'Leave this path').click()
+    await sent('path type-design off')
+    await page.getByRole('heading', { name: 'Learn', exact: true }).waitFor()
+    await button(page, /^AI agents/).click()
+    await page.getByText('None of its videos fits a step.').waitFor()
+    await go(page, 'feed')
+    Object.assign(mock, { ratings: {}, watched: [], started: [] })
+    await wake(page)
+    await page.waitForTimeout(300)
+  })
+
   await step('the length filter works, and is remembered', async () => {
     await page.getByLabel('Over an hour').check()
     const clocks = await page.locator('.clock').allTextContents()
@@ -554,17 +597,22 @@ async function main() {
   await step('odd videos: long, right to left, no views, no channel, three digits', async () => {
     const odd = (id, rest) => ({ ...makeVideo('jazz', 'Jazz', 2), id, ...rest })
     mock.videos.jazz = [odd('odd1', { title: 'W'.repeat(100), channel: 'C'.repeat(90), views: 0, secs: 6660, published_at: Date.now() / 1000 - 400 * 86400 }),
-      odd('odd2', { title: 'مقدمة في قواعد البيانات', channel: 'قناة', views: 1 }), odd('odd3', { title: 'データベース入門', channel: null, channel_id: null, views: 5, published_at: null }), odd('odd4', { secs: 6660 })]
+      odd('odd2', { title: 'مقدمة في قواعد البيانات', channel: 'قناة', views: 1 }), odd('odd3', { title: 'データベース入門', channel: null, channel_id: null, views: 5, published_at: null }), odd('odd4', { secs: 6660 }),
+      odd('odd5', { title: '🚀 Rocket ❤️ 👩‍💻 talk™ 1️⃣ क्‍ष 🇮🇳', channel: 'Fire 🔥', views: 7 }), odd('odd6', { title: '🔥🔥', views: 8 })]
     await wake(page)
     await page.getByText('データベース入門').waitFor()
     assert.match(await page.locator('.grid li', { hasText: 'WWW' }).innerText(), /, 0 views, 1 year ago/)
+    assert.equal((await page.locator('h2 a', { hasText: 'Rocket' }).textContent()).trim(), 'Rocket talk™ 1 क्‍ष', 'no emoji')
+    await page.getByRole('link', { name: 'Untitled', exact: true }).waitFor()
+    assert.ok(!/(?![©®™])\p{Extended_Pictographic}/u.test(await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('[aria-label]')].map(n => n.ariaLabel).join())), 'no emoji anywhere')
     assert.equal(await page.getByText('مقدمة').evaluate(a => getComputedStyle(a).direction), 'rtl')
     assert.ok(await page.locator('.mins').evaluateAll(all => all.every(m => m.getBoundingClientRect().right <= m.parentElement.getBoundingClientRect().right)), 'minutes cut off')
   })
 
   await step('no sideways scrolling from 360 to 1920 pixels, and contrast is at least 4.5 in both themes', async () => {
-    for (const view of ['feed', 'saved', 'find', 'topics', 'taste', 'test']) {
-      await go(page, view)
+    for (const view of ['feed', 'saved', 'find', 'topics', 'taste', 'test', 'learn', 'path']) {
+      if (view === 'path') await button(page, /^Type design/).click()
+      else await go(page, view)
       await page.waitForTimeout(400)
       for (const width of [360, 600, 860, 1024, 1920]) {
         await page.setViewportSize({ width, height: 800 })
@@ -663,6 +711,11 @@ async function main() {
     await demo.locator('#request').press('Enter')
     await demo.locator('.three').waitFor()
     assert.match((await titles(demo))[0], /^Type design cedar/)
+    await go(demo, 'learn')
+    await button(demo, /^Type design/).click()
+    await demo.locator('.steps [data-key^=done]').first().click()
+    await demo.getByText(/^1 of \d+ watched/).waitFor()
+    await demo.locator('[data-key=leave]').click()
     await go(demo, 'taste')
     await demo.locator('#preview li').first().waitFor()
     await demo.getByLabel('Shortest video').fill('60')
