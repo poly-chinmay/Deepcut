@@ -75,7 +75,9 @@ Tests that aren't about signing in use `app.dependency_overrides[person]`. There
     class Collector: def ask(self, topic_ids) -> dict; def status(self) -> dict      # the `collector` object of architecture.md, read from the database
     kinds: "mail" {to, template, values}, "collect" {topics}, "sweep" {} (expired sessions and codes, finished jobs)
 
-A job runs at least once, so doing it twice must do no harm. It is taken with `FOR UPDATE SKIP LOCKED`, retried with growing waits, and after 5 tries kept as failed.
+**What the worker needs from others**: `sweep_accounts() RETURNS bigint` in the database, by the accounts part. It deletes expired sessions and codes, and the worker may only call it. Mail has one template, `code` {code}.
+
+More in [Jobs](#jobs).
 
 **Database**, `hosted/db.py`
 
@@ -98,12 +100,27 @@ A job runs at least once, so doing it twice must do no harm. It is taken with `F
 |---|---|
 | `deepcut_owner` | own the tables. Used only by `migrate.py` |
 | `deepcut_api` | read the shared tables, add shared topics, read and change personal rows of the person the transaction names, use accounts, add jobs |
-| `deepcut_worker` | read and change the shared tables and jobs, delete expired sessions and codes. Not one personal table |
+| `deepcut_worker` | read and change the shared tables, jobs and leases, and call `sweep_accounts()`. Not one personal or account table |
 
 - **The worker never learns who wants what.** It gets topic ids. So ratings no longer influence what is collected, only what each person is shown. For the same reason the worker chooses the videos to look inside from a ranking without anyone's ratings.
 - **A topic someone adds** goes to `shared_topics` under an id made from its name, without a link to the person, because two people with the same topic should cost YouTube's budget once. The link is in `my_topics`. At most 5 each. A topic that no one has opened for 30 days is no longer collected for (`wanted_at`).
 - **Row level security is the wall**, not a filter in each query, so a forgotten filter shows nothing instead of everything. The service refuses to start if its role could get around it.
 - **Deleting an account** deletes the row in `people`, and everything personal with it, in one transaction. Backups go after 7 days.
+
+## Jobs
+
+A job is a row in `jobs`, saved in the same transaction as what caused it, and deleted when it is done.
+
+- **At least once.** A worker takes a job with `FOR UPDATE SKIP LOCKED`, for a limited time. If it dies, another one takes the job over, so doing one twice must do no harm. After 5 tries for a mail and 3 for the others it is kept as failed for 7 days. A mail keeps its `Message-ID` then.
+- **Trying again** waits about 5, 15, 45 and 135 seconds for a mail, each a little different so that they don't all come back at once. A final no of the mail server ends it. A code that is 10 minutes old is not sent.
+- **Full** is said at once: 9,000 mails, 990 requests for topics and 10 sweeps may wait, then 503 with `Retry-After: 30`. Each kind has its own room, so people who ask for videos can't keep others from signing in.
+- **A payload has an address and a code**, so the api can add one but not read one, it is deleted with the job, also when the job failed, and logs name only the kind of an error.
+- **Any number of workers** may run and share the jobs. Only one collects: it holds a lease in the database, and every change it makes, also the note it leaves before it reads a page, checks that lease. So two at once during a release still have one budget and one rest.
+- **Asking for topics** leaves one job for each topic, however many people ask. Here a click never shortens a wait, as it does locally after a lost connection.
+- **The api sees the collector** through what the worker writes at least once a minute. After 5 minutes of silence it says that getting videos is paused.
+- **To watch**: each worker logs `{"jobs_waiting", "oldest_job_s", "by_kind"}` once a minute, also when nothing waits. `python -m hosted.worker check` is its health check.
+
+Settings of the worker: `DATABASE_URL`, `PUBLIC_ORIGIN`, `COLLECT` (`off`, or `on`), `MAIL_FROM`, and `SMTP_URL` with `SMTP_URL_PASSWORD`: `smtps://user@host:465`, or `smtp://user@host:587`, which sends nothing without STARTTLS.
 
 ## The API
 
