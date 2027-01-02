@@ -1,7 +1,7 @@
 #!/bin/sh
 # Makes the server for docs/trial.md in your Azure account, so that nobody has to click it together. Needs Azure's program `az`, signed in.
 #   trial/azure.sh server DOMAIN               the server, its address, and the domain's records. Run again, it goes on where it stopped
-#   trial/azure.sh record DOMAIN TYPE NAME VALUE    one more record of the domain: TXT, or MX such as "10 mail.example.com"
+#   trial/azure.sh record DOMAIN TYPE NAME VALUE    one more record of the domain: TXT, CNAME, or MX such as "10 mail.example.com"
 #   trial/azure.sh backup                      a copy of the disk outside the server every night, kept for 7 days
 #   trial/azure.sh show                        what there is
 # Everything is in the group "deepcut". To end it all: az group delete --name deepcut
@@ -55,7 +55,8 @@ record)
     case $type in
         TXT) quiet network dns record-set txt add-record --resource-group $group --zone-name "$domain" --record-set-name "$name" --value "$value";;
         MX) quiet network dns record-set mx add-record --resource-group $group --zone-name "$domain" --record-set-name "$name" --preference "${value%% *}" --exchange "${value#* }";;
-        *) echo "TYPE must be TXT or MX." >&2; exit 2;;
+        CNAME) quiet network dns record-set cname set-record --resource-group $group --zone-name "$domain" --record-set-name "$name" --cname "$value";;
+        *) echo "TYPE must be TXT, CNAME or MX." >&2; exit 2;;
     esac;;
 backup)
     place=$(get group show --name $group --query location)
