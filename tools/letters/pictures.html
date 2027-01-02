@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:Besley;src:url(../../app/fonts/besley.woff2);font-weight:400 900}
+@font-face{font-family:Archivo;src:url(../../app/fonts/archivo.woff2);font-weight:100 900}
+*{margin:0;box-sizing:border-box}body{background:#888}svg{display:block}text{font-family:Besley;font-weight:900;letter-spacing:-.05em}
+</style><div id="stage"></div><script>
+// The pictures of the mails, in the colours of app/app.css. make.js turns them into files.
+const INK=[['#f2542d','#150805','#ffd3bf'],['#2743dc','#fff','#ff9fbd'],['#f4a9c8','#2c0d20','#cf2350'],['#f6bf26','#211703','#dd4f1b'],['#0a675c','#fff','#a5e8cf'],['#5b2053','#fff','#ff9469'],['#97cff0','#0b1d2a','#2350bd']]
+const at=(x,y,r,deg)=>[x+r*Math.cos(deg*Math.PI/180),y+r*Math.sin(deg*Math.PI/180)].map(n=>n.toFixed(2)).join(' ')
+const arc=(x,y,r,a,z)=>`M${at(x,y,r,a)}A${r} ${r} 0 ${z-a>180?1:0} 1 ${at(x,y,r,z)}`
+const shade=(x,y,r,a,z,o)=>`<path d="M${x} ${y}L${at(x,y,r,a)}A${r} ${r} 0 0 1 ${at(x,y,r,z)}Z" fill="#fff" opacity="${o}"/>`
+/** A record. Only its coloured tracks and its label turn: the light on it stays where it is, and so does most of a moving picture. */
+function record(x,y,r,ink,turn,{tracks=[],label='',step=7}={}){
+  const l=r*.33,rings=[];for(let q=r-5;q>l+6;q-=step)rings.push(`<circle cx="${x}" cy="${y}" r="${q.toFixed(1)}"/>`)
+  return `<circle cx="${x}" cy="${y}" r="${r}" fill="#18131b"/><g fill="none" stroke="#3a333e" stroke-width="1">${rings.join('')}</g>
+  ${shade(x,y,r-2,205,222,.13)}${shade(x,y,r-2,25,42,.13)}${shade(x,y,r-2,300,309,.09)}
+  <g transform="rotate(${turn} ${x} ${y})"><g fill="none" stroke-width="${(r*.042).toFixed(1)}" stroke-linecap="round">${tracks.map(([q,a,z,c])=>`<path d="${arc(x,y,r*q,a,z)}" stroke="${INK[c][0]}"/>`).join('')}</g>
+  <circle cx="${x}" cy="${y}" r="${l}" fill="${INK[ink][0]}"/>${label}</g><circle cx="${x}" cy="${y}" r="${r*.028}" fill="#18131b"/>`}
+const TRACKS=[[.93,10,95,0],[.93,150,178,6],[.93,215,300,2],[.82,60,150,3],[.82,190,262,1],[.82,290,372,6],[.71,0,52,2],[.71,95,210,0],[.71,250,318,3],[.6,20,128,6],[.6,170,232,2],[.6,262,340,1],[.49,70,190,3],[.49,230,335,0]]
+/** Words on the label, twice, so that one of them is always up. */
+const onLabel=(x,y,r,word,color)=>[0,180].map(t=>`<text x="${x}" y="${y-r*.13}" transform="rotate(${t} ${x} ${y})" text-anchor="middle" font-size="${r*.115}" fill="${color}">${word}</text>`).join('')
+const arm=(px,py,ex,ey,c,hole)=>`<g fill="none" stroke="${c}" stroke-linecap="round" stroke-linejoin="round"><path d="M${px} ${py}L${px-6} ${py+(ey-py)*.62}L${ex} ${ey}" stroke-width="9"/></g><circle cx="${px}" cy="${py}" r="27" fill="${c}"/><circle cx="${px}" cy="${py}" r="11" fill="${hole}"/><rect x="-11" y="-20" width="22" height="42" rx="4" fill="${c}" transform="translate(${ex} ${ey}) rotate(38)"/>`
+// the app's sleeve drawings (app/cards.js), by number
+function art(d,c,s){const ci=(x,y,r,f=c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`,p=(t,f=c)=>`<path d="${t}" fill="${f}"/>`
+  return [
+   ()=>[[0,0,0],[1,0,2],[2,0,1],[3,0,3],[0,1,1],[1,1,3],[2,1,0,1],[3,1,2],[0,2,2,1],[1,2,0],[2,2,3],[3,2,1],[0,3,3],[1,3,1],[2,3,2],[3,3,0,1]].map(([x,y,t,o])=>`<path d="M0 0H25A25 25 0 0 1 0 25Z" fill="${o?s:c}" transform="translate(${x*25} ${y*25}) rotate(${t*90} 12.5 12.5)"/>`).join(''),
+   ()=>[42,66,30,78,54,88,36,60].map((h,i)=>p(`M${i*12.5+2} 100v-${h}h8.5v${h}z`,i==5?s:c)).join(''),
+   ()=>ci(42,50,58)+ci(56,50,38,s)+ci(66,50,18),
+   ()=>[0,1,2,3,4].map(i=>p(`M${i*27-30} 100L${i*27+6} 0h13L${i*27-17} 100z`,i==2?s:c)).join(''),
+   ()=>Array.from({length:25},(_,i)=>ci(10+i%5*20,10+Math.floor(i/5)*20,2+(i*7)%8,i==12?s:c)).join(''),
+   ()=>p('M0 52Q25 22 50 52T100 52V100H0z')+p('M0 74Q25 44 50 74T100 74V100H0z',s)+ci(72,20,11)][d]()}
+function sleeve(x,y,w,ink,d,out,turn=0,tilt=0){const[t,o,s]=INK[ink],r=w*.46
+  return `<g transform="rotate(${tilt} ${x+w/2} ${y+w/2})">${record(x+w/2,y+w/2-out,r,(ink+3)%7,turn,{step:4.5})}<svg x="${x}" y="${y}" width="${w}" height="${w}" viewBox="0 0 100 100"><rect width="100" height="100" fill="${t}"/>${art(d,o,s)}</svg></g>`}
+const draw=(w,h,bg,body)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${bg}"/>${body}</svg>`
+const PICTURES={
+  'welcome.gif':t=>{const y=590,r=272;return draw(600,590,INK[0][0],`<g fill="#150805"><text x="33" y="92" font-size="66">Welcome to</text><text x="29" y="222" font-size="150" textLength="542" lengthAdjust="spacingAndGlyphs">Deepcut</text></g>${record(300,y,r,3,t*360,{tracks:TRACKS,label:onLabel(300,y,r,'Side A','#211703')})}${arm(548,330,452,452,'#150805',INK[0][0])}`)},
+  'back.gif':t=>{const y=400,r=236;return draw(600,400,INK[1][0],`<text x="33" y="100" font-size="76" fill="#fff" textLength="534" lengthAdjust="spacingAndGlyphs">Welcome back.</text>${record(300,y,r,2,t*360,{tracks:TRACKS,label:onLabel(300,y,r,'Side B','#2c0d20')})}${arm(532,186,432,284,'#fff',INK[1][0])}`)},
+  'glad.png':()=>draw(600,166,INK[1][0],`<text x="33" y="80" font-size="58" fill="#fff">You’re out of</text><text x="33" y="142" font-size="58" fill="#ff9fbd">the loop. Finally.</text>`),
+  'shelf.png':()=>draw(600,222,INK[1][0],[[-34,0,0,4],[90,2,1,-3],[206,3,5,2],[322,6,2,-4],[440,4,4,3],[540,5,3,-2]].map(([x,i,d,tilt],n)=>sleeve(x,96+(n%2)*8,140,i,d,[46,62,38,66,44,56][n],0,tilt)).join('')),
+  'pick.png':()=>draw(150,150,INK[0][0],[[0,1,2],[1,0,5],[0,0,3],[1,1,4]].map(([a,b,i],n)=>`<circle cx="${47+a*56}" cy="${47+b*56}" r="25" fill="${INK[i][0]}"/>${n==1?'<path d="M92 47l8 9 15-17" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>':''}`).join('')),
+  'dig.png':()=>draw(150,150,INK[4][0],[[18,6],[32,0],[46,3]].map(([y,i])=>`<rect x="${y-4}" y="${y}" width="${158-2*y}" height="90" fill="${INK[i][0]}"/>`).join('')+`<rect x="18" y="74" width="114" height="62" fill="#18131b"/><rect x="48" y="92" width="54" height="26" rx="13" fill="#a5e8cf"/>`),
+  'why.png':()=>draw(150,150,INK[6][0],[[30,104,0],[58,76,1],[86,92,5],[114,46,0]].map(([y,w,i])=>`<rect x="20" y="${y-9}" width="110" height="16" rx="8" fill="#fff" opacity=".55"/><rect x="20" y="${y-9}" width="${w}" height="16" rx="8" fill="${INK[i][0]}"/>`).join('')),
+}
+window.show=(name,t=0)=>{document.getElementById('stage').innerHTML=PICTURES[name](t)}
+if(location.hash)show(location.hash.slice(1))
+</script>

@@ -1,5 +1,6 @@
 """The queue, the worker, mail and the shared collector. Nothing here reaches YouTube or a real mail server."""
 import json, re, socketserver, threading, time
+from email import message_from_string, policy
 import psycopg, pytest
 import test_collect
 from hosted import config, jobs, mail, worker
@@ -218,7 +219,7 @@ class MailServer(socketserver.ThreadingTCPServer):
                 if word == "DATA" and "DATA" not in self.server.answers:
                     self.say("354 go on"); text = b""
                     while not text.endswith(b"\r\n.\r\n"): text += self.rfile.readline()
-                    self.server.mails.append(text.decode())
+                    self.server.mails.append(text.decode().replace("\r\n..", "\r\n."))      # SMTP doubles a dot that begins a line
                 self.say(self.server.answers.get(word, "221 bye" if word == "QUIT" else "250 ok"))
                 if word == "QUIT": return
 
@@ -238,6 +239,26 @@ def test_the_mail(mail_server):
     assert "12345678" in text and "https://deepcut.test" in text and "To: ann@example.com" in text and "From: Deepcut <no-reply@deepcut.test>" in text
     assert "Message-ID: <7.1@deepcut.test>" in text and "12345678" not in text.split("\r\n\r\n")[0]        # not in the subject, which a locked phone shows
     assert text.isascii()
+
+@pytest.mark.parametrize("name", ["code", "code_first"])
+def test_the_letter(mail_server, name):
+    """The same mail in colour: everything it shows is inside it, and nothing in it can be followed or counted."""
+    s = mail_server()
+    mailer(s).send("7.1", **{**CODE, "template": name})
+    m = message_from_string(s.mails[0], policy=policy.default)
+    assert m.get_content_type() == "multipart/alternative" and [p.get_content_type() for p in m.iter_parts()] == ["text/plain", "multipart/related"]
+    page, *pictures = m.get_payload()[1].iter_parts()
+    page = page.get_content()
+    assert "12345678" in page and "https://deepcut.test" in page and not re.search(r"{\w+}", page)
+    assert set(re.findall(r'src="(.*?)"', page)) == {"cid:" + p["Content-ID"][1:-1] for p in pictures} and all(p.get_content_disposition() == "inline" for p in pictures)
+    assert not re.search(r"<a\b|href|url\(|<script|@import", page) and page.count("http") == 1      # the address of Deepcut, as text
+    assert len(page) < 100_000 and len(s.mails[0]) < 1_000_000                                     # Gmail cuts a longer page off
+
+def test_a_template_without_a_letter_is_plain_text(mail_server, monkeypatch):
+    monkeypatch.setitem(mail.TEMPLATES, "bare", ("Hello", "{code}"))
+    s = mail_server()
+    mailer(s).send("1", **{**CODE, "template": "bare"})
+    assert "multipart" not in s.mails[0]
 
 def test_nothing_is_sent_without_encryption(mail_server):
     s = mail_server()                                                # offers no STARTTLS

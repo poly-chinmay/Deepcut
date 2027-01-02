@@ -44,7 +44,10 @@ def send_code(database, email, mail=True):
     with database.transaction() as db:
         show(db, browser=known_as(browser))
         db.execute("INSERT INTO codes (browser, salt, hash, expires_at) VALUES (%s, %s, %s, %s)", (known_as(browser), salt, hashed, int(time.time()) + CODE_LIFE))
-        if mail: jobs.add(db, "mail", {"to": email, "template": "code", "values": {"code": code}})
+        if mail:
+            show(db, email=email)
+            known = db.execute("SELECT 1 FROM people").fetchone()    # only the mail says so, and only its owner reads that
+            jobs.add(db, "mail", {"to": email, "template": "code" if known else "code_first", "values": {"code": code}})
     return browser
 
 

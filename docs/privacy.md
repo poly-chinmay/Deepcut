@@ -13,7 +13,7 @@ This is for whoever runs or reads the hosted version. The local version has no a
 | Which videos were shown, by day | So the feed moves on | 30 days, removed while using Deepcut |
 | Sessions: start, last use, and a device such as "Chrome on Mac" | So people see where they are signed in | 30 days without use, 90 days in any case, or until signed out |
 | A code to sign in, as a slow hash, without the email it is for | To check the code | 10 minutes, then the hourly sweep removes it |
-| The mail that carries the code: the email and the code | To send it | Until it is sent, or 10 minutes |
+| The mail that carries the code: the email and the code. Its pictures are inside it, so nobody learns whether it was opened | To send it | Until it is sent, or 10 minutes |
 | A topic that someone added, in lower case, **without who added it** | So two people with the same topic cost YouTube one request | Stays after the account is deleted |
 | How many people used Deepcut in a week, how many joined, and how many of those came back 1, 4 and 12 weeks later. **Totals only** | To know whether Deepcut is worth coming back to | Stays, because it says nothing about anyone |
 | Counters for an account, an address on the internet and an email, scrambled | To stop attacks and overload | Two days at most |
