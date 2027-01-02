@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
-from . import api, config, identity, legal, limits as limiting
+from . import api, config, identity, legal, limits as limiting, receive
 from .db import Busy, Database
 from .jobs import Collector
 from .library import Refused
@@ -67,7 +67,7 @@ class Border:
             if not scope["path"].endswith("z"): log.info(json.dumps({"id": request_id, "method": scope["method"], "route": route, "status": code, "ms": round((time.perf_counter() - began) * 1000, 1)}))
 
 
-def create_app(database, origin, topics, engine=None, static=ROOT / "app", limits=None):
+def create_app(database, origin, topics, engine=None, static=ROOT / "app", limits=None, library_key=""):
     """Without limits nothing is counted. That is for tests: start() always gives them."""
     @contextlib.asynccontextmanager
     async def life(app):
@@ -78,7 +78,7 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app", limit
 
     app = FastAPI(title="Deepcut", docs_url=None, redoc_url=None, openapi_url=None, lifespan=life)
     app.state.database, app.state.topics, app.state.engine, app.state.collector, app.state.origin = database, topics, engine or Engine(), Collector(database), origin
-    app.state.limits = limits
+    app.state.limits, app.state.library_key = limits, library_key
 
     @app.exception_handler(Refused)
     def refused(request, e): return sentence(e.status, str(e))
@@ -96,6 +96,7 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app", limit
     def readyz(): return {"ok": True} if database.ready() else sentence(503, "Not ready.", **{"Retry-After": "2"})
 
     app.include_router(identity.router)                              # before api.router, which answers everything else under /api
+    app.include_router(receive.router)
     app.include_router(api.router)
     app.mount("/legal", StaticFiles(directory=legal.PAGES))
     app.mount("/", StaticFiles(directory=static, html=True))
@@ -106,4 +107,4 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app", limit
 def start():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(message)s")
     legal.check(config.origin())
-    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")), limits=limiting.start())
+    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")), limits=limiting.start(), library_key=config.fingerprint("LIBRARY_KEY_SHA256"))

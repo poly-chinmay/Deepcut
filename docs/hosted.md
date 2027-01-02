@@ -73,7 +73,7 @@ Tests that aren't about signing in use `app.dependency_overrides[person]`. There
     def add(db, kind: str, payload: dict, key: str | None = None) -> bool    # inside the caller's transaction. False: one with this key already waits
     Raises Busy(retry_after) when too many wait.
     class Collector: def ask(self, topic_ids) -> dict; def status(self) -> dict      # the `collector` object of architecture.md, read from the database
-    kinds: "mail" {to, template, values}, "collect" {topics}, "sweep" {} (expired sessions and codes, finished jobs)
+    kinds: "mail" {to, template, values}, "collect" {topics}, "library" {batch, ...} (videos from the owner's computer), "sweep" {} (expired sessions and codes, finished jobs)
 
 **What the worker needs from others**: `sweep_accounts() RETURNS bigint` in the database, by the accounts part. It deletes expired sessions and codes, and the worker may only call it. Mail has one template, `code` {code}.
 
@@ -113,7 +113,7 @@ A job is a row in `jobs`, saved in the same transaction as what caused it, and d
 
 - **At least once.** A worker takes a job with `FOR UPDATE SKIP LOCKED`, for a limited time. If it dies, another one takes the job over, so doing one twice must do no harm. After 5 tries for a mail and 3 for the others it is kept as failed for 7 days. A mail keeps its `Message-ID` then.
 - **Trying again** waits about 5, 15, 45 and 135 seconds for a mail, each a little different so that they don't all come back at once. A final no of the mail server ends it. A code that is 10 minutes old is not sent.
-- **Full** is said at once: 9,000 mails, 990 requests for topics and 10 sweeps may wait, then 503 with `Retry-After: 30`. Each kind has its own room, so people who ask for videos can't keep others from signing in.
+- **Full** is said at once: 9,000 mails, 940 requests for topics, 50 batches of videos and 10 sweeps may wait, then 503 with `Retry-After: 30`. Each kind has its own room, so people who ask for videos can't keep others from signing in.
 - **A payload has an address and a code**, so the api can add one but not read one, it is deleted with the job, also when the job failed, and logs name only the kind of an error.
 - **Any number of workers** may run and share the jobs. Only one collects: it holds a lease in the database, and every change it makes, also the note it leaves before it reads a page, checks that lease. So two at once during a release still have one budget and one rest.
 - **Asking for topics** leaves one job for each topic, however many people ask. Here a click never shortens a wait, as it does locally after a lost connection.
@@ -121,6 +121,22 @@ A job is a row in `jobs`, saved in the same transaction as what caused it, and d
 - **To watch**: each worker logs `{"jobs_waiting", "oldest_job_s", "by_kind"}` once a minute, also when nothing waits. `python -m hosted.worker check` is its health check.
 
 Settings of the worker: `DATABASE_URL`, `PUBLIC_ORIGIN`, `COLLECT` (`off`, or `on`), `MAIL_FROM`, and `SMTP_URL` with `SMTP_URL_PASSWORD`: `smtps://user@host:465`, or `smtp://user@host:587`, which sends nothing without STARTTLS.
+
+## Where the videos come from
+
+Not from a cloud server. The owner's own computer collects as it always did, and **sends its library here**: `server/send.py` there, `hosted/receive.py` here. So the hosted collector stays off, and nothing ever has to reach into that computer.
+
+    owner's computer  --  POST /api/library, with its key  -->  api checks every entry  -->  job  -->  worker saves it
+                      <--  GET /api/library: which batches are saved, and how many videos each topic still needs  --
+
+- **Turn it on**: `python3 server/send.py https://deepcut.example` on that computer. It makes a key and says what to set here: `LIBRARY_KEY_SHA256`. This side never has the key itself. `python3 server/send.py off` stops it. Without an address nothing is sent.
+- **Once an hour** it sends what is new or different since the last time. It knows that from a hash of each entry, so days without internet catch up by themselves. Only what is *saved* here counts as sent. If the library here is made anew, all is sent again.
+- **Nothing personal**: videos, channels, searches and chapters of the topics that come with Deepcut. Never ratings, history, settings, or anything of topics that the owner added. What can't be hidden is which topics get new videos, because that computer collects for the ones picked there.
+- **Batches** are at most 18 kB and 1,000 values, so the edge's limits hold for them too. The firewall doesn't judge the words in them (rule 1004), because titles such as "SQL injection explained" are real. The api does: an entry with anything unexpected is refused, and its batch with it. The sender then halves the batch until only the odd entry is left out.
+- **The same batch twice** changes nothing.
+- **Who brought a video first** is in `videos.source`: `deepcut` (came with the release), `mac`, or later `people`, for those who will share what they see. Never which person.
+- **How many are still needed**: 1,000 a day, spread over all topics, minus what `people` brought there as an average of the last 7 days. That computer lowers its own goal to the same share, and doesn't collect at all for a topic that needs none. Today nobody else brings any, so it stays 1,000. After 3 days without news it goes back to 1,000.
+- **People's own topics** get no new videos this way yet, because that computer doesn't know them.
 
 ## The API
 

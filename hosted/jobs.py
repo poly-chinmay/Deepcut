@@ -3,7 +3,7 @@ caused it, or not at all, and outlives a restart.
 
 A job is done at least once: if its worker dies in the middle, another one takes it. So doing one twice must do no harm.
 """
-import dataclasses, json, random, time, uuid
+import dataclasses, datetime, json, random, time, uuid
 import psycopg
 from .db import Busy
 from .mail import write
@@ -22,7 +22,8 @@ class Kind:
 # Each kind has its own room, so a flood of one never keeps out another. Together 10,000.
 KINDS = {
     "mail": Kind(9000, 5, 5, 120, 600),         # a code works for 10 minutes
-    "collect": Kind(990, 3, 30, 60, DAY),
+    "library": Kind(50, 5, 5, 120, DAY),        # a batch of videos from the owner's computer, which has 10 on their way at most
+    "collect": Kind(940, 3, 30, 60, DAY),
     "sweep": Kind(10, 3, 60, 600, DAY),
 }
 RETRY_AFTER = 30
@@ -119,6 +120,7 @@ STATUS = "collector_status"          # in kv: what the worker last said about it
 SILENT = 300                         # seconds without news from the worker
 NOTHING = {"state": "idle", "resting_until": None, "searches_left": 0, "pages_left": 0, "queued": 0, "done": 0, "last_at": None}
 OFF = {**NOTHING, "message": "Getting new videos is turned off.", "off": True}
+GOAL = 1000                          # new videos a day, as in server/collect.py
 PAUSED = {**NOTHING, "message": "Getting new videos is paused right now."}
 
 
@@ -129,7 +131,16 @@ class Collector:
     def read(self, db):
         found = db.execute("SELECT value FROM kv WHERE key = %s", (STATUS,)).fetchone()
         said = json.loads(found[0]) if found else {"at": 0}
-        return said if said.pop("at") > time.time() - SILENT else dict(PAUSED)
+        if said.pop("at") <= time.time() - SILENT: return dict(PAUSED)
+        return {**said, **self.sent(db)} if said.get("off") else said
+
+    def sent(self, db):
+        """When the videos come from the owner's own computer (receive.py), the app shows when they last did."""
+        found = db.execute("SELECT value FROM kv WHERE key = 'received'").fetchone()
+        if not found: return {}
+        got, today = json.loads(found[0]), datetime.datetime.now(datetime.timezone.utc).date().toordinal()
+        return {"message": "New videos come in by themselves.", "by_itself": True, "last_at": got["at"], "added_today": got["days"].get(str(today), 0), "goal": GOAL,
+                "days": [{"day": datetime.date.fromordinal(d).isoformat(), "count": got["days"].get(str(d), 0)} for d in range(today - 6, today + 1)]}
 
     def status(self):
         with self.database.transaction() as db: said = self.read(db)

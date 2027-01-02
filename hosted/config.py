@@ -22,6 +22,13 @@ def number(name, default, low, high):
     return int(value)
 
 
+def fingerprint(name):
+    """A SHA-256 in hex, or nothing."""
+    value = setting(name, "").lower()
+    if value and (len(value) != 64 or set(value) - set("0123456789abcdef")): raise Missing(f"{name} must be 64 hexadecimal digits.")
+    return value
+
+
 def origin():
     """Where people open Deepcut, such as https://deepcut.example. Other websites may not change anything here."""
     value = setting("PUBLIC_ORIGIN").rstrip("/")
