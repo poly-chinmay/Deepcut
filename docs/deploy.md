@@ -64,7 +64,7 @@ Worked out on 2 January 2027 from AWS's price lists for us-east-1, without tax, 
 2. A domain with its zone in Route 53.
 3. Finish the pages in `hosted/pages`. They are drafts for a lawyer to check, with blanks only the owner can fill in, and the service refuses to start at a public address until they are done. They need a support address that someone reads.
 4. Ask SES to let the account send to everyone ("production access"). It takes about a day, and until then mail reaches only addresses that you have confirmed.
-5. Decide about collecting. `collect` is `off`, and [hosted.md](hosted.md) says why it is riskier from the cloud. While it is off, people see the library that comes with the release.
+5. Decide about collecting. `collect` is `off`, and [hosted.md](hosted.md) says why it is riskier from the cloud. While it is off, new videos come from the owner's own computer: run `python3 server/send.py https://YOUR-DOMAIN` there and put what it says into `library_key_sha256`. Without that, people see the library that comes with the release. Keep `bot_control` off then, or let `/api/library` through it, because it stops programs that aren't browsers.
 6. A place for Terraform's state:
 
        aws s3api create-bucket --bucket YOUR-BUCKET --region us-east-1

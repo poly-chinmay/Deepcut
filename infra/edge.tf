@@ -14,7 +14,7 @@ locals {
       core-rule-set = { for r in ["EC2MetaDataSSRF", "GenericLFI", "GenericRFI", "RestrictedExtensions", "CrossSiteScripting"] : "${r}_QUERYARGUMENTS" => "${r}_QueryArguments" }
       sql-database  = { for r in ["SQLi", "SQLiExtendedPatterns"] : "${r}_QUERYARGUMENTS" => "${r}_QueryArguments" }
     } }
-    body = { path = "^/api/(topics|tonight|path)$", rules = {
+    body = { path = "^/api/(topics|tonight|path|library)$", rules = {
       core-rule-set = { for r in ["EC2MetaDataSSRF", "GenericLFI", "GenericRFI", "CrossSiteScripting"] : "${r}_BODY" => "${r}_Body" }
       sql-database  = { for r in ["SQLi", "SQLiExtendedPatterns"] : "${r}_BODY" => "${r}_Body" }
     } }

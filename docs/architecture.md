@@ -53,6 +53,8 @@ YouTube stopped answering after about 40 searches in a row, so searching is the 
         def ask(self, topic_ids) -> dict     # queue a refresh, returns status()
         def status(self) -> dict             # the `collector` object below
 
+**Sending to the online Deepcut** (`server/send.py`) is off until `python3 server/send.py https://its-address` sets one. Then the collector's goal follows what is still needed there. See hosted.md, "Where the videos come from".
+
 `collector` in the API: `{state: "idle"|"working"|"resting"|"offline", message, resting_until, searches_left, pages_left, added_today, goal, waiting, days, queued, done, last_at}`. `message` is one sentence for the user. `days`: `[{day: "2027-01-02", count}]`, the last 7, by this computer's calendar.
 
 ## Library (`server/library.py`, SQLite in `server/state/library.db`, WAL)

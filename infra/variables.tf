@@ -71,6 +71,16 @@ variable "collect" {
   }
 }
 
+variable "library_key_sha256" {
+  description = "Lets the owner's computer send the videos it collects. `python3 server/send.py https://the-domain` there says it. Not a secret."
+  type        = string
+  default     = ""
+  validation {
+    condition     = can(regex("^([0-9a-f]{64})?$", var.library_key_sha256))
+    error_message = "64 hexadecimal digits, or nothing."
+  }
+}
+
 variable "bot_control" {
   description = "Amazon's list of known bots at the edge. $10 a month and $1 per million requests."
   type        = bool

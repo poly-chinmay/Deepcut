@@ -103,7 +103,7 @@ function drawSide() {
     $('doing').textContent = words[0]
     $('doing-more').textContent = [words[1], collector.added_today ? `${count(collector.added_today, 'good new video')} today.` : ''].filter(Boolean).join(' ')
     drawDays(collector)
-    $('collect').hidden = collector.state !== 'idle' || isOff(collector) || !picks.length
+    $('collect').hidden = collector.state !== 'idle' || collector.by_itself || isOff(collector) || !picks.length
   }
   $('counts').textContent = live && onboarded && counts?.videos
     ? count(counts.videos, 'video') + (state.engine ? `, ranked by an engine written in ${state.engine}` : '') : ''

@@ -215,3 +215,13 @@ def test_the_log_holds_nothing_personal(fresh):
     assert "secret" not in log and "Zk3_abc" not in log
     assert [(x["route"], x["status"]) for x in lines[-4:]] == [("/api/find", 200), ("/api/topics", 200), ("/api/feed", 403), ("-", 404)]
     assert all(re.fullmatch(r"\d+\.\d+\.\d+\.0", x["from"]) and x["id"] for x in lines)
+
+
+def test_a_batch_of_videos_arrives_whatever_their_titles_say():
+    """As server/send.py sends it, with the most values it puts in one. The api checks each of them."""
+    odd = ["' OR 1=1 -- SQL injection explained", "<script>alert(1)</script> and other XSS", "cat /etc/passwd; rm -rf / in 100 seconds", "${jndi:ldap://x} Log4Shell", "../../etc/shadow", "<?php system($_GET['c']); ?>"]
+    videos = [{"id": f"v{i}", "title": odd[i % len(odd)], "channel": "One", "channel_id": "UC" + "a" * 22, "views": 5, "secs": 900, "published_at": 1, "age_unit": "mo", "snippet": odd[-1 - i % len(odd)]} for i in range(60)]
+    r = ask("/api/library", "POST", {"videos": videos}, Authorization="Bearer abc", User_Agent="Deepcut")
+    assert r.status == 200 and json.loads(r.json["body"]) == {"videos": videos} and r.json["headers"]["authorization"] == "Bearer abc"
+    assert ask("/api/library", "POST", {"searches": [{"topic": "a", "query": "q", "at": 1, "ids": ["x" * 11] * 97}] * 10}).status == 200
+    assert ask("/api/library", "POST", b"x" * 20_001, Content_Type="application/json").status == 413

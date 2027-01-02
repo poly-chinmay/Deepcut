@@ -4,7 +4,7 @@ More than one may run. They share the jobs, but only one of them collects (docs/
 """
 import contextlib, json, logging, os, random, signal, sys, threading, time, traceback, uuid
 from pathlib import Path
-from . import config, jobs, mail
+from . import config, jobs, mail, receive
 from .db import Busy, Database
 from .library import Library
 import inside, parse                 # from server/, which library.py put on the path
@@ -30,9 +30,10 @@ def trouble(where, e):
 
 
 class Worker:
-    def __init__(self, database, send):
-        self.database = database
-        self.does = {"mail": lambda job: send(f"{job.added_at}.{job.id}", **job.payload), "sweep": lambda job: self.sweep()}
+    def __init__(self, database, send, topics=()):
+        self.database, self.topics = database, topics
+        self.does = {"mail": lambda job: send(f"{job.added_at}.{job.id}", **job.payload), "sweep": lambda job: self.sweep(),
+                     "library": lambda job: say(new_videos=receive.save(Library(database, None, self.topics), job.payload))}
 
     def one(self):
         """Does one job. False if none is due."""
@@ -176,12 +177,13 @@ def main():
     on = config.setting("COLLECT", "off")
     if on not in ("on", "off"): raise config.Missing("COLLECT must be on or off.")
     database, send = Database(config.address("DATABASE_URL"), THREADS + 2), mail.from_settings().send
-    collecting = Collecting(database, json.loads((Path(__file__).resolve().parent.parent / "server" / "topics.json").read_text("utf8")), on == "on")
+    topics = json.loads((Path(__file__).resolve().parent.parent / "server" / "topics.json").read_text("utf8"))
+    collecting = Collecting(database, topics, on == "on")
     stop = collecting.stop
     for s in (signal.SIGTERM, signal.SIGINT): signal.signal(s, lambda *_: stop.set())
     database.open()
     say(started=True, collect=on)
-    try: run(Worker(database, send), collecting, stop)
+    try: run(Worker(database, send, topics), collecting, stop)
     finally: database.close()
 
 
