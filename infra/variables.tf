@@ -82,3 +82,13 @@ variable "monthly_budget" {
   type        = number
   default     = 450
 }
+
+variable "sign_up" {
+  description = "Who may make an account: invited (see infra/support.sh) or open"
+  type        = string
+  default     = "invited"
+  validation {
+    condition     = contains(["invited", "open"], var.sign_up)
+    error_message = "invited or open."
+  }
+}

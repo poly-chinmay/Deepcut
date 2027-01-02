@@ -17,6 +17,7 @@ locals {
       start = "${local.put_ca}; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj /CN=api -keyout /run/deepcut/tls.key -out /run/deepcut/tls.crt 2>/dev/null; exec ${join(" ", local.api_command)}"
       environment = {
         PUBLIC_ORIGIN = "https://${var.domain}"
+        SIGN_UP       = var.sign_up
         DATABASE_URL  = "postgresql://deepcut_api@${local.pool}"
         REDIS_URL     = "rediss://${aws_elasticache_replication_group.limits.primary_endpoint_address}:6379/0"
       }

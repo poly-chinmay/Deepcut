@@ -49,7 +49,7 @@ One address is enough, such as `help@`, and it must be read every working day. I
 | A child has an account | `support delete-account <email>` | The same day |
 | The police or a court | Give nothing yet. Ask a lawyer | The same day |
 
-`support` is short for `docker compose run --rm migrate python -m hosted.support`. It also has `invite` and `uninvite`. A video or channel that was removed stays out: the database itself refuses it, also when the collector finds it again.
+`support` is short for `docker compose run --rm migrate python -m hosted.support`. It also has `invite`, `uninvite` and `erase-again`. In the cloud it is `infra/support.sh <region>`. A video or channel that was removed stays out: the database itself refuses it, also when the collector finds it again.
 
 **Keep a list** outside Deepcut of copyright notices, what was done and when. Delete the other mails after a year.
 

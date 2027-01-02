@@ -64,6 +64,12 @@ jobs:
         run: docker compose --profile edge ps -a && docker compose --profile edge logs --tail 50
       - if: always()
         run: docker compose --profile edge down -v
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r hosted/requirements.txt pytest httpx
+      - name: A mailed code, a lost database, and releases that go back
+        run: python -m pytest tests/hosted/test_ops.py -v -s
+        env: { TEST_STACK: "1" }
 
   cloud:                                                # the plan for AWS, checked against a pretend one
     runs-on: ubuntu-24.04
@@ -84,7 +90,7 @@ jobs:
       - run: terraform -chdir=infra test
       - run: GOBIN=/tmp/bin go install github.com/terraform-linters/tflint@v0.66.0 && cd infra && /tmp/bin/tflint
       - run: pip install checkov==3.4.20 && checkov -d infra --config-file infra/.checkov.yaml
-      - run: shellcheck infra/*.sh infra/pooler/*.sh
+      - run: shellcheck infra/*.sh infra/pooler/*.sh ops/*.sh
 
   load:                                                 # only whether the load test works. A shared machine says nothing about speed
     runs-on: ubuntu-24.04

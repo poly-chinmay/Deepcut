@@ -52,6 +52,13 @@ def test_support_deletes_an_account(enter, urls, owner):
     assert owner.execute("SELECT id FROM erased").fetchall() == [id]
     with psycopg.connect(urls["api"]) as db, pytest.raises(psycopg.errors.InsufficientPrivilege): db.execute("SELECT 1 FROM erased")
 
+def test_a_restored_account_is_deleted_again(enter, urls, owner):
+    enter(); enter("bob@example.com")
+    id = owner.execute("SELECT id FROM people WHERE email = %s", (ANN,)).fetchone()[0]
+    do(urls, "erase-again", str(id), "0f8fad5b-d9cb-469f-a165-70867728950e")
+    assert [r[0] for r in owner.execute("SELECT email FROM people")] == ["bob@example.com"]
+    with pytest.raises(SystemExit): do(urls, "erase-again", "1 OR 1=1")
+
 def test_only_invited_people_get_in(client, mails, urls, owner):
     def go(email):
         c = client(); c.app.state.invited_only = True
