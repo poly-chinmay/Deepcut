@@ -148,10 +148,22 @@ def test_strangers_cannot_use_up_the_codes_of_someone_who_was_here(limits, clien
 
 def test_all_codes_together_have_a_ceiling(limits, caplog):
     limits.sizes = {**limits.sizes, "sign_in_all": (3, 3600)}
-    for n in range(3): limits.count_code(f"10.0.0.{n}", f"p{n}@example.com", "")
-    with pytest.raises(TooMany, match="Too many people"): limits.count_code("10.0.0.9", "p9@example.com", "")
+    for n in range(9): limits.count_mail(f"s{n}@example.com", "", False)                          # no mail goes out to these, so they take no one's place
+    for n in range(3): limits.count_mail(f"p{n}@example.com", "", True)
+    for sent in (True, False):                                                                   # the same answer, so it doesn't say who is invited
+        with pytest.raises(TooMany, match="Too many people"): limits.count_mail("p9@example.com", "", sent)
     assert '"too_many_codes": 3' in caplog.text and "example.com" not in caplog.text
-    limits.count_code("10.0.0.9", "ann@example.com", limits.remember("ann@example.com"))          # who was here before still gets in
+    limits.count_mail("ann@example.com", limits.remember("ann@example.com"), True)               # who was here before still gets in
+
+def test_codes_have_a_ceiling_for_a_day(limits, monkeypatch):
+    from hosted import limits as module
+    limits.sizes = {**limits.sizes, "sign_in_all_day": (2, 86400), "sign_in_email": (100, 3600)}
+    for n in range(2): limits.count_mail(f"p{n}@example.com", "", True)
+    with pytest.raises(TooMany, match="Too many people"): limits.count_mail("p9@example.com", "", True)
+    assert [limits.count_code(f"10.0.0.{n}", "ann@example.com", "") for n in range(15)] and pytest.raises(TooMany, limits.count_code, "10.0.1.1", "ann@example.com", "")
+    monkeypatch.setattr(module.config, "address", lambda name: NOWHERE)
+    monkeypatch.setenv("CODES_AN_HOUR", "40"); assert module.start().sizes["sign_in_all_day"] == (960, 86400)
+    monkeypatch.setenv("CODES_A_DAY", "60"); assert module.start().sizes["sign_in_all_day"] == (60, 86400)
 
 def test_every_call_has_a_limit():
     from hosted.api import router

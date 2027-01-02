@@ -9,7 +9,7 @@ It was tried from nothing on a pretend Ubuntu 24.04 server with a pretend certif
 | | |
 |---|---|
 | Server with 2 cores and 4 GB, its address and daily copies of the disk, at [Hetzner](https://costgoat.com/pricing/hetzner) in Germany or Finland | about 7 euros a month before tax (December 2026) |
-| Mail, at [Resend](https://resend.com/pricing) | nothing up to 100 a day |
+| Mail, at [Resend](https://resend.com/pricing) | nothing up to 100 a day. Deepcut sends at most 60 to browsers it doesn't know (`CODES_A_DAY`), so those that were here before still get theirs. With a bigger plan, put a higher number into `trial/settings` |
 | A watcher that rings your phone, at [UptimeRobot](https://uptimerobot.com/pricing/) | nothing |
 | A domain | about $10 to $15 a year |
 

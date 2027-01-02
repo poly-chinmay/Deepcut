@@ -149,13 +149,13 @@ screens.signin = {
     $('view').replaceChildren(
       said ? h('p', { class: 'said', role: 'status' }, said) : '',
       h('p', { class: 'intro' }, state.account ? 'You were signed out because it has been a while. What you did here is kept and sent after you sign in.' : 'Small, lasting videos on the topics you pick. There is no password: we email you a code. If you are new, this also makes your account. ', state.account ? '' : h('a', { href: '/about.html' }, 'What Deepcut does')),
-      emailField(async text => { await accountApi.sendCode(text); this.askCode(text) }, email),
+      emailField(async text => this.askCode(text, (await accountApi.sendCode(text)).invited_only), email),
       h('p', { class: 'promise' }, 'Deepcut keeps your email and what you pick, rate and watch here, and uses it to choose videos for you. It also counts how many people come back each week, as a total without names. You can download all of it or delete it at any time. The only cookies are the ones that keep you signed in.'), legalLinks())
     if (isBack) $('email').focus()
   },
-  askCode(email) {
+  askCode(email, onlyInvited) {
     $('title').textContent = 'Sign in to Deepcut'
-    $('view').replaceChildren(h('p', { class: 'intro' }, 'We sent a code to ', h('b', {}, email), '. It works for 10 minutes, in this browser. If it does not come, look in your spam folder.'),
+    $('view').replaceChildren(h('p', { class: 'intro' }, onlyInvited ? 'Deepcut is only open to invited people for now. If you are one, a code is on its way to ' : 'We sent a code to ', h('b', {}, email), '. It works for 10 minutes, in this browser. If it does not come, look in your spam folder.'),
       codeField(email, 'Sign in', () => startAgain()),
       h('p', { class: 'choices' }, againButton(email), button('Use another email', () => this.askEmail(email, true), { class: 'plain' })))
     $('code').focus()

@@ -18,7 +18,8 @@ fi
 
 say "Doors: only ssh with a key, and the web"
 install -m 644 trial/system/sshd.conf /etc/ssh/sshd_config.d/10-deepcut.conf
-sshd -t && systemctl reload ssh
+sshd -t                                              # a line of its own: with && a mistake would leave passwords on, and nobody would notice
+systemctl reload ssh
 ufw allow 22/tcp > /dev/null; ufw allow 80/tcp > /dev/null; ufw allow 443/tcp > /dev/null; ufw --force enable > /dev/null
 
 say "Updates, logs, backups and watching"

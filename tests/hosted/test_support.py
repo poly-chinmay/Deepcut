@@ -99,13 +99,19 @@ def test_everybody_is_signed_out_also_by_an_owner_who_is_no_superuser(urls):
             db.execute("DROP DATABASE deepcut_test_cloud WITH (FORCE)"); db.execute("DROP OWNED BY cloud_owner CASCADE"); db.execute("DROP ROLE cloud_owner")
 
 def test_only_invited_people_get_in(client, mails, urls, owner):
-    def go(email):
+    def go(email, between=None):
         c = client(); c.app.state.invited_only = True
-        assert c.post("/api/account/code", json={"email": email}).status_code == 202      # the same for everyone
+        before = len(mails)
+        r = c.post("/api/account/code", json={"email": email})
+        assert r.status_code == 202 and r.json() == {"ok": True, "invited_only": True} and "__Host-deepcut-code" in r.cookies        # the same for everyone
+        if len(mails) == before: return None                         # but only who is invited gets mail
+        if between: between()
         return c.post("/api/account/session", json={"email": email, "code": mails[-1][1]["values"]["code"], "agreed": legal.TERMS})
     do(urls, "invite", ANN, "old@example.com")
     owner.execute("UPDATE invited SET at = at - 61 * 86400 WHERE email = 'old@example.com'")
-    assert go("bob@example.com").status_code == 403 and go("old@example.com").status_code == 403 and count(owner, "people") == 0
+    assert go("bob@example.com") is None and go("old@example.com") is None
+    do(urls, "invite", "carol@example.com")
+    assert go("carol@example.com", lambda: do(urls, "uninvite", "carol@example.com")).status_code == 403 and count(owner, "people") == 0
     assert go("ANN" + ANN[3:]).status_code == 201 and count(owner, "invited", "email = %s", ANN) == 0
     assert go(ANN).status_code == 201                                # has an account now
     with psycopg.connect(urls["worker"]) as db: assert db.execute("SELECT sweep_accounts()").fetchone() == (1,)   # the old invitation

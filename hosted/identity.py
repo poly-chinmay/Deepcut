@@ -65,8 +65,11 @@ OK = {"ok": True}
 
 @router.post("/code", dependencies=[Depends(limit("sign_in"))], status_code=202)
 def send_code(request: Request, response: Response, body: Address):
-    keep(response, CODE, accounts.send_code(request.app.state.database, body.email), accounts.CODE_LIFE, "strict")
-    return OK
+    app = request.app.state
+    mail = not app.invited_only or accounts.may_have_code(app.database, body.email)
+    if app.limits: app.limits.count_mail(body.email, request.cookies.get(KNOWN, ""), mail)
+    keep(response, CODE, accounts.send_code(app.database, body.email, mail), accounts.CODE_LIFE, "strict")
+    return {**OK, "invited_only": app.invited_only}                  # the same for everyone, so nobody learns who is invited
 
 @router.post("/session", dependencies=CHANGE, status_code=201)
 def sign_in(request: Request, response: Response, body: SignIn):

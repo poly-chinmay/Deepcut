@@ -12,8 +12,8 @@ from .db import Busy
 
 log = logging.getLogger("deepcut")
 MINUTE, HOUR = 60, 3600
-SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "topic": (10, 24 * HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR), "sign_in_known": (5, HOUR),
-         "sign_in_all": (300, HOUR)}              # all codes together. CODES_AN_HOUR changes it
+SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "topic": (10, 24 * HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR), "sign_in_email_day": (15, 24 * HOUR), "sign_in_known": (5, HOUR),
+         "sign_in_all": (300, HOUR), "sign_in_all_day": (7200, 24 * HOUR)}              # all codes together. CODES_AN_HOUR and CODES_A_DAY change them
 SLOTS = {"heavy": (4, 2, 2, 3)}         # at once in this copy, how many more may wait, for how many seconds, and how many of all these one person may have
 LATER = {"sign_in_all": "Too many people are asking for codes right now. Try again in a while.", "sign_in": "That was a lot of sign-in codes. Try again later.", "collect": "Deepcut has just looked for new videos. Try again later.",
          "topic": "You added a lot of topics today. Try again tomorrow."}
@@ -22,7 +22,7 @@ OUT = 1                                 # seconds without asking Redis again aft
 
 # A sliding window made of two counts: this window's, and the part of the last one that is still within reach. So after a burst room comes back
 # bit by bit, not all at once as with a plain window. It takes two numbers for a person instead of one for each request. A refused request isn't counted, so trying again never makes the wait longer.
-# The time is Redis's own, so the copies' clocks don't matter. Gives 0, or the seconds until there is room.
+# The time is Redis's own, so the copies' clocks don't matter. Gives 0, or the seconds until there is room. With 0 as the third number it only looks.
 COUNT = """
 local size, seconds, time = tonumber(ARGV[1]), tonumber(ARGV[2]), redis.call('TIME')
 local now = (time[1] + time[2] / 1000000) / seconds
@@ -33,6 +33,7 @@ if tonumber(kept[1]) == window then count, before = tonumber(kept[2]), tonumber(
 elseif tonumber(kept[1]) == window - 1 then before = tonumber(kept[2]) end
 local room = size - 1 - count
 if before * (1 - past) <= room then
+  if ARGV[3] == '0' then return 0 end
   redis.call('HSET', KEYS[1], 'window', window, 'count', count + 1, 'before', before)
   redis.call('EXPIRE', KEYS[1], seconds * 2)
   return 0
@@ -65,12 +66,12 @@ class Limits:
         self.script, self.sizes, self.out_until = self.redis.register_script(COUNT), sizes, 0
         self.secret = hashlib.sha256(url.encode()).digest()          # the url holds a password, so a copy of Redis's memory can't be searched for emails
 
-    def count(self, name, who):
-        """Counts one more for `who`, an account's id, an address or an email. Raises TooMany."""
+    def count(self, name, who, more=True):
+        """Counts one more for `who`, an account's id, an address or an email. Raises TooMany. more=False only looks whether there is room."""
         key = f"limit:{name}:" + hashlib.blake2b(str(who).encode("utf8", "replace"), key=self.secret, digest_size=16).hexdigest()
         try:
             if time.monotonic() < self.out_until: raise redis.ConnectionError
-            wait = self.script(keys=[key], args=self.sizes[name])
+            wait = self.script(keys=[key], args=[*self.sizes[name], int(more)])
         except redis.RedisError as e:
             if time.monotonic() >= self.out_until:
                 self.out_until = time.monotonic() + OUT
@@ -97,14 +98,23 @@ class Limits:
         """One more code, asked for from this address, for this email, by a browser with this value."""
         self.count("sign_in", where)
         if number := email and self.remembers(value, email): return self.count("sign_in_known", number)
-        if email: self.count("sign_in_email", email)
-        try: self.count("sign_in_all", "")
-        except TooMany:
-            log.error(json.dumps({"too_many_codes": self.sizes["sign_in_all"][0]}))        # an alarm looks for this
-            raise
+        if email:
+            for name in ("sign_in_email", "sign_in_email_day"): self.count(name, email)
+
+    def count_mail(self, email, value, sent):
+        """One more mail with a code, for all together. sent: whether it really goes out. Only those count, or a few strangers with made-up
+        emails could close the door for everyone. But when the door is closed it is closed for both, so nobody learns who is invited."""
+        if self.remembers(value, email): return
+        for name in ("sign_in_all", "sign_in_all_day"):
+            try: self.count(name, "", sent)
+            except TooMany:
+                log.error(json.dumps({"too_many_codes": self.sizes[name][0]}))        # an alarm looks for this
+                raise
 
 
-def start(): return Limits(config.address("REDIS_URL"), {**SIZES, "sign_in_all": (config.number("CODES_AN_HOUR", SIZES["sign_in_all"][0], 1, 100_000), HOUR)})
+def start():
+    hour = config.number("CODES_AN_HOUR", SIZES["sign_in_all"][0], 1, 100_000)
+    return Limits(config.address("REDIS_URL"), {**SIZES, "sign_in_all": (hour, HOUR), "sign_in_all_day": (config.number("CODES_A_DAY", 24 * hour, 1, 2_400_000), 24 * HOUR)})
 
 
 def email_in(body):

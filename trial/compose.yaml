@@ -11,7 +11,7 @@ services:
     volumes: ["./trial:/etc/trial:ro", "certificate:/run/certificate:ro", "${WATCH:-./state/watch}:/run/watch:ro"]
 
   api:
-    environment: { PUBLIC_ORIGIN: "https://${DOMAIN:?}", SIGN_UP: "${SIGN_UP:-invited}", CODES_AN_HOUR: "${CODES_AN_HOUR:-40}" }       # the free plan of the mail service sends 100 a day
+    environment: { PUBLIC_ORIGIN: "https://${DOMAIN:?}", SIGN_UP: "${SIGN_UP:-invited}", CODES_AN_HOUR: "${CODES_AN_HOUR:-40}", CODES_A_DAY: "${CODES_A_DAY:-60}" }       # the free plan of the mail service sends 100 a day, and 40 stay for browsers that were here before
 
   worker:
     environment:
@@ -24,7 +24,7 @@ services:
   mail: { profiles: [only-on-your-own-machine] }
 
   certificate:                                       # gets a certificate from Let's Encrypt, and a new one in time
-    image: goacme/lego:v5.10.3
+    image: goacme/lego:v5.10.3@sha256:0fa29493509862be957ae838f71b1694dc62f57bd39deedad339b9d62d43bbf3
     restart: unless-stopped
     user: "101"
     cap_drop: [ALL]

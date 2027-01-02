@@ -26,20 +26,31 @@ def show(db, **values):
     for name, value in values.items(): db.execute("SELECT set_config(%s, %s, true)", ("app." + name, value.hex() if isinstance(value, bytes) else str(value)))
 
 
-def send_code(database, email):
-    """Gives the secret that the browser needs besides the code. Does the same whether or not anyone has this email."""
+def expected(db):
+    """Whether the email that was shown has an account or an invitation. The database shows nobody else's."""
+    return bool(db.execute("SELECT 1 FROM people UNION ALL SELECT 1 FROM invited").fetchone())
+
+def may_have_code(database, email):
+    with database.transaction() as db:
+        show(db, email=email)
+        return expected(db)
+
+
+def send_code(database, email, mail=True):
+    """Gives the secret that the browser needs besides the code. Looks the same from outside whether or not anyone has this email.
+    mail=False: for someone who isn't invited. Otherwise strangers could have us write to anyone, until the mail service stops for the day."""
     browser, code, salt = secrets.token_urlsafe(32), f"{secrets.randbelow(10 ** 8):08}", secrets.token_bytes(16)
     hashed = slow_hash(code, email, salt)
     with database.transaction() as db:
         show(db, browser=known_as(browser))
         db.execute("INSERT INTO codes (browser, salt, hash, expires_at) VALUES (%s, %s, %s, %s)", (known_as(browser), salt, hashed, int(time.time()) + CODE_LIFE))
-        jobs.add(db, "mail", {"to": email, "template": "code", "values": {"code": code}})
+        if mail: jobs.add(db, "mail", {"to": email, "template": "code", "values": {"code": code}})
     return browser
 
 
 def sign_in(database, browser, email, code, device, old=None, agreed=None, invited_only=False):
     """Gives (the new session's secret, email). old: the secret of the session that this browser had. agreed: a version of the terms.
-    invited_only: no new accounts but for those invited. Said only after a right code, so nobody learns who is."""
+    invited_only: no new accounts but for those invited. Others get no code, so this is for an invitation that ended meanwhile."""
     if not browser: raise Refused(400, GONE)
     browser = known_as(browser)
     with database.transaction() as db:                               # counted before it is looked at, so many guesses at once are not more guesses
@@ -50,7 +61,7 @@ def sign_in(database, browser, email, code, device, old=None, agreed=None, invit
     secret = secrets.token_urlsafe(32)
     with database.transaction() as db:
         show(db, browser=browser, email=email)
-        if invited_only and not db.execute("SELECT 1 FROM people UNION ALL SELECT 1 FROM invited").fetchone(): raise Refused(403, "Deepcut is only open to invited people for now.")
+        if invited_only and not expected(db): raise Refused(403, "Deepcut is only open to invited people for now.")
         must_agree = agreed != legal.TERMS and not may_enter(db, old)
         show(db, browser=browser)
         if must_agree: db.execute("UPDATE codes SET tries = tries - 1 WHERE browser = %s", (browser,))         # a right code is no guess

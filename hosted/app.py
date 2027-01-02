@@ -52,7 +52,7 @@ class Border:
             if message["type"] == "http.response.start":
                 code, started = message["status"], True
                 given = {k.lower() for k, _ in message["headers"]}
-                private = scope["path"].startswith("/api") or code >= 400
+                private = scope["path"].startswith("/api") or scope["path"] in ("/healthz", "/readyz") or code >= 400
                 more = {**HEADERS, "X-Request-Id": request_id, "Cache-Control": "private, no-store" if private else "public, max-age=300, stale-while-revalidate=86400"}
                 message["headers"] = [*message["headers"], *((k.lower().encode(), v.encode()) for k, v in more.items() if k.lower().encode() not in given)]
             await send(message)

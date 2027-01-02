@@ -185,7 +185,7 @@ def test_headers_and_files(client):
 
 def test_health(client, monkeypatch):
     c = client()
-    assert c.get("/healthz").status_code == c.get("/readyz").status_code == 200
+    assert c.get("/healthz").status_code == c.get("/readyz").status_code == 200 and c.get("/readyz").headers["cache-control"] == "private, no-store"
     monkeypatch.setattr(c.app.state.database, "ready", lambda: False)
     assert c.get("/readyz").status_code == 503
 

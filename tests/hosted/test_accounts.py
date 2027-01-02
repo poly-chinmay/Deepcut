@@ -44,7 +44,7 @@ def me(c): return c.get("/api/account").json()
 def test_signing_in(client, mails, owner):
     c = client()
     r = c.post("/api/account/code", json={"email": ANN})
-    assert (r.status_code, r.json()) == (202, {"ok": True})
+    assert (r.status_code, r.json()) == (202, {"ok": True, "invited_only": False})
     (kind, mail), = mails
     code = mail["values"]["code"]
     assert (kind, mail["to"], mail["template"]) == ("mail", ANN, "code") and len(code) == 8 and code.isdigit()

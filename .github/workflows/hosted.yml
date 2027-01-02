@@ -68,6 +68,8 @@ jobs:
           there() { curl -sk --noproxy deepcut.test -o /dev/null -w '%{http_code}' --resolve deepcut.test:8444:127.0.0.1 --resolve deepcut.test:8080:127.0.0.1 "$@"; }
           test "$(there https://deepcut.test:8444/up)" = 200
           test "$(there http://deepcut.test:8080/x)" = 301
+          for i in $(seq 20); do there https://deepcut.test:8444/up; done | grep -q 429         # has a limit, and not the one for signing in:
+          test "$(there -H 'X-Feed: 1' -H 'Origin: https://deepcut.test' -H 'Content-Type: application/json' -d '{"email":"a@example.com"}' https://deepcut.test:8444/api/account/code)" = 202
           docker compose exec -T edge sh /etc/trial/edge.sh again
           touch state/watch/trouble && test "$(there https://deepcut.test:8444/up)" = 503
           docker compose down -v

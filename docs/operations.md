@@ -66,7 +66,7 @@ Three answers to start from:
 
 ## A trial with 10 to 20 people
 
-Only invited people can make an account unless `SIGN_UP=open` is set. (`compose.yaml` sets it on this machine.) Someone else gets the code, and after it the sentence "Deepcut is only open to invited people for now."
+Only invited people can make an account unless `SIGN_UP=open` is set. (`compose.yaml` sets it on this machine.) Someone else gets no mail. The page tells everyone "Deepcut is only open to invited people for now. If you are one, a code is on its way", so nobody can find out who is invited.
 
     support invite ann@example.com bob@example.com
 
