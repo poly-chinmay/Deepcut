@@ -65,7 +65,7 @@ jobs:
         run: |
           mkdir -p state/watch && touch state/mail-password
           docker compose up -d --no-build --wait --wait-timeout 180 edge
-          there() { curl -sk -o /dev/null -w '%{http_code}' --resolve deepcut.test:8444:127.0.0.1 --resolve deepcut.test:8080:127.0.0.1 "$@"; }
+          there() { curl -sk --noproxy deepcut.test -o /dev/null -w '%{http_code}' --resolve deepcut.test:8444:127.0.0.1 --resolve deepcut.test:8080:127.0.0.1 "$@"; }
           test "$(there https://deepcut.test:8444/up)" = 200
           test "$(there http://deepcut.test:8080/x)" = 301
           docker compose exec -T edge sh /etc/trial/edge.sh again
