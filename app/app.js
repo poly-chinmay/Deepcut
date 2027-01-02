@@ -117,9 +117,11 @@ function draw() {
   if (!screens[state.view] || (isFeed() && state.view !== 'feed' && !sectionOf(state.view))) state.view = 'feed'
   drawn = drawing()
   document.body.dataset.screen = isFeed() ? (state.view === 'feed' ? 'feed' : 'section') : state.view === 'tonight' ? 'tonight' : 'page'
-  document.body.className = ''          // the feed gives the page the colour of its first video
+  document.body.className = floor()     // the feed gives its top the colour of its first video
   drawSide()
   screens[state.view].draw()
+  comeAlive()
+  if (state.topics.length && !isFeed()) openUp()          // the feed does this itself, once it has videos
   document.title = state.view === 'feed' ? 'Deepcut' : `${screens[state.view].name ?? $('title').textContent}, Deepcut`
 }
 
@@ -127,8 +129,7 @@ function show(view) {
   if (view !== state.view || place.get().path) place.push({ view })
   state.view = view
   say('')
-  draw()
-  scrollTo(0, 0)
+  changeScreen(() => { draw(); scrollTo(0, 0) })
   $('title').focus({ preventScroll: true })
 }
 

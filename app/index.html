@@ -5,7 +5,9 @@
 <title>Deepcut</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="icons/48.png">
+<meta name="theme-color" content="#f2542d">
 <link rel="stylesheet" href="app.css">
+<script src="arrive.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -63,6 +65,7 @@
 <footer id="foot">
   <p id="demo" hidden>This demo runs in your browser with saved videos. It does not collect new ones, and what you do stays here.</p>
   <p id="counts"></p>
+  <p><button type="button" id="still" class="plain"></button></p>
 </footer>
 
 <!-- Messages sit here, over the page, so they never push the cards around. -->
@@ -81,6 +84,7 @@
 <script src="api.js"></script>
 <script src="api-demo.js"></script>
 <script src="state.js"></script>
+<script src="alive.js"></script>
 <script src="cards.js"></script>
 <script src="feed.js"></script>
 <script src="pick.js"></script>

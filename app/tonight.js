@@ -90,7 +90,7 @@ function keepTonight(picks) {
 screens.tonight = {
   draw() {
     $('title').textContent = 'Tonight’s record'
-    document.body.className = ''
+    document.body.className = floor()
     this.shown = ''
     if (!state.settings.picks.length) return $('view').replaceChildren(emptyState('No topics picked.', 'Pick at least one, and Deepcut chooses a video from them every night.', 'Pick topics', () => show('topics')), crate())
     if (!tonights()) {

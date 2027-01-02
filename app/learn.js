@@ -67,10 +67,9 @@ function drawPaths() {
 /** A topic as a record. The further you are on its path, the further the record is out. */
 function pathSleeve(topic) {
   const path = state.actions.paths[topic.id], all = path ? onPath(path).length : 0, done = path ? doneOn(path) : 0
-  const isInked = path || state.settings.picks.includes(topic.id)
   const words = !path ? 'Not started' : done === all ? `All ${all} watched` : `${done} of ${all} watched`
-  const node = h('button', { type: 'button', class: `album ${isInked ? `ink-${inkOf(topic.id)}` : 'no-ink'}`, 'data-key': 'path-' + topic.id, onclick: () => openPath(topic.id) },
-    h('span', { class: 'tile' }, h('span', { class: 'disc' }), h('span', { class: 'sleeve' }, h('b', {}, topic.name))), h('span', { class: 'sr' }, '. '), h('span', { class: 'how-far' }, words))
+  const node = h('button', { type: 'button', class: `album ink-${inkOf(topic.id)}`, 'data-key': 'path-' + topic.id, onclick: () => openPath(topic.id) },
+    h('span', { class: 'tile' }, h('span', { class: 'disc' }, h('span', { class: 'groove' })), h('span', { class: 'sleeve' }, h('b', {}, topic.name))), h('span', { class: 'sr' }, '. '), h('span', { class: 'how-far' }, words))
   node.querySelector('.tile').style.setProperty('--depth', all ? (done / all).toFixed(3) : 0)
   return h('li', {}, node)
 }
