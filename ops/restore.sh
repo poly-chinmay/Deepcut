@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 file=$1; shift
 switch=; erased=/dev/null
 while [ $# -gt 0 ]; do case $1 in --switch) switch=1;; --erased) erased=$2; shift;; *) echo "What is $1?" >&2; exit 2;; esac; shift; done
-[ -s "$file" ] && [ -r "$erased" ] || { echo "Can't read $file or $erased." >&2; exit 2; }
+if [ ! -s "$file" ] || [ ! -r "$erased" ]; then echo "Can't read $file or $erased." >&2; exit 2; fi
 psql() { docker compose exec -T postgres psql -U deepcut_owner -v ON_ERROR_STOP=1 -qAt "$@"; }
 ids() { grep -Eio '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' || true; }
 
