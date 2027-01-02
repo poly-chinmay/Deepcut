@@ -14,6 +14,13 @@ SHOWS = re.compile(r"\b(examples?|demos?|demonstrat\w*|walkthrough|case stud(y|i
                    r"benchmarks?|measur\w+|compar\w+|implement\w*|build\w*|writing|coding|code|debug\w*|testing|tests?|step by step|mistakes?|failures?|trade ?offs?|why|how)\b")
 
 
+def trusted(chapters, secs, source):
+    """The chapters without those after the video's end. None at all when YouTube made them and they stop long before the end:
+    for one video of almost 3 hours they all lay in the first 42 minutes, so their times were wrong."""
+    kept = [c for c in chapters if not secs or c["at"] < secs]
+    return [] if source == "youtube" and secs and kept and kept[-1]["at"] < .4 * secs else kept
+
+
 def telling(chapters):
     """Chapters whose title says something, with how long each lasts (None for the last one)."""
     ends = [c["at"] for c in chapters[1:]] + [None]

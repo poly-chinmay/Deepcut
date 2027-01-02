@@ -146,6 +146,10 @@ class Watch(unittest.TestCase):
         got = parse.parse_watch(watch_page([("auto-chapters", [("0:00", "A")]), ("description-chapters", [("0:00", "B")])]))
         self.assertEqual((got["chapters"][0]["title"], got["chapters_by"]), ("B", "creator"))
 
+    def test_a_list_in_the_description_is_the_creators(self):
+        got = parse.parse_watch(watch_page([("auto-chapters", [("19:42", "Salt &amp; iron"), ("1:02:03", "B")])], description="19:42 Salt & iron\n1:02:03 B"))
+        self.assertEqual((got["chapters_by"], got["chapters"][0]["title"]), ("creator", "Salt & iron"))
+
     def test_no_chapters(self):
         self.assertEqual(parse.parse_watch(watch_page())["chapters"], [])
 

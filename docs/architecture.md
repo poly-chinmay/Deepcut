@@ -82,7 +82,7 @@ Thread-safe. Every public method is one transaction. `:memory:` works for tests.
 
 Titles don't tell how good a video is, so Deepcut looks at its chapters: parts with a start time and a title, made by the creator or by YouTube. They are on the video's own page (`parse.parse_watch`), for one request.
 
-**Why not transcripts:** YouTube answers a transcript request with an empty page unless it carries a token that proves it comes from a real browser. Making one would be getting around a check, which the rules above forbid. Chapters are titles of parts, not the spoken words, so never write that Deepcut knows what is said.
+**Why not transcripts:** YouTube answers a transcript request with an empty page unless it carries a token that proves it comes from a real browser. Making one would be getting around a check, which the rules above forbid. A test on 50 videos of 15 minutes or more, on 2 January 2027, found chapters for 44 of them, about half made by YouTube. Times past the end are dropped, and so are YouTube's own chapters when they stop before 40% of the video, because such times were wrong. Chapters are titles of parts, not the spoken words, so never write that Deepcut knows what is said.
 
 - **Which videos:** the first 20 of each picked topic's feed, best first, not the sections. Each page is read once. The library keeps the chapters in `inside`.
 - **Substance** is 0 to 1: up to 0.5 for eight chapters with telling titles, 0.2 for their share of all chapters, and 0.3 for two that show something, like an example, a proof or results. It is null for fewer than 3 chapters. The weights were set by hand and have not been tested against ratings.

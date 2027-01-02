@@ -25,6 +25,12 @@ class Score(unittest.TestCase):
         self.assertEqual([c["title"] for c in inside.telling(rows("Intro", "Introduction to the query planner in Postgres", "12", "Thanks!"))],
                          ["Introduction to the query planner in Postgres"])
 
+    def test_times_that_cannot_be_right(self):
+        self.assertEqual(len(inside.trusted(RICH, 1000, "youtube")), 4)       # the rest starts after the end
+        self.assertEqual(inside.trusted(RICH, 9000, "youtube"), [])           # all in the first quarter
+        self.assertEqual(inside.trusted(RICH, 9000, "creator"), RICH)
+        self.assertEqual(inside.trusted(RICH, None, "youtube"), RICH)
+
     def test_moment(self):
         self.assertEqual(inside.moment(RICH, matcher(["test set"])), {"at": 600, "title": "Building a test set"})
         self.assertIsNone(inside.moment(POOR, matcher(["evals"])))
@@ -87,7 +93,7 @@ class Api(ServerCase):
         self.assertIn(last, {v["id"] for v in self.lib.unread_inside(100)} | {v["id"] for v in self.feed()})
         self.assertEqual(len(self.lib.unread_inside(100)), min(20, len(self.feed())))
         first = self.feed()[0]["id"]
-        self.lib.save_inside(first, rows("Hello", "Alpha by example", "Worked results", "Alpha in depth"), "youtube", 5)
+        self.lib.save_inside(first, rows("Hello", "Alpha by example", "Worked results", "Alpha in depth"), "creator", 5)
         card = next(v for v in self.feed() if v["id"] == first)
         self.assertEqual(card["inside"]["moment"]["title"], "Alpha by example")
         self.assertNotIn(first, [v["id"] for v in self.lib.unread_inside(100)])

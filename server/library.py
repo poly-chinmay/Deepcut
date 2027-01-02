@@ -429,7 +429,8 @@ class Library:
 
     def save_inside(self, video, chapters, source, at):
         """source is "creator", "youtube", or None without chapters."""
-        kept = [{"at": whole(c["at"]), "title": clean(c["title"], 200)} for c in chapters[:200]]
+        secs = next((v["secs"] for v in self.videos([video])), None)
+        kept = [{"at": whole(c["at"]), "title": clean(c["title"], 200)} for c in inside.trusted(chapters, secs, source)[:200]]
         with self.change() as db:
             db.execute("INSERT OR REPLACE INTO inside VALUES (?,?,?,?)", (video, int(at), source, json.dumps([c for c in kept if c["title"]], ensure_ascii=False)))
 
