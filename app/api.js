@@ -1,6 +1,6 @@
 // The server's API, one method per call. api-demo.js has the same methods without a server.
 
-const isLocalPage = /^(127\.0\.0\.1|localhost)$/.test(location.hostname)
+const isLocalPage = /^https?:$/.test(location.protocol)       // served by a Deepcut server, this computer's or a hosted one
 const SERVER = isLocalPage ? location.origin : 'http://127.0.0.1:8787'
 
 /** Errors carry offline: true when no server answered, otherwise a sentence for the user. */

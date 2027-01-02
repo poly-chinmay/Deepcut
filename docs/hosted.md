@@ -1,0 +1,143 @@
+# Deepcut for many people
+
+Deepcut runs in two ways from the same code. **Local** is the app on one Mac, as in [architecture.md](architecture.md): standard library, SQLite, no accounts. Nothing here may change how it behaves. **Hosted** is for many people: accounts, Postgres, several copies of the server behind a protected edge. It is complete and tested on one machine with `docker compose up`, and ready to deploy, but it isn't online, and nothing in this repository starts anything that costs money.
+
+This file is the contract between the parts of the hosted version. If code and this file disagree, one of them is a bug.
+
+## The path of a request
+
+    browser
+      | TLS 1.2+
+    edge          anycast CDN and WAF: static files from cache, bad requests stopped, limits per address
+      |           here: nginx with the OWASP Core Rule Set. In the cloud: CloudFront and AWS WAF
+    load balancer layer 7, keeps connections open, sends requests only to copies that answer /readyz
+      |
+    api x N       hosted/app.py. Keeps nothing between requests, so any copy can answer any request
+      |     \
+      |      redis        counters for limits. Losing it loses no data
+    pgbouncer     many short uses of few database connections
+      |
+    postgres      everything that must last. Row level security keeps people apart
+      |
+    worker x 1    hosted/worker.py. Takes jobs from the database, and is the only part that talks to YouTube
+
+Three networks. `public`: the edge only. `private`: edge, api. `data`: api, worker, pgbouncer, postgres, redis, without a way out. The worker also has `outside`, the only way to YouTube. The api can reach neither the internet nor YouTube (mail goes through the worker).
+
+## Rules for every part
+
+- Python 3.13, FastAPI, psycopg 3, redis-py, pinned in `hosted/requirements.txt`. The local server stays on the standard library and never imports from `hosted/`. `hosted/` may import from `server/`.
+- **No trust by place.** Being inside a network proves nothing. Every request to the api names a person through a session, every service signs in to the database with its own role, and a role can do only what its part needs.
+- SQL has parameters for every value. Only names that are constants in our code may be put into SQL as text.
+- Input is checked once, at the border, by a type with limits. What doesn't fit is refused with 400, never repaired.
+- Nothing personal in logs: no email, no address of a person's computer in full, no titles of what was watched. Log the request id, the route, the status and the time taken.
+- Secrets come from the environment or a file named by `<NAME>_FILE`, never from the repository. The service doesn't start without them. `compose.yaml` makes throwaway ones for this machine only.
+- Errors are `{"error": "A sentence."}`. 401: sign in. 403: not allowed. 413: too large. 429 and 503 always carry `Retry-After` in seconds, and the app keeps the change and sends it again.
+- Times are unix seconds, and a day is a UTC day.
+- The rules about YouTube stay, and matter more here: one worker, one daily budget for everybody, a rest after a block, no proxies. More people never mean more requests. `COLLECT` is `off` unless someone turns it on, because collecting from cloud servers for many people is a bigger breach of YouTube's terms and is blocked sooner.
+
+## Parts and who owns them
+
+| Part | Files |
+|---|---|
+| **Base** | `hosted/app.py`, `config.py`, `db.py`, `library.py`, `api.py`, `migrate.py`, `migrations/0*.sql`, `hosted/Dockerfile`, `compose.yaml`, `tests/hosted/conftest.py`, `test_base*.py`, this file |
+| **Accounts and personal data** | `hosted/identity.py`, `hosted/accounts.py`, `migrations/1*.sql`, `app/account.js`, `app/account.css`, `docs/privacy.md`, `tests/hosted/test_accounts*.py` |
+| **Edge and limits** | `edge/`, `hosted/limits.py`, retrying in `app/api.js` and `app/state.js`, `tests/hosted/test_limits*.py`, `tests/hosted/test_edge*.py` |
+| **Jobs** | `hosted/jobs.py`, `hosted/worker.py`, `hosted/mail.py`, `migrations/2*.sql`, `tests/hosted/test_jobs*.py` |
+| **Cloud and load** | `infra/`, `load/`, `.github/workflows/hosted.yml`, `docs/deploy.md` |
+
+Work on your own branch from `claude/project-thread-bmmypa`, and open the pull request against that branch. Need a change in another part's file? Make it small and name it in the pull request.
+
+## What the parts promise each other
+
+Each of these exists from the first day as a stub, so every part can start at once.
+
+**Identity**, `hosted/identity.py`
+
+    @dataclass(frozen=True)
+    class Person: id: uuid.UUID; email: str; session: str       # session: its id, not its secret
+    def person(request: Request) -> Person                       # FastAPI dependency. Raises Refused(401, ...)
+    router: APIRouter                                            # everything under /api/account
+
+Tests that aren't about signing in use `app.dependency_overrides[person]`. There is no switch that turns signing in off.
+
+**Limits**, `hosted/limits.py`
+
+    def limit(name: str) -> dependency                           # limit("read"), "change", "heavy", "sign_in", "collect"
+    Counts per person when there is one, otherwise per address. Raises TooMany(retry_after). With Redis gone, "sign_in" refuses and the others let through.
+    def slots(name: str) -> dependency                           # how many "heavy" requests one copy works on at once. Full: Busy(retry_after) at once, no endless queue
+
+**Jobs**, `hosted/jobs.py`
+
+    def add(db, kind: str, payload: dict, key: str | None = None) -> bool    # inside the caller's transaction. False: one with this key already waits
+    Raises Busy(retry_after) when too many wait.
+    class Collector: def ask(self, topic_ids) -> dict; def status(self) -> dict      # the `collector` object of architecture.md, read from the database
+    kinds: "mail" {to, template, values}, "collect" {topics}, "sweep" {} (expired sessions and codes, finished jobs)
+
+A job runs at least once, so doing it twice must do no harm. It is taken with `FOR UPDATE SKIP LOCKED`, retried with growing waits, and after 5 tries kept as failed.
+
+**Database**, `hosted/db.py`
+
+    class Database: def transaction(self, person: uuid.UUID | None = None)   # context manager, gives a psycopg connection
+    Sets app.person for this transaction only, which is what row level security looks at, and what makes it safe behind pgbouncer.
+
+**Library**, `hosted/library.py`: `Library(database, person_id)` has every method of `server/library.py`, for one person. `Library(database, None)` is the shared half, for the worker.
+
+**Health**: `GET /healthz` (the process runs) and `GET /readyz` (it reaches the database), both without signing in. The edge doesn't pass them on.
+
+## Data
+
+**Shared**, about YouTube and nobody in particular: `videos`, `searches`, `hits`, `channels`, `links`, `inside`, `waiting`, `kv`, `shared_topics`.
+
+**Personal**, each row with a `person` that refers to `people` with `ON DELETE CASCADE`, and row level security forced: `ratings`, `saved`, `watched`, `started`, `shown`, `rules`, `tests`, `personal_kv` (settings, nights, learning paths), `my_topics`.
+
+**Accounts**: `people` (id, email, created_at, seen_at), and what the accounts part adds.
+
+| Role | May |
+|---|---|
+| `deepcut_owner` | own the tables. Used only by `migrate.py` |
+| `deepcut_api` | read the shared tables, add shared topics, read and change personal rows of the person the transaction names, use accounts, add jobs |
+| `deepcut_worker` | read and change the shared tables and jobs, delete expired sessions and codes. Not one personal table |
+
+- **The worker never learns who wants what.** It gets topic ids. So ratings no longer influence what is collected, only what each person is shown. For the same reason the worker chooses the videos to look inside from a ranking without anyone's ratings.
+- **A topic someone adds** goes to `shared_topics` under an id made from its name, without a link to the person, because two people with the same topic should cost YouTube's budget once. The link is in `my_topics`. At most 5 each. A topic that no one has opened for 30 days is no longer collected for (`wanted_at`).
+- **Row level security is the wall**, not a filter in each query, so a forgotten filter shows nothing instead of everything. The service refuses to start if its role could get around it.
+- **Deleting an account** deletes the row in `people`, and everything personal with it, in one transaction. Backups go after 7 days.
+
+## The API
+
+The calls of architecture.md, unchanged, each needing a session. Differences: `state` has `account: {email}`; `collect` answers 202 and only leaves a job. Every change needs `X-Feed: 1` and, when the browser sends one, our own `Origin`. Under `/api/account`:
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/account/code` | `{email}` | 202, always the same, whether the email is known or not |
+| `POST /api/account/session` | `{email, code}` | 201 `{account}`, and the cookie. Makes the account at the first sign-in |
+| `GET /api/account` | | `{email, created_at, sessions: [{id, started_at, seen_at, device, current}]}` |
+| `DELETE /api/account/session` | | `{ok}`: sign out here |
+| `DELETE /api/account/sessions/<id>` | | `{ok}`: sign out there |
+| `DELETE /api/account` | `{email}` typed again, and a sign-in younger than 10 minutes | `{ok}` |
+
+**Signing in** is an emailed code of 8 digits: 10 minutes, one use, 5 tries. No passwords, so there are none to steal. Passkeys can come later. **The session** is 32 random bytes in the cookie `__Host-deepcut` (Secure, HttpOnly, SameSite=Lax, Path=/). The database has only its SHA-256. It ends after 30 days without use and 90 days in any case, and is replaced at each sign-in.
+
+The Chrome extension stays with the local version.
+
+## Sizes to start with
+
+| What | Value | Why |
+|---|---|---|
+| Request body | 20 kB, at the edge and in the api | as in the local server |
+| `read` / `change` / `heavy` | 300 / 300 / 60 a minute and person | the app sends several calls for one screen |
+| `sign_in` | 5 codes an hour for an email, 20 for an address | |
+| `collect` | 6 an hour and person | the budget is shared |
+| Heavy requests at once | 4 in each copy, 2 more may wait for 2 seconds | ranking uses a whole core |
+| Jobs waiting | 10,000, then 503 | |
+| Database connections | 5 from each copy to pgbouncer, 20 from pgbouncer to Postgres | |
+| Copies | 2 to 10, aiming at 60% of CPU | |
+
+## Run it
+
+    docker compose up --build --wait            # everything but the edge, until the edge part is in: add --profile edge then
+    docker compose down -v                      # stop, and forget the database, passwords and certificates
+
+Tests need a Postgres that they may fill and empty: `tests/hosted/conftest.py` has the two commands. `tests/hosted/test_base_library.py` runs the local library's own tests against Postgres, so both versions keep answering alike.
+
+On a network that looks into HTTPS, build first with its certificate and proxy: `docker build --network host --secret id=ca,src=ca.crt --build-arg HTTPS_PROXY -t deepcut -f hosted/Dockerfile .`, then `docker compose up --no-build`.

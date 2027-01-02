@@ -1,0 +1,9 @@
+**
+!engine
+!server
+!data/library.json
+!app
+!hosted
+server/state
+engine/deepcut-engine
+**/__pycache__
