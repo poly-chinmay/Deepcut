@@ -39,7 +39,7 @@ Three networks. `public`: the edge only. `private`: edge, api. `data`: api, work
 
 | Part | Files |
 |---|---|
-| **Base** | `hosted/app.py`, `config.py`, `db.py`, `library.py`, `api.py`, `migrate.py`, `migrations/0*.sql`, `hosted/Dockerfile`, `compose.yaml`, `tests/hosted/conftest.py`, `test_base*.py`, this file |
+| **Base** | `hosted/app.py`, `config.py`, `db.py`, `library.py`, `api.py`, `migrate.py`, `legal.py`, `pages/`, `migrations/0*.sql`, `hosted/Dockerfile`, `compose.yaml`, `tests/hosted/conftest.py`, `test_base*.py`, this file |
 | **Accounts and personal data** | `hosted/identity.py`, `hosted/accounts.py`, `migrations/1*.sql`, `app/account.js`, `app/account.css`, `docs/privacy.md`, `tests/hosted/test_accounts*.py` |
 | **Edge and limits** | `edge/`, `hosted/limits.py`, retrying in `app/api.js` and `app/state.js`, `tests/hosted/test_limits*.py`, `tests/hosted/test_edge*.py` |
 | **Jobs** | `hosted/jobs.py`, `hosted/worker.py`, `hosted/mail.py`, `migrations/2*.sql`, `tests/hosted/test_jobs*.py` |
@@ -119,6 +119,10 @@ The calls of architecture.md, unchanged, each needing a session. Differences: `s
 **Signing in** is an emailed code of 8 digits: 10 minutes, one use, 5 tries, and only in the browser that asked for it (cookie `__Host-deepcut-code`), so a stranger can't use up someone's tries. No passwords, so there are none to steal. Passkeys can come later. **The session** is 32 random bytes in the cookie `__Host-deepcut` (Secure, HttpOnly, SameSite=Lax, Path=/). The database has only its SHA-256. It ends after 30 days without use and 90 days in any case, and is replaced at each sign-in.
 
 The Chrome extension stays with the local version.
+
+## Legal pages
+
+`hosted/pages/` has the terms, privacy, cookies and copyright pages, served under `/legal/` without signing in. They are drafts for a lawyer to check, and what only the owner can decide is a marked blank. The service refuses to start at a public address while any page is a draft or has a blank. `legal.TERMS` is the version that people agree to. What the privacy page says has to stay true: whoever changes what is stored, for how long or who gets it changes the page too.
 
 ## Sizes to start with
 
