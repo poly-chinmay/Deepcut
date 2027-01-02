@@ -29,7 +29,8 @@ function makeCase(v, topic, now = Date.now() / 1000) {
   const reasons = [
     has('from a channel you follow') && `You follow ${channel}.`,
     has('from a channel you liked') && `You liked other videos from ${channel}.`,
-    word && `Its title has “${word}” in it, like other videos you liked.`,
+    has('from a channel you chose before') && `You chose other videos from ${channel} before.`,
+    word && `Its title has “${word}” in it, like other videos you ${has(`shares "${word}" with videos you liked`) ? 'liked' : 'chose'}.`,
     has('a length you often like') && 'It has a length you often like.',
     typeof moment?.title === 'string' && moment.at >= 0 && `It has a chapter called “${moment.title.slice(0, 120)}”, at ${clock(moment.at)}.`,
     topic.count > 1 && v.place <= 10 && (v.place === 1 ? `Of the ${topic.count.toLocaleString('en')} videos Deepcut has for ${topic.name}, it ranks first for you.`

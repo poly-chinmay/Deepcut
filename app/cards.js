@@ -116,6 +116,7 @@ function reason(video) {
   })
   if (typeof video.inside?.substance === 'number') rows.push(h('div', {}, h('dt', {}, 'Substance, from its chapters'), h('dd', {}, video.inside.substance.toFixed(2))))
   if (video.taste) rows.push(h('div', {}, h('dt', {}, 'Your taste'), h('dd', {}, (video.taste > 0 ? '+' : '−') + Math.abs(video.taste).toFixed(2))))
+  if (video.repeat) rows.push(h('div', {}, h('dt', {}, 'More from this channel above'), h('dd', {}, '−' + video.repeat.toFixed(2))))
   if (video.seen) rows.push(h('div', {}, h('dt', {}, 'Shown on earlier days'), h('dd', {}, '−' + video.seen.toFixed(2))))
   return h('details', { class: 'why' }, h('summary', {}, why || 'How it was ranked'), h('dl', {}, rows))
 }

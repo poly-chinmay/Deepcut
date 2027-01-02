@@ -110,14 +110,15 @@ Request:
      topics:  [{id, terms, by_channel, avoid, max_secs, focus}],       # focus: {channel id: share on topic}, if known; the three before it are for sections
      videos:  [{id, title, channel, channel_id, views, secs, published_at, snippet,
                 hits: {topicId: {ranks: [0, 3], channel: true}}}],     # ranks: places in searches; channel: its channel is linked to the topic
-     ratings: {videoId: {good, title, channel, secs}},
+     ratings: {videoId: {good, title, channel, secs, weight}},         # weight: 0 to 1, 1 when it is missing
+     habits: {videoId: {weight, title, channel, secs}},                # weight: -1 to 1, for videos without a rating
      seen: {videoId: days},                                            # earlier days in the last 30 on which the feed showed it
      watched: [id], follow: [channelId], block: [channelId],
      tuning:  {match, found, niche, lasting, depth, hype, niche_views, min_secs, max_views}}     # all optional
 
 Response:
 
-    {feeds: {topicId: [{id, score, parts: {match, found, niche, lasting, depth, hype}, why: [...], taste, seen}]},
+    {feeds: {topicId: [{id, score, parts: {match, found, niche, lasting, depth, hype}, why: [...], taste, seen, repeat}]},
      taste: {channels: [{name, effect, good, bad}], words: [...], lengths: [...]}}
 
 The score is the prototype's, with these changes:
@@ -127,6 +128,8 @@ The score is the prototype's, with these changes:
 - `tuning` replaces single weights or limits. `niche_views` moves the peak from 8,000 views. Values are clamped to sane ranges.
 - Blocked channels and watched videos are left out. A followed channel adds 0.10 and the reason "from a channel you follow".
 - **Sections** (`section: true` in `server/topics.json`) have a screen of their own. With `by_channel`, a video belongs when its channel is linked, whatever its title says, and `avoid` lists words that keep a title or channel out. A section's own `tuning` wins over the user's; topics with different tuning go to the engine in separate requests.
+- **Taste follows you.** The server gives a rating half its weight after 45 days, and never less than 0.2. Without a rating, a "would watch" or "would not" in a taste test counts 0.5, finished or saved 0.4, opened 0.2, all fading the same way, and on screen on 3 earlier days but never touched counts -0.1. So two or three videos of a new interest outweigh an old one. These numbers are set by hand. Tests stay fair: they rank without any of it.
+- `repeat` takes 0.10 off for each better video of the same channel in that feed, so one channel can't fill the top of a topic. `score` has it taken off already.
 - `seen` takes 0.08 off for each earlier day the feed had the video on screen, at most 0.80. Today never counts, so the order holds for the day. The server also sends started videos as `watched`.
 - `taste` in the response lists the strongest learned effects, at most 12 of each, for the Your taste screen.
 
@@ -137,7 +140,7 @@ The prototype's checks stay: Host must be 127.0.0.1 or localhost with the right 
 | Call | Body | Answer |
 |---|---|---|
 | `GET /api/state` | | `{version: 2, engine: "Blood"\|"Python", topics: [{id, name, group, custom, count, at}], settings, collector, actions, counts: {videos, channels}}` |
-| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen, usual`, and `inside: {substance, moment: {at, title} or null}` when it is known; n = 60 per topic |
+| `GET /api/feed?topics=a,b` | | `{feeds: {topicId: [card]}, at}` where card = video + `score, parts, why, taste, seen, repeat, usual`, and `inside: {substance, moment: {at, title} or null}` when it is known; n = 60 per topic |
 | `GET /api/path?topic=` | | `{videos: [video + score, parts, topic]}`: what a learning path can be made of, at most 300 |
 | `POST /api/path` | `{topic, path: {steps: [{name, videos: [id]}], out: [id]} \| null}` | `{ok}`. Keeps a learning path, or drops it |
 | `GET /api/find?q=` | | `{videos: [video + topic], moments: [{video, at, title}]}`. Moments are chapters about the words |

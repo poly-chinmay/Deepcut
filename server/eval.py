@@ -43,7 +43,7 @@ def main():
     def scores(t, known, **limits):
         """{videoId: score} in one topic, for someone with these ratings."""
         request = make_request(pool[t], now=seed["at"], ratings=known, **{"n": ALL, "per_channel": ALL, **limits})
-        return {v["id"]: v["score"] for v in engine.rank(request)["feeds"][t]}
+        return {v["id"]: v["score"] + v["repeat"] for v in engine.rank(request)["feeds"][t]}
 
     base = {t: scores(t, {}) for t in topics}
     # Learns only from other topics, so never from a rating it is tested on.

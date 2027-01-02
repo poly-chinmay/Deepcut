@@ -19,6 +19,10 @@ CHANNEL = f"coalesce(videos.channel_id, '{BY_NAME}' || videos.channel)"
 COLUMNS = ", ".join(CHANNEL if f == "channel_id" else f"videos.{f}" for f in FIELDS)
 # How exact YouTube's "3 months ago" is. A smaller unit replaces an estimate made from a bigger one.
 NIGHTS = 30                          # picks of the night that are kept, so none comes back within that time
+# How taste changes: a rating counts half after HALF_LIFE days and never less than LEAST, and so does what you did without rating.
+HALF_LIFE, LEAST = 45, .2
+HABITS = dict(test=.5, finished=.4, saved=.4, opened=.2)       # next to 1 for a rating. Set by hand
+SKIPPED, SKIPS = -.1, 3              # on screen in the feed on this many earlier days and never touched
 REMEMBER = 30                        # days a video counts as shown; after that it may come back to the top
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": DAY, "w": 7 * DAY, "mo": 30.4 * DAY, "y": 365 * DAY}
 
@@ -674,13 +678,28 @@ class Library:
 
     def personal_input(self):
         """{ratings, watched, follow, block, tuning, seen}: the personal part of an engine request. Started videos are left out of
-        the feed like watched ones. Today doesn't count as seen, so the feed keeps its order for the day."""
+        the feed like watched ones. Today doesn't count as seen, so the feed keeps its order for the day. Ratings and habits
+        fade by whole days, for the same reason."""
         with self.lock:
+            today = day_of(time.time())
+            def faded(at): return max(LEAST, .5 ** (max(0, today - day_of(at)) / HALF_LIFE))
             rules = self.rows("SELECT channel, rule FROM rules ORDER BY channel")
-            return {"ratings": {r["id"]: {k: r[k] for k in ("good", "title", "channel", "secs")} for r in self.ratings()},
+            return {"ratings": {r["id"]: {**{k: r[k] for k in ("good", "title", "channel", "secs")}, "weight": round(faded(r["at"]), 2)} for r in self.ratings()},
+                    "habits": self.habits(faded, today),
                     "watched": [r[0] for r in self.rows("SELECT video FROM (SELECT 1 AS k, n, video FROM watched UNION ALL SELECT 2, n, video FROM started) ORDER BY k, n")],
                     "seen": dict(self.rows("SELECT video, count(*) FROM shown WHERE day < ?1 AND day >= ?1 - ?2 GROUP BY video ORDER BY video", day_of(time.time()), REMEMBER)), "follow": [c for c, r in rules if r == "follow"],
                     "block": [c for c, r in rules if r == "block"], "tuning": self.settings()["tuning"]}
+
+    def habits(self, faded, today):
+        """{videoId: {weight, title, channel, secs}} for videos you did something with but didn't rate. The strongest counts."""
+        found = {v: SKIPPED for v, in self.rows("SELECT video FROM shown WHERE day < ?1 AND day >= ?1 - ?2 GROUP BY video HAVING count(*) >= ?3", today, REMEMBER, SKIPS)}
+        for what, table in (("opened", "started"), ("saved", "saved"), ("finished", "watched")):
+            for video, at in self.rows(f"SELECT video, at FROM {table}"): found[video] = max(found.get(video, 0), HABITS[what] * faded(at))
+        for test in self.tests():
+            for video, yes in (test.get("answers") or {}).items():
+                found[video] = HABITS["test"] * faded(test["done_at"]) * (1 if yes else -1)
+        for rated, in self.rows("SELECT video FROM ratings"): found.pop(rated, None)
+        return {v["id"]: {"weight": round(found[v["id"]], 2), **{k: v[k] for k in ("title", "channel", "secs")}} for v in self.videos(sorted(found))}
 
     def ratings(self):
         """[{id, title, channel, secs, good, topic, at}], newest first."""

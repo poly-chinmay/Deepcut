@@ -205,6 +205,20 @@ class Personal(LibraryCase):
         super().setUp()
         self.lib.save_search("alpha", "alpha q0", [video(i) for i in "abcd"], NOW)
 
+    def test_taste_fades_and_learns_from_what_you_do(self):
+        lib, now = self.lib, time.time()
+        lib.rate("a", "alpha", True); lib.started("b", True); lib.save("b", True); lib.started("c", True)
+        with lib.change() as db:
+            for n in (1, 2, 3): db.execute("INSERT INTO shown (video, day) VALUES ('d', ?)", (library.day_of(now) - n,))
+        weights = lambda: {i: h["weight"] for i, h in lib.personal_input()["habits"].items()}
+        self.assertEqual(weights(), {"b": .4, "c": .2, "d": -.1})
+        lib.put_test({"id": "t", "answers": {"c": False, "a": False}, "done_at": now})
+        self.assertEqual(weights()["c"], -.5)
+        self.assertNotIn("a", weights())
+        with lib.change() as db: db.execute("UPDATE ratings SET at = ?", (now - 45 * 86400,)); db.execute("UPDATE saved SET at = ?", (now - 4000 * 86400,))
+        self.assertEqual(lib.personal_input()["ratings"]["a"]["weight"], .5)
+        self.assertEqual(weights()["b"], .2)                         # it was also opened, today
+
     def test_actions(self):
         lib = self.lib
         lib.rate("a", "alpha", True); lib.rate("b", "alpha", True); lib.rate("b", "beta", False); lib.rate("c", None, True); lib.rate("c", "alpha", None)
@@ -215,8 +229,9 @@ class Personal(LibraryCase):
         self.assertEqual((a["ratings"], [v["id"] for v in a["saved"]], a["watched"]), ({"a": True, "b": False}, ["c", "a"], ["d"]))
         self.assertEqual(a["saved"][0], {**video("c"), "topic": "alpha"})
         self.assertEqual(a["channels"], {"UC_a": {"rule": "follow", "name": "Maker of a"}, "UC_c": {"rule": "block", "name": "Maker of c"}})
-        self.assertEqual(lib.personal_input(), {"ratings": {"a": {"good": True, "title": "a talk", "channel": "Maker of a", "secs": 3000},
-            "b": {"good": False, "title": "b talk", "channel": "Maker of b", "secs": 3000}}, "watched": ["d"], "follow": ["UC_a"], "block": ["UC_c"], "tuning": {}, "seen": {}})
+        self.assertEqual(lib.personal_input(), {"ratings": {"a": {"good": True, "title": "a talk", "channel": "Maker of a", "secs": 3000, "weight": 1.0},
+            "b": {"good": False, "title": "b talk", "channel": "Maker of b", "secs": 3000, "weight": 1.0}},
+            "habits": {i: {"weight": .4, "title": f"{i} talk", "channel": f"Maker of {i}", "secs": 3000} for i in "cd"}, "watched": ["d"], "follow": ["UC_a"], "block": ["UC_c"], "tuning": {}, "seen": {}})
         out = json.loads(json.dumps(lib.export()))
         self.assertEqual((len(out["ratings"]), len(out["saved"]), out["watched"][0]["id"]), (2, 2, "d"))
 
