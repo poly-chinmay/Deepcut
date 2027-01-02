@@ -27,7 +27,7 @@ async function call(method, path, body, tries = 2) {
     await new Promise(done => setTimeout(done, wait * 1000 * (1 + Math.random() / 2)))      // not everyone at the same moment
     return call(method, path, body, tries - 1)
   }
-  if (!response.ok) throw Object.assign(new Error(data?.error || 'The Deepcut server could not do that.'), { status: response.status, ...(wait && { wait }) })
+  if (!response.ok) throw Object.assign(new Error(data?.error || 'The Deepcut server could not do that.'), { status: response.status, data, ...(wait && { wait }) })
   return data
 }
 

@@ -1,8 +1,10 @@
 """The calls of docs/architecture.md for a signed-in person. Each does what server/server.py does, with the same Library."""
-import time
+import datetime, time
 from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from . import accounts
 from .identity import Person, person
 from .library import Library, Refused
 from .limits import limit, slots
@@ -108,9 +110,11 @@ def taste(request: Request, mine: Mine):
 
 
 @router.get("/export", dependencies=READ)
-def export(mine: Mine, who: Annotated[Person, Depends(person)]):
-    from fastapi.responses import JSONResponse
-    return JSONResponse({**mine.export(), "account": {"email": who.email}}, headers={"Content-Disposition": f'attachment; filename="deepcut-{time.strftime("%Y-%m-%d")}.json"'})
+def export(request: Request, mine: Mine, who: Annotated[Person, Depends(person)]):
+    with mine.together():
+        shown = [{"id": video, "day": str(datetime.date.fromordinal(day))} for video, day in mine.rows("SELECT video, day FROM shown ORDER BY day, video")]
+        everything = {**mine.export(), "shown": shown}
+    return JSONResponse({**everything, "account": accounts.about(request.app.state.database, who)}, headers={"Content-Disposition": f'attachment; filename="deepcut-{time.strftime("%Y-%m-%d")}.json"'})
 
 
 @router.post("/rate", dependencies=CHANGE)

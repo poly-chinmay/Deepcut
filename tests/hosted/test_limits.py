@@ -125,7 +125,7 @@ def test_sign_in_counts_email_and_address(limits, client):
 
 def test_every_call_has_a_limit():
     from hosted.api import router
-    for r in router.routes:
+    for r in (*router.routes, *identity.router.routes):
         if "{rest" not in r.path: assert any("limit" in d.call.__qualname__ for d in r.dependant.dependencies), r.path
 
 

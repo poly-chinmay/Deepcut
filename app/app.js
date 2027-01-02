@@ -19,6 +19,7 @@ function say(text, { stay = false, actions = [], onclose } = {}) {
 
 /** asked: the user pressed a button for this, so say that nothing came of it. The header can be out of sight. */
 function failed(error, asked) {
+  if (error.status === 401) return signedOut()
   if (error.wait && !asked) {
     if (state.live === null) say(error.message)          // nothing to look at yet
     return rest(error.wait)
@@ -29,16 +30,18 @@ function failed(error, asked) {
   drawSide()
   if (isNews) screens[state.view].update?.()
   planPoll()
-  if (asked) say('The server is off, so that did not work. Start it and try again.', { stay: true })
+  if (asked) say(isHosted() ? 'Deepcut can’t be reached, so that did not work. Try again in a moment.' : 'The server is off, so that did not work. Start it and try again.', { stay: true })
 }
 
 const loading = text => h('p', { class: 'loading', role: 'status' }, text)
 
 /** Takes the place of a screen whose answer did not come. */
 function problem(error, again) {
+  if (error.status === 401) { setTimeout(signedOut); return loading('One moment.') }      // after the caller has put this on the page
   if (!error.offline) return emptyState('That did not work.', error.message, 'Try again', again)
   failed(error)
-  const node = emptyState('This needs the Deepcut server.', 'Start it as shown above. This screen fills by itself then.', 'Try again', again)
+  const node = isHosted() ? emptyState('Deepcut can’t be reached.', 'This screen fills by itself when it can.', 'Try again', again)
+    : emptyState('This needs the Deepcut server.', 'Start it as shown above. This screen fills by itself then.', 'Try again', again)
   node.dataset.off = ''
   return node
 }
@@ -78,8 +81,9 @@ function drawDays({ days = [], goal = 1 }) {
 }
 
 function drawSide() {
-  const { onboarded, picks, length } = state.settings, { collector, live, counts } = state
+  const { picks, length } = state.settings, { collector, live, counts } = state, onboarded = state.settings.onboarded && !state.out
   drawSections()
+  drawAccount()
   for (const node of [...$('nav').children, ...$('lanes').children]) {
     if (node.dataset.view === state.view) node.setAttribute('aria-current', 'page')
     else node.removeAttribute('aria-current')
@@ -106,7 +110,9 @@ function drawSide() {
 }
 
 function draw() {
-  if (!state.settings.onboarded) state.view = 'topics'
+  if (state.out) state.view = 'signin'
+  else if (state.view === 'signin' || (state.view === 'account' && !state.account)) state.view = 'feed'
+  if (!state.settings.onboarded && !['signin', 'account'].includes(state.view)) state.view = 'topics'
   for (const { id } of sections()) screens[id] = screens.feed
   if (!screens[state.view] || (isFeed() && state.view !== 'feed' && !sectionOf(state.view))) state.view = 'feed'
   drawn = drawing()
@@ -189,6 +195,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) conn
 function start() {
   if (/Win/.test(navigator.platform)) $('command').textContent = 'start.bat'
   $('demo').hidden = !api.demo
+  recallAccount()
   recall()
   state.view = place.get().view ?? 'feed'
   // Without anything remembered, wait a moment for the server instead of showing the first run to everyone.
@@ -196,6 +203,6 @@ function start() {
   else { $('title').textContent = 'Deepcut'; $('view').replaceChildren(loading('Starting.')) }
   const { opened: video } = place.get()
   if (video && isStarted(video.id)) askAfter(video)
-  connect().then(() => { if (!state.topics.length) draw() })
+  connect().then(() => { if (!state.topics.length && !state.out) draw() })
 }
 start()

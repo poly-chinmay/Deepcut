@@ -104,7 +104,7 @@ function send() {
       const wait = (busyUntil - Date.now()) / 1000
       if (wait > 0) throw Object.assign(new Error('Deepcut is busy.'), { wait })
       try { await api[next.method](...next.args) } catch (error) {
-        if (error.offline || error.wait) throw error
+        if (error.offline || error.wait || error.status === 401) throw error        // kept until there is a server with time for it, or someone signed in
         if (!next.info?.old) say(error.message, { stay: true })
       }
       store.remove(next.key)
@@ -153,6 +153,7 @@ function connect() {
       await send()
       const before = changes, onTheWay = outbox()     // these can arrive after the answer was made
       const data = await api.state()
+      if (!meet(data.account)) return
       // A change made while this was loading is newer than the answer.
       if (before === changes) take(data)
       else Object.assign(state, { topics: list(data.topics, isTopic), counts: data.counts })
@@ -174,7 +175,7 @@ function connect() {
 let poll
 function planPoll() {
   clearTimeout(poll)
-  if (api.demo) return
+  if (api.demo || state.out) return
   const now = state.collector?.state
   const isBusy = now === 'working' || (now === 'idle' && state.settings.picks.some(id => !topicOf(id)?.count))
   poll = setTimeout(() => { if (!document.hidden) connect() }, Date.now() < busyUntil ? busyUntil - Date.now() : !state.live ? 10000 : isBusy ? 5000 : 60000)
