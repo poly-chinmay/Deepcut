@@ -1,0 +1,64 @@
+"""What the person behind the support address can do. docs/operations.md says when.
+
+    docker compose run --rm migrate python -m hosted.support <what> <whom>
+"""
+import re, sys
+import psycopg
+from .config import address
+from .identity import Address
+
+CHANNEL = re.compile(r"UC[A-Za-z0-9_-]{22}")
+VIDEO = re.compile(r"(?:^|v=|youtu\.be/|/shorts/|/embed/)([A-Za-z0-9_-]{11})(?:$|[?&#])")
+
+
+def email_of(text): return Address(email=text.strip()).email.lower()
+
+def target(text):
+    """The id of a channel or video, from the id or its address."""
+    if found := CHANNEL.search(text): return found[0]
+    if found := VIDEO.search(text): return found[1]
+    raise SystemExit("That is no video or channel. A channel needs its id, which begins with UC. YouTube shows it under About, Share channel, Copy channel ID.")
+
+
+def remove(db, text):
+    """Takes a video, or a channel with all its videos, out for everyone, and keeps it out."""
+    id = target(text)
+    db.execute("INSERT INTO removed (id) VALUES (%s) ON CONFLICT DO NOTHING", (id,))
+    # Older videos know their channel only by name.
+    videos = [r[0] for r in db.execute("""DELETE FROM videos WHERE id = %s OR channel_id = %s OR (channel_id IS NULL AND channel = (SELECT name FROM channels WHERE id = %s)) RETURNING id""", (id,) * 3)]
+    for table in ("hits", "inside"): db.execute(f"DELETE FROM {table} WHERE video = ANY(%s)", (videos,))
+    db.execute("DELETE FROM waiting WHERE %s IN (id, channel) OR video = %s", (id, id))
+    db.execute("DELETE FROM links WHERE channel = %s", (id,))
+    db.execute("DELETE FROM channels WHERE id = %s", (id,))
+    return f"Removed {id}, {len(videos)} videos. It stays out until you allow it."
+
+def allow(db, text):
+    gone = db.execute("DELETE FROM removed WHERE id = %s RETURNING 1", (target(text),)).fetchone()
+    return "It may come back the next time Deepcut finds it." if gone else "That wasn't removed."
+
+def delete_account(db, text):
+    db.execute("SELECT set_config('app.email', %s, true)", (email_of(text),))
+    gone = db.execute("DELETE FROM people WHERE lower(email) = %s RETURNING 1", (email_of(text),)).fetchone()
+    return "Deleted, with everything in it. Backups follow within 7 days." if gone else "There is no account with this email."
+
+def invite(db, text):
+    db.execute("INSERT INTO invited (email) VALUES (%s) ON CONFLICT (lower(email)) DO UPDATE SET at = excluded.at", (email_of(text),))
+    return "May make an account within 60 days. Deepcut doesn't write to them, so you do."
+
+def uninvite(db, text):
+    gone = db.execute("DELETE FROM invited WHERE lower(email) = %s RETURNING 1", (email_of(text),)).fetchone()
+    return "No longer invited." if gone else "There is no open invitation for this email."
+
+
+DO = {"remove": remove, "allow": allow, "delete-account": delete_account, "invite": invite, "uninvite": uninvite}
+
+
+def main(url, args):
+    if len(args) < 2 or args[0] not in DO: raise SystemExit(f"Use: python -m hosted.support {'|'.join(DO)} <whom> ...")
+    with psycopg.connect(url) as db:                                 # everything asked for, or nothing
+        for text in args[1:]:
+            try: print(DO[args[0]](db, text))
+            except ValueError: raise SystemExit("That is not an email address.") from None
+
+
+if __name__ == "__main__": main(address("OWNER_DATABASE_URL"), sys.argv[1:])

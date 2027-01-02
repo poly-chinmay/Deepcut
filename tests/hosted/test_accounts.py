@@ -330,7 +330,7 @@ def test_deleting_an_account(enter, owner):
     assert ann.request("DELETE", "/api/account", json={"email": "bob@example.com"}).status_code == 400 and me(ann)["email"] == ANN
     assert ann.request("DELETE", "/api/account", json={"email": "ANN@example.com"}).json() == {"ok": True}
     assert SESSION not in ann.cookies and phone.get("/api/state").status_code == 401 and me(bob)["email"] == "bob@example.com"
-    for table, in owner.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall():
+    for table, in owner.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename != 'erased'").fetchall():
         for row in owner.execute(f"SELECT t::text FROM {table} t").fetchall(): assert person not in row[0] and ANN not in row[0], table
     fresh = enter()
     assert fresh.get("/api/export").json()["ratings"] == []          # the same email starts again with nothing

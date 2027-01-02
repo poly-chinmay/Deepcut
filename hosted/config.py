@@ -29,6 +29,13 @@ def origin():
     return value
 
 
+def invited_only():
+    """Whether only invited people may make an account. Opening Deepcut to everyone is a decision, so it has to be written down."""
+    value = setting("SIGN_UP", "invited")
+    if value not in ("invited", "open"): raise Missing("SIGN_UP must be invited or open.")
+    return value == "invited"
+
+
 def address(name):
     """A database's address. Its password is a setting of its own, NAME_PASSWORD, so the address itself is no secret."""
     url, password = setting(name), setting(name + "_PASSWORD")

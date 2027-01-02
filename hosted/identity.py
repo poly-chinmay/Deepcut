@@ -70,7 +70,7 @@ def send_code(request: Request, response: Response, body: Address):
 
 @router.post("/session", dependencies=CHANGE, status_code=201)
 def sign_in(request: Request, response: Response, body: SignIn):
-    try: value, email = accounts.sign_in(request.app.state.database, secret(request, CODE), body.email, body.code, device(request), secret(request, SESSION), body.agreed)
+    try: value, email = accounts.sign_in(request.app.state.database, secret(request, CODE), body.email, body.code, device(request), secret(request, SESSION), body.agreed, request.app.state.invited_only)
     except accounts.MustAgree: return JSONResponse({"error": "Agree to the terms first.", "needs": "terms", "version": legal.TERMS}, 409)
     keep(response, SESSION, value, 90 * 86400, "lax")                # the database decides when it is over, which can be sooner
     forget(response, CODE)

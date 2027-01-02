@@ -11,7 +11,7 @@ x-careful: &careful
   tmpfs: [/tmp]
 
 x-image: &image
-  image: deepcut
+  image: deepcut:${RELEASE:-latest}                  # ops/deploy.sh sets it
   build: &build { context: ., dockerfile: hosted/Dockerfile }
 
 services:
@@ -52,6 +52,7 @@ services:
       PUBLIC_ORIGIN: https://localhost:8443
       DATABASE_URL: postgresql://deepcut_api@pgbouncer:6432/deepcut?sslmode=verify-full&sslrootcert=/run/deepcut/ca.crt
       DATABASE_URL_PASSWORD_FILE: /run/deepcut/api_password
+      SIGN_UP: ${SIGN_UP:-open}                      # without this line only invited people can make an account
       REDIS_URL: rediss://redis:6379/0?ssl_ca_certs=/run/deepcut/ca.crt
       REDIS_URL_PASSWORD_FILE: /run/deepcut/redis_password
     volumes: ["for-api:/run/deepcut:ro"]

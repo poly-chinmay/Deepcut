@@ -67,7 +67,7 @@ class Border:
             if not scope["path"].endswith("z"): log.info(json.dumps({"id": request_id, "method": scope["method"], "route": route, "status": code, "ms": round((time.perf_counter() - began) * 1000, 1)}))
 
 
-def create_app(database, origin, topics, engine=None, static=ROOT / "app", limits=None):
+def create_app(database, origin, topics, engine=None, static=ROOT / "app", limits=None, invited_only=False):
     """Without limits nothing is counted. That is for tests: start() always gives them."""
     @contextlib.asynccontextmanager
     async def life(app):
@@ -78,7 +78,7 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app", limit
 
     app = FastAPI(title="Deepcut", docs_url=None, redoc_url=None, openapi_url=None, lifespan=life)
     app.state.database, app.state.topics, app.state.engine, app.state.collector, app.state.origin = database, topics, engine or Engine(), Collector(database), origin
-    app.state.limits = limits
+    app.state.limits, app.state.invited_only = limits, invited_only
 
     @app.exception_handler(Refused)
     def refused(request, e): return sentence(e.status, str(e))
@@ -106,4 +106,4 @@ def create_app(database, origin, topics, engine=None, static=ROOT / "app", limit
 def start():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(message)s")
     legal.check(config.origin())
-    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")), limits=limiting.start())
+    return create_app(Database(config.address("DATABASE_URL"), config.number("DB_CONNECTIONS", 5, 1, 100)), config.origin(), json.loads((ROOT / "server" / "topics.json").read_text("utf8")), limits=limiting.start(), invited_only=config.invited_only())
