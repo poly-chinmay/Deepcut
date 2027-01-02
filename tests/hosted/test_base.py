@@ -6,6 +6,8 @@ from hosted.db import PERSONAL, Busy, Database
 from hosted.library import MAX_CUSTOM, WANTED, Library, Refused
 from hosted.migrate import migrate
 from conftest import ORIGIN, SECRET, TOPICS
+from engine import Engine
+from test_library import video
 
 
 @pytest.fixture
@@ -89,6 +91,19 @@ def test_a_topic_is_shared_but_not_who_added_it(two, filled, owner):
     assert not any(t["custom"] for t in worker.topics())             # nobody opened it for a month
     bob.want([b["id"]])
     assert [t["id"] for t in worker.topics() if t["custom"]] == [b["id"]]
+
+def test_an_added_topic_shows_what_the_library_has(two, filled):
+    ann, bob = two
+    worker = Library(filled["worker"], None, TOPICS)
+    with worker.change(): worker.put_videos([{**video(f"oven{n}", title), "snippet": None} for n, title in enumerate(("Building a bread oven", "Ovens for bread, compared", "Bread only"))], int(time.time()))
+    topic = ann.add_topic("Bread Ovens")["id"]
+    assert ann.topic_counts()[topic]["count"] == 2
+    found = ann.rank_input([topic, "alpha"])
+    assert [v["id"] for v in found["videos"] if topic in v["hits"]] == ["oven0", "oven1"] and any("alpha" in v["hits"] for v in found["videos"])
+    assert {v["id"] for v in Engine().feeds(found, ann.personal_input())[topic]} == {"oven0", "oven1"}
+    empty = ann.add_topic("Cricket % ' \\ ?")["id"]
+    assert ann.topic_counts()[empty]["count"] == 0 and not ann.rank_input([empty])["videos"]
+    assert topic not in bob.topic_counts()
 
 def test_few_topics_each(two):
     for n in range(MAX_CUSTOM): two[0].add_topic(f"Subject {n}")

@@ -127,7 +127,7 @@ function askTerms(enter, version) {
 function againButton(email) {
   const node = button('Send a new code', async () => {
     node.disabled = true
-    try { await accountApi.sendCode(email); say('A new code is on its way. Only the newest one works.') } catch (error) { say(wordsFor(error), { stay: true }) }
+    try { await accountApi.sendCode(email); const kept = waiting.get(); if (kept) waiting.set(email, kept.onlyInvited); say('A new code is on its way. Only the newest one works.') } catch (error) { say(wordsFor(error), { stay: true }) }
     setTimeout(() => { node.disabled = false }, 30000)
   })
   return node
@@ -139,27 +139,34 @@ const legalLinks = () => h('p', { class: 'legal' }, legalPage('Terms', 'terms'),
 
 // Signing in
 
+/** The email that a code is on its way to. Phones throw a tab away while someone looks for the code in their mail, and then the page starts again. */
+const waiting = {
+  get() { try { const kept = JSON.parse(sessionStorage['deepcut.waiting']); return Date.now() - kept.at < 10 * 60e3 && isEmail(kept.email) ? kept : null } catch { return null } },
+  set(email, onlyInvited) { try { sessionStorage['deepcut.waiting'] = JSON.stringify({ ...this.get(), email, onlyInvited, at: Date.now() }) } catch {} },
+  end() { try { sessionStorage.removeItem('deepcut.waiting') } catch {} },
+}
+
 screens.signin = {
   name: 'Sign in',
   draw() {
     $('title').textContent = 'Sign in to Deepcut'
     $('view').replaceChildren(loading('One moment.'))
-    style().then(() => { if (state.view === 'signin') this.askEmail(state.account ?? '') })
+    style().then(() => { if (state.view !== 'signin') return; const kept = waiting.get(); kept ? this.askCode(kept.email, kept.onlyInvited ?? kept.isInvited) : this.askEmail(state.account ?? '') })
   },
   askEmail(email, isBack) {
     const said = place.get().said
     $('view').replaceChildren(
       said ? h('p', { class: 'said', role: 'status' }, said) : '',
       h('p', { class: 'intro' }, state.account ? 'You were signed out because it has been a while. What you did here is kept and sent after you sign in.' : 'Small, lasting videos on the topics you pick. There is no password: we email you a code. If you are new, this also makes your account. ', state.account ? '' : h('a', { href: '/about.html' }, 'What Deepcut does'), state.account ? '' : ' ', state.account ? '' : h('a', { href: '/early' }, 'Ask for early access')),
-      emailField(async text => this.askCode(text, (await accountApi.sendCode(text)).invited_only), email),
+      emailField(async text => { const { invited_only } = await accountApi.sendCode(text); waiting.set(text, invited_only); this.askCode(text, invited_only) }, email),
       h('p', { class: 'promise' }, 'Deepcut keeps your email and what you pick, rate and watch here, and uses it to choose videos for you. It also counts how many people come back each week, as a total without names. You can download all of it or delete it at any time. The only cookies are the ones that keep you signed in.'), legalLinks())
     if (isBack) $('email').focus()
   },
   askCode(email, onlyInvited) {
     $('title').textContent = 'Sign in to Deepcut'
     $('view').replaceChildren(h('p', { class: 'intro' }, onlyInvited ? 'Deepcut is only open to invited people for now. If you are one, a code is on its way to ' : 'We sent a code to ', h('b', {}, email), '. It works for 10 minutes, in this browser. If it does not come, look in your spam folder.'),
-      codeField(email, 'Sign in', () => startAgain()),
-      h('p', { class: 'choices' }, againButton(email), button('Use another email', () => this.askEmail(email, true), { class: 'plain' })))
+      codeField(email, 'Sign in', () => { waiting.end(); startAgain() }),
+      h('p', { class: 'choices' }, againButton(email), button('Use another email', () => { waiting.end(); this.askEmail(email, true) }, { class: 'plain' })))
     $('code').focus()
   },
 }

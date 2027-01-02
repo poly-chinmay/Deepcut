@@ -140,9 +140,18 @@ function setLength(length) {
   if (!$('length').contains(document.activeElement)) $('title').focus({ preventScroll: true })
 }
 
+/** Someone who was let in through the early access page comes straight to their feed, so they are welcomed there. */
+let hasJustCome = document.documentElement.classList.contains('arriving')
+function greet() {
+  const { ratings, saved, started, watched } = state.actions
+  if (hasJustCome && state.account && state.settings.onboarded && ![ratings, saved, started, watched].some(x => Object.keys(x).length)) store.set('welcome', true)
+  hasJustCome = false
+}
+
 /** The server answered. The screen is built again only if it is the first time, or setting up was finished in another tab. */
 function stateArrived(wasOff) {
   if (wasOff) say('Connected to the server.')
+  greet()
   if (drawn !== drawing() || $('view').querySelector('[data-off]')) return draw()
   drawSide()
   screens[state.view].update?.()

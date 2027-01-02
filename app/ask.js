@@ -38,7 +38,7 @@ screens.ask = {
       if (!picks.length) {
         heard.textContent = ''
         return answer.replaceChildren(heard, !parts.length && !missing ? emptyState('Say a little more.', 'A length, a mood or a subject is enough, like “20 minutes, relaxing” or “something about Rome”.')
-          : missing ? emptyState(`${nothing}.`, 'To collect videos on it, add it as a topic.', 'Go to Topics', () => show('topics'))
+          : missing ? emptyState(`${nothing}.`, addHint(), 'Go to Topics', () => show('topics'))
           : emptyState('Nothing fits that.', 'Try another length, or leave something out.'))
       }
       heard.textContent = (nothing ? `${nothing}, so these go by the rest: ` : 'You asked for: ') + listWords(parts) + '.'
