@@ -49,7 +49,7 @@ Tried on made-up groups of 25 people, with the real library, where the right ans
 | Popular videos as much as small ones | 9 of 12 | 12 of 12 |
 | Short videos more than long ones | 12 of 12 | 12 of 12 |
 
-When it changed something, the new top 10 closed about two thirds to four fifths of the gap to the best possible weights. Smaller mistakes are found less often: in an earlier round with a group that disliked hype and older videos, 15 of 40 times.
+When it changed something, the new top 10 closed about two thirds to four fifths of the gap to the best possible weights. Smaller mistakes are found less often. In an earlier round of 20 runs each, with a looser limit on what one person counts for, a group that disliked hype and older videos changed the weights 15 of 40 times, and a group without any reason to change them 1 of 80 times. So a change without a reason is rare, not impossible.
 
 **Made-up people show that the method works, not that real people will like the picks more.** That only shows in their answers.
 
