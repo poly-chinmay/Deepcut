@@ -12,10 +12,10 @@ from .db import Busy
 
 log = logging.getLogger("deepcut")
 MINUTE, HOUR = 60, 3600
-SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "topic": (10, 24 * HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR), "sign_in_email_day": (15, 24 * HOUR), "sign_in_known": (5, HOUR),
+SIZES = {"read": (300, MINUTE), "change": (300, MINUTE), "heavy": (60, MINUTE), "collect": (6, HOUR), "topic": (10, 24 * HOUR), "early": (40, HOUR), "early_all": (500, 24 * HOUR), "sign_in": (20, HOUR), "sign_in_email": (5, HOUR), "sign_in_email_day": (15, 24 * HOUR), "sign_in_known": (5, HOUR),
          "sign_in_all": (300, HOUR), "sign_in_all_day": (7200, 24 * HOUR)}              # all codes together. CODES_AN_HOUR and CODES_A_DAY change them
 SLOTS = {"heavy": (4, 2, 2, 3)}         # at once in this copy, how many more may wait, for how many seconds, and how many of all these one person may have
-LATER = {"sign_in_all": "Too many people are asking for codes right now. Try again in a while.", "sign_in": "That was a lot of sign-in codes. Try again later.", "collect": "Deepcut has just looked for new videos. Try again later.",
+LATER = {"sign_in_all": "Too many people are asking for codes right now. Try again in a while.", "sign_in": "That was a lot of sign-in codes. Try again later.", "early_all": "A lot of people asked today. Try again tomorrow.", "early": "A lot of people asked from your network. Try again in an hour.", "collect": "Deepcut has just looked for new videos. Try again later.",
          "topic": "You added a lot of topics today. Try again tomorrow."}
 KNOWN = "__Host-deepcut-known"          # the cookie of a browser that signed in before
 OUT = 1                                 # seconds without asking Redis again after it failed, so that an outage slows no one down
@@ -98,8 +98,15 @@ class Limits:
         """One more code, asked for from this address, for this email, by a browser with this value."""
         self.count("sign_in", where)
         if number := email and self.remembers(value, email): return self.count("sign_in_known", number)
-        if email:
-            for name in ("sign_in_email", "sign_in_email_day"): self.count(name, email)
+        if email: self.count_email(email)
+
+    def count_email(self, email):
+        for name in ("sign_in_email", "sign_in_email_day"): self.count(name, email.lower())
+
+    def once(self, what, seconds):
+        """Whether this is the first time. Also yes while Redis is away."""
+        try: return bool(self.redis.set("once:" + what, 1, nx=True, ex=seconds))
+        except redis.RedisError: return True
 
     def count_mail(self, email, value, sent):
         """One more mail with a code, for all together. sent: whether it really goes out. Only those count, or a few strangers with made-up

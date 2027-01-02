@@ -48,7 +48,7 @@ def send_code(database, email, mail=True):
     return browser
 
 
-def sign_in(database, browser, email, code, device, old=None, agreed=None, invited_only=False):
+def sign_in(database, browser, email, code, device, old=None, agreed=None, invited_only=False, helps=False):
     """Gives (the new session's secret, email). old: the secret of the session that this browser had. agreed: a version of the terms.
     invited_only: no new accounts but for those invited. Others get no code, so this is for an invitation that ended meanwhile."""
     if not browser: raise Refused(400, GONE)
@@ -65,12 +65,12 @@ def sign_in(database, browser, email, code, device, old=None, agreed=None, invit
         must_agree = agreed != legal.TERMS and not may_enter(db, old)
         show(db, browser=browser)
         if must_agree: db.execute("UPDATE codes SET tries = tries - 1 WHERE browser = %s", (browser,))         # a right code is no guess
-        else: email = enter(db, browser, email, known_as(secret), device, old, agreed)
+        else: email = enter(db, browser, email, known_as(secret), device, old, agreed, helps)
     if must_agree: raise MustAgree
     return secret, email
 
 
-def enter(db, browser, email, hashed, device, old, agreed):
+def enter(db, browser, email, hashed, device, old, agreed, helps=False):
     """Uses up the code, makes the account if there is none, and replaces this browser's session."""
     now = int(time.time())
     if not db.execute("DELETE FROM codes WHERE browser = %s RETURNING 1", (browser,)).fetchone(): raise Refused(400, GONE)       # two at once: one gets in
@@ -78,10 +78,15 @@ def enter(db, browser, email, hashed, device, old, agreed):
     show(db, email=email)
     db.execute("DELETE FROM invited")                                # the database shows only this email's
     if agreed == legal.TERMS: db.execute("UPDATE people SET terms = %s, agreed_at = %s WHERE id = %s AND terms IS DISTINCT FROM %s", (agreed, now, person, agreed))
+    if helps: db.execute("UPDATE people SET helps_since = %s WHERE id = %s AND helps_since IS NULL", (now, person))
+    said = db.execute("SELECT topics, minutes, find, at FROM arrive_early()").fetchone()       # on the early access page
     if old:
         show(db, browser=known_as(old))
         db.execute("DELETE FROM sessions WHERE hash = %s", (known_as(old),))
     show(db, person=person, browser=b"", email="")
+    if said:                                                         # their topics are picked already when Deepcut first opens
+        for key, value in (("settings", {"picks": said[0], "onboarded": True}), ("early", dict(zip(("topics", "minutes", "find", "at"), said)))):
+            db.execute("INSERT INTO personal_kv (key, value) VALUES (%s, %s) ON CONFLICT DO NOTHING", (key, json.dumps(value)))
     db.execute("INSERT INTO sessions (hash, person, device, started_at, seen_at) VALUES (%s, %s, %s, %s, %s)", (hashed, person, device, now, now))
     db.execute("DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE person = %s ORDER BY seen_at DESC, started_at DESC OFFSET %s)", (person, MOST))
     return email
@@ -114,9 +119,14 @@ def find(database, secret):
 
 def about(database, who):
     with database.transaction(who.id) as db:
-        email, created, terms, agreed_at = db.execute("SELECT email, created_at, terms, agreed_at FROM people WHERE id = %s", (who.id,)).fetchone()
+        email, created, terms, agreed_at, helps = db.execute("SELECT email, created_at, terms, agreed_at, helps_since FROM people WHERE id = %s", (who.id,)).fetchone()
         sessions = db.execute("SELECT id, started_at, seen_at, device FROM sessions WHERE person = %s ORDER BY id::text = %s DESC, seen_at DESC, started_at DESC", (who.id, who.session)).fetchall()
-    return {"email": email, "created_at": created, "agreed": {"terms": terms, "at": agreed_at}, "sessions": [{"id": str(id), "started_at": started, "seen_at": seen, "device": device, "current": str(id) == who.session} for id, started, seen, device in sessions]}
+    return {"email": email, "created_at": created, "agreed": {"terms": terms, "at": agreed_at}, "helps_since": helps, "sessions": [{"id": str(id), "started_at": started, "seen_at": seen, "device": device, "current": str(id) == who.session} for id, started, seen, device in sessions]}
+
+
+def help_out(database, who, helps):
+    """Whether Deepcut may use this person's ratings to tune the picks for everyone."""
+    with database.transaction(who.id) as db: db.execute("UPDATE people SET helps_since = CASE WHEN %s THEN coalesce(helps_since, %s) END WHERE id = %s", (helps, int(time.time()), who.id))
 
 
 def sign_out(database, who, session):

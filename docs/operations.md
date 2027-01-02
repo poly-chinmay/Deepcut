@@ -70,6 +70,8 @@ Only invited people can make an account unless `SIGN_UP=open` is set. (`compose.
 
     support invite ann@example.com bob@example.com
 
+**People who asked at `/early`** get a code at once, `EARLY_A_DAY` mails a day. Later ones are written to by themselves when there is room. With 0 everyone waits. `support early` shows them, with what they like, `support let-in 5` lets in the first five and writes to them, and `support let-in ann@example.com` one of them. At most 30 a day. `support forget <email>` takes someone off the list. After putting a backup back, do that again for who left since.
+
 Deepcut doesn't write to them. You do, and you ask them before you put their address in. An invitation goes when it is used, and after 60 days.
 
 **Before the first invitation:** the legal pages are final, the support address is read, the alarms reach a phone, a backup was put back once, and the security check has no open serious finding.

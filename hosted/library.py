@@ -13,7 +13,7 @@ from library import BY_NAME, CHANNEL, COLUMNS, CUSTOM_GROUP, DAY, FIELDS, LENGTH
 MAX_WORDS = 30                       # of one search. Each word can mean reading every video
 MAX_CUSTOM = 5                       # a topic costs everybody's budget
 WANTED = 30 * DAY                    # a topic that nobody opened for this long is no longer collected for
-PERSONAL_KEYS = ("settings", "nights", "paths")
+PERSONAL_KEYS = ("settings", "nights", "paths", "early")
 WORKER_LOCK = 1                      # any number: one change of the shared half at a time
 # What INSERT OR REPLACE means for each table that it is used on.
 REPLACE = {"ratings": ("person, video", ("topic", "good", "at")), "rules": ("person, channel", ("rule", "name")), "inside": ("video", ("at", "source", "chapters"))}

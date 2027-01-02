@@ -2,8 +2,9 @@
 
     docker compose run --rm migrate python -m hosted.support <what> <whom>
 """
-import re, sys, uuid
+import datetime, re, sys, uuid
 import psycopg
+from . import jobs
 from .config import address
 from .identity import Address
 
@@ -65,11 +66,47 @@ def uninvite(db, text):
     gone = db.execute("DELETE FROM invited WHERE lower(email) = %s RETURNING 1", (email_of(text),)).fetchone()
     return "No longer invited." if gone else "There is no open invitation for this email."
 
+MAILS = 30                           # "you're in" mails a day. The mail service sends 100, and codes need the rest
 
-DO = {"remove": remove, "allow": allow, "delete-account": delete_account, "erase-again": erase_again, "sign-out": sign_out, "invite": invite, "uninvite": uninvite}
+def early(db, text="all"):
+    """Who asked for early access and waits, the first one first, and what they like all together."""
+    if text != "all": raise SystemExit("Only: early")
+    rows = db.execute("SELECT email, topics, minutes, find, at FROM early WHERE let_in_at IS NULL ORDER BY at, email").fetchall()
+    went = db.execute("SELECT count(*) FROM early WHERE let_in_at IS NOT NULL").fetchone()[0]
+    mails = db.execute("SELECT early_mails_today(false)").fetchone()[0]
+    liked = db.execute("SELECT t, count(*) FROM early, unnest(topics) t GROUP BY t ORDER BY 2 DESC, 1").fetchall()
+    lines = [f"{len(rows)} waiting. {went} let in who haven't made an account yet. {mails} mails went out because of the page in the last 24 hours."]
+    for n, (email, topics, minutes, find, at) in enumerate(rows, 1):
+        lines += ["", f"{n}. {email}, since {datetime.datetime.fromtimestamp(at, datetime.timezone.utc):%Y-%m-%d}, up to {minutes} minutes", "   " + ", ".join(topics), *([f"   Best video: {find}"] if find else [])]
+    return "\n".join(lines + (["", "Topics: " + ", ".join(f"{t} {n}" for t, n in liked)] if liked else []))
+
+def let_in(db, text):
+    """Invites the first so many who wait, or one of them by email, and writes to them."""
+    db.execute("LOCK TABLE early IN SHARE ROW EXCLUSIVE MODE")       # so that two at once don't write to anyone twice
+    room = MAILS - db.execute("SELECT early_mails_today(true)").fetchone()[0]
+    if text.isascii() and text.isdigit(): who = [r[0] for r in db.execute("SELECT email FROM early WHERE let_in_at IS NULL ORDER BY at, email LIMIT %s", (int(text[:4]),))]
+    else: who = [r[0] for r in db.execute("SELECT email FROM early WHERE let_in_at IS NULL AND lower(email) = %s", (email_of(text),))]
+    if not who: return "Nobody by that name or number is waiting."
+    if len(who) > room: raise SystemExit(f"Only {max(0, room)} more today, so that enough mail is left for codes. Nobody was let in.")
+    for email in who:
+        invite(db, email)
+        db.execute("UPDATE early SET let_in_at = unix_now() WHERE email = %s", (email,))
+        db.execute("INSERT INTO early_mails (is_letter) VALUES (true)")
+        jobs.add(db, "mail", {"to": email, "template": "welcome", "values": {}}, useful=jobs.DAY)      # unlike a code it is still of use tomorrow
+    return f"Let in, and a mail is on its way: {', '.join(who)}"
+
+def forget(db, text):
+    """Someone wants to be off the list."""
+    gone = db.execute("DELETE FROM early WHERE lower(email) = %s RETURNING 1", (email_of(text),)).fetchone()
+    db.execute("DELETE FROM invited WHERE lower(email) = %s", (email_of(text),))
+    return "Off the list. Backups follow within 15 days." if gone else "That email isn't on the list."
+
+
+DO = {"remove": remove, "allow": allow, "delete-account": delete_account, "erase-again": erase_again, "sign-out": sign_out, "invite": invite, "uninvite": uninvite, "early": early, "let-in": let_in, "forget": forget}
 
 
 def main(url, args):
+    if list(args) == ["early"]: args = ["early", "all"]
     if len(args) < 2 or args[0] not in DO: raise SystemExit(f"Use: python -m hosted.support {'|'.join(DO)} <whom> ...")
     with psycopg.connect(url) as db:                                 # everything asked for, or nothing
         for text in args[1:]:

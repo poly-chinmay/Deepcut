@@ -57,6 +57,9 @@ The first time, type the mail service's key on the server. It is kept only there
 |---|---|
 | `deepcut status` | Is all well? |
 | `deepcut invite ann@example.com` | This person may make an account. You write to them yourself |
+| `deepcut early` | Who asked for early access at `/early` and still waits, and how many mails it took today |
+| `deepcut let-in 5` | Lets in the first five at once and writes to them. They also get in by themselves when there is mail again. Or one: `deepcut let-in ann@example.com` |
+| `deepcut forget EMAIL` | Takes someone off that list |
 | `deepcut back` | The version before |
 | `deepcut stop`, `deepcut start` | Close the door, and open it |
 | `deepcut backup` | Make one now. Every night it happens by itself |
