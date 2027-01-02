@@ -19,7 +19,7 @@ Thumbnails were blocked on the machine that took this picture, so it shows the s
 - **Learn.** Pick a topic and get about 12 of its videos in order, from the basics to advanced, in steps like “Inside the index”. Deepcut remembers how far you are, and the record of a topic comes out of its sleeve as you go.
 - **Find.** Search everything in the library, now more than 10,500 videos from over 300 channels.
 - **Topics.** 28 to choose from, or add your own. Deepcut then looks for videos and channels about it.
-- **Your taste.** See what your ratings taught it, take any of it back, and move sliders to change the ranking while a preview follows.
+- **Your taste.** It moves with you: recent ratings count more than old ones, and what you open, save, finish or keep passing by counts a little. See what it learned, take a rating back, and move sliders to change the ranking while a preview follows.
 - **Taste test.** Ten videos, some picked by Deepcut and some by YouTube, without saying which. After eight tests it starts to tell you whose picks you prefer, and how sure it is.
 
 ![Your taste: sliders on the left, a live preview of the feed on the right](docs/screenshot-taste.png)

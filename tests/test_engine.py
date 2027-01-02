@@ -96,8 +96,11 @@ def generated(r):
     request = {"now": NOW, "topics": topics, "videos": [video(r.choice(ids)) for _ in range(r.randint(0, 40))]}
     some = lambda xs, n: r.sample(xs, r.randint(0, n))
     for key, make in dict(n=lambda: r.choice([0, 1, 5, 60, -3, 2.5]), per_channel=lambda: r.choice([0, 1, 2, 3]),
-                          ratings=lambda: {id: {"good": r.choice([True, False, None]), "title": text(r), "channel": r.choice(channels)[1], "secs": number(r, 0, 6000)}
+                          ratings=lambda: {id: {"good": r.choice([True, False, None]), "title": text(r), "channel": r.choice(channels)[1], "secs": number(r, 0, 6000),
+                                                **({"weight": r.choice([None, 0, .2, .707, 1, 5, -1])} if r.random() < .5 else {})}
                                            for id in some(ids + ["r1", "r2"], 20)},
+                          habits=lambda: {id: {"weight": r.choice([None, 0, .5, .25, -.1, 1, -1, 3, -9, .004, .005, .333]), "title": text(r), "channel": r.choice(channels)[1], "secs": number(r, 0, 6000)}
+                                          for id in some(ids + ["r1", "h1", "h2"], 20)},
                           watched=lambda: some(ids, 5), follow=lambda: some(["UC0", "UC1", "UCx", ""], 3), block=lambda: some(["UC2", "UC3", "UCy", ""], 2),
                           seen=lambda: {id: r.choice([0, 1, 2, 3, 10, 11, -4, 2.5, 1e9]) for id in some(ids + ["r1"], 20)},
                           tuning=lambda: {k: r.choice([None, x, x * 2, -x, 0, 1e9, -1e9, x / 3]) for k, x in rank.DEFAULTS.items() if r.random() < .6}).items():

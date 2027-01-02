@@ -44,6 +44,9 @@ const demoApi = (() => {
   const rated = () => Object.entries(me.ratings).filter(([id]) => videos.has(id))
   const personal = () => ({
     ratings: Object.fromEntries(rated().map(([id, r]) => { const { title, channel, secs } = videos.get(id); return [id, { good: r.good, title, channel, secs }] })),
+    // As habits() in server/library.py, but without fading, because the demo keeps no times.
+    habits: Object.fromEntries([...me.started.map(id => [id, .2]), ...me.saved.map(id => [id, .4]), ...me.watched.map(id => [id, .4])].filter(([id]) => videos.has(id) && !me.ratings[id])
+      .map(([id, weight]) => { const { title, channel, secs } = videos.get(id); return [id, { weight, title, channel, secs }] })),
     watched: [...me.watched, ...me.started], tuning: me.settings.tuning,
     seen: Object.fromEntries(Object.entries(me.shown).map(([id, days]) => [id, days.filter(day => day < today() && day >= today() - 30).length]).filter(([, n]) => n)),
     follow: Object.keys(me.channels).filter(id => me.channels[id].rule === 'follow'),
